@@ -30,7 +30,6 @@ import type {
 import { canRetryReceipt, formatProcessingStage, formatReceiptStatus, statusBadgeClass } from "./status";
 import { ReceiptImageViewer } from "./components/ReceiptImageViewer";
 import { ReceiptReviewForm, type ReceiptReviewFormHandle } from "./components/ReceiptReviewForm";
-import { useReceiptEventStream } from "./hooks/useReceiptEventStream";
 import { useReceiptRealtime } from "../../providers/ReceiptRealtimeProvider";
 
 export function ReceiptDetailScreen() {
@@ -162,14 +161,12 @@ export function ReceiptDetailScreen() {
   );
   useSyncExternalStore(subscribeLoadDetail, () => null, () => null);
 
-  const realtime = useReceiptRealtime();
-  const fallbackStream = useReceiptEventStream({ enabled: !realtime });
-  const streamSource = realtime || fallbackStream;
+  const streamSource = useReceiptRealtime();
 
   const subscribeStreamDetailEvents = useCallback(
     (onStoreChange: () => void) => {
       void onStoreChange;
-      if (!receiptId) return () => {};
+      if (!receiptId || !streamSource) return () => {};
       const unsubscribe = streamSource.subscribe((event) => {
         if (event.type === "stream.reset" || event.receiptId === receiptId) {
           if (

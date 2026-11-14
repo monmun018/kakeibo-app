@@ -3,7 +3,8 @@
 import { useRef, useCallback, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReceiptStreamEvent } from "../model";
-import { parseReceiptStreamEvent } from "../model";
+import { useRealtimeOptional, type RealtimeSignalEnvelope } from "../../realtime";
+import { handleReceiptSignal } from "../realtime-adapter";
 
 export type ReceiptEventListener = (event: ReceiptStreamEvent) => void;
 
@@ -22,41 +23,80 @@ function useSafeQueryClient() {
 
 const MAX_SEEN_EVENTS = 200;
 
+function toSignalEnvelope(event: ReceiptStreamEvent | RealtimeSignalEnvelope): RealtimeSignalEnvelope {
+  return {
+    type: event.type,
+    schemaVersion: "schemaVersion" in event && typeof event.schemaVersion === "number" ? event.schemaVersion : 1,
+    occurredAt: event.occurredAt,
+    resourceId: event.receiptId ?? null,
+    eventId: event.eventId,
+    receiptId: event.receiptId ?? null,
+    aggregateVersion: event.aggregateVersion ?? 0,
+    payload: event.payload ?? {},
+  };
+}
+
+function toReceiptStreamEvent(signal: RealtimeSignalEnvelope): ReceiptStreamEvent {
+  return {
+    eventId: signal.eventId ?? `${signal.type}-${signal.occurredAt}`,
+    receiptId: signal.receiptId ?? signal.resourceId ?? null,
+    aggregateVersion: signal.aggregateVersion ?? 0,
+    type: signal.type as ReceiptStreamEvent["type"],
+    occurredAt: signal.occurredAt,
+    payload: signal.payload ?? {},
+  };
+}
+
 /**
- * Synchronizes real-time receipt events pushed from the SSE stream into TanStack Query caches
- * and alerts users upon readiness without full-page reloads.
+ * Receipt-scoped realtime hook. When rendered inside {@code RealtimeProvider}, subscribes to the
+ * single shared SSE stream without opening any additional EventSource. Retains isolated handling
+ * for unit tests rendered standalone.
  */
 export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}) {
   const { enabled = true, onNotify } = options;
+  const sharedRealtime = useRealtimeOptional();
   const queryClient = useSafeQueryClient();
   const eventSourceRef = useRef<EventSource | null>(null);
   const [isConnected, setIsConnected] = useState(false);
+  const [isExhausted, setIsExhausted] = useState(false);
+  const [reconnectTrigger, setReconnectTrigger] = useState(0);
   const listenersRef = useRef<Set<ReceiptEventListener>>(new Set());
   const seenEventsRef = useRef<Set<string>>(new Set());
   const seenOrderRef = useRef<string[]>([]);
-
   const lastEventIdRef = useRef<string | null>(null);
+  const retryCountRef = useRef(0);
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
 
-  const subscribe = useCallback((listener: ReceiptEventListener) => {
-    listenersRef.current.add(listener);
-    return () => {
-      listenersRef.current.delete(listener);
-    };
-  }, []);
+  const subscribe = useCallback(
+    (listener: ReceiptEventListener) => {
+      if (sharedRealtime) {
+        return sharedRealtime.subscribe((signal) => {
+          listener(toReceiptStreamEvent(signal));
+        });
+      }
+      listenersRef.current.add(listener);
+      return () => {
+        listenersRef.current.delete(listener);
+      };
+    },
+    [sharedRealtime],
+  );
 
   const handleIncomingEvent = useCallback(
     (event: ReceiptStreamEvent) => {
-      const { type, receiptId, eventId } = event;
+      if (sharedRealtime) {
+        sharedRealtime.handleIncomingEvent(toSignalEnvelope(event));
+        return;
+      }
 
-      // Track cursor position for seamless reconnection replay
+      const { type, eventId } = event;
       if (eventId) {
         lastEventIdRef.current = eventId;
       }
 
-      // Event deduplication check using bounded memory set
       if (type !== "stream.reset") {
         const eventKey =
           event.eventId || `${event.type}:${event.receiptId || ""}:${event.aggregateVersion ?? ""}`;
@@ -71,97 +111,17 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
             seenEventsRef.current.delete(oldest);
           }
         }
-      }
-
-      if (type === "stream.reset") {
+      } else {
         lastEventIdRef.current = null;
-        queryClient?.invalidateQueries({ queryKey: ["receipts"] });
-      } else if (type === "receipt.review-ready") {
-        queryClient?.setQueryData(["receipts", "list"], (old: any) => {
-          if (!Array.isArray(old)) return old;
-          return old.map((item: any) =>
-            item.id === receiptId || item.receiptId === receiptId
-              ? { ...item, status: "REVIEW_READY", receiptStatus: "REVIEW_READY" }
-              : item,
-          );
-        });
-
-        queryClient?.setQueriesData({ queryKey: ["receipts"] }, (old: any) => {
-          if (!Array.isArray(old)) return old;
-          return old.map((item: any) =>
-            item.id === receiptId || item.receiptId === receiptId
-              ? { ...item, status: "REVIEW_READY", receiptStatus: "REVIEW_READY" }
-              : item,
-          );
-        });
-
-        if (receiptId) {
-          queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
-          queryClient?.invalidateQueries({ queryKey: ["receipts", receiptId] });
-        }
-
-        onNotifyRef.current?.("Hóa đơn đã sẵn sàng để kiểm tra", "success");
-      } else if (type === "receipt.posted") {
-        queryClient?.setQueryData(["receipts", "list"], (old: any) => {
-          if (!Array.isArray(old)) return old;
-          return old.map((item: any) =>
-            item.id === receiptId || item.receiptId === receiptId
-              ? { ...item, status: "POSTED", receiptStatus: "POSTED" }
-              : item,
-          );
-        });
-
-        queryClient?.setQueriesData({ queryKey: ["receipts"] }, (old: any) => {
-          if (!Array.isArray(old)) return old;
-          return old.map((item: any) =>
-            item.id === receiptId || item.receiptId === receiptId
-              ? { ...item, status: "POSTED", receiptStatus: "POSTED" }
-              : item,
-          );
-        });
-
-        if (receiptId) {
-          queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
-        }
-
-        onNotifyRef.current?.("Hóa đơn đã được ghi sổ thành công", "info");
-      } else if (type === "receipt.failed") {
-        queryClient?.setQueryData(["receipts", "list"], (old: any) => {
-          if (!Array.isArray(old)) return old;
-          return old.map((item: any) =>
-            item.id === receiptId || item.receiptId === receiptId
-              ? { ...item, status: "FAILED", receiptStatus: "FAILED" }
-              : item,
-          );
-        });
-        if (receiptId) {
-          queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
-        }
-
-        const reason =
-          (event.payload as any)?.reason || (event.payload as any)?.errorMessage;
-        const msg = reason ? `Xử lý hóa đơn thất bại: ${reason}` : "Xử lý hóa đơn thất bại";
-        onNotifyRef.current?.(msg, "error");
-      } else if (type === "receipt.cancelled") {
-        queryClient?.setQueryData(["receipts", "list"], (old: any) => {
-          if (!Array.isArray(old)) return old;
-          return old.map((item: any) =>
-            item.id === receiptId || item.receiptId === receiptId
-              ? { ...item, status: "CANCELLED", receiptStatus: "CANCELLED" }
-              : item,
-          );
-        });
-        if (receiptId) {
-          queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
-        }
-
-        onNotifyRef.current?.("Hóa đơn đã bị hủy", "info");
-      } else if (type === "draft.updated") {
-        if (receiptId) {
-          queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
-          queryClient?.invalidateQueries({ queryKey: ["receipts", receiptId] });
-        }
       }
+
+      handleReceiptSignal(toSignalEnvelope(event), {
+        queryClient,
+        notify: (message, variant) => onNotifyRef.current?.(message, variant),
+        invalidateQuery: (queryKey) => {
+          void queryClient?.invalidateQueries({ queryKey });
+        },
+      });
 
       listenersRef.current.forEach((listener) => {
         try {
@@ -171,15 +131,14 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
         }
       });
     },
-    [queryClient],
+    [queryClient, sharedRealtime],
   );
 
-  const [reconnectTrigger, setReconnectTrigger] = useState(0);
-  const [isExhausted, setIsExhausted] = useState(false);
-  const retryCountRef = useRef(0);
-  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
   const reconnect = useCallback(() => {
+    if (sharedRealtime) {
+      sharedRealtime.reconnect();
+      return;
+    }
     retryCountRef.current = 0;
     setIsExhausted(false);
     if (reconnectTimeoutRef.current) {
@@ -191,18 +150,23 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
       eventSourceRef.current = null;
     }
     setReconnectTrigger((prev) => prev + 1);
-  }, []);
+  }, [sharedRealtime]);
 
-  const subscribeEventStream = useCallback(
+  const subscribeStandaloneStream = useCallback(
     (onStoreChange: () => void) => {
       void onStoreChange;
-      if (!enabled || typeof window === "undefined" || typeof EventSource === "undefined") {
+      if (
+        sharedRealtime ||
+        !enabled ||
+        typeof window === "undefined" ||
+        typeof EventSource === "undefined"
+      ) {
         return () => {};
       }
 
       const streamUrl = lastEventIdRef.current
-        ? `/api/bff/receipt-events?lastEventId=${encodeURIComponent(lastEventIdRef.current)}`
-        : "/api/bff/receipt-events";
+        ? `/api/bff/events?lastEventId=${encodeURIComponent(lastEventIdRef.current)}`
+        : "/api/bff/events";
       const es = new EventSource(streamUrl);
       eventSourceRef.current = es;
 
@@ -211,13 +175,13 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
           lastEventIdRef.current = event.lastEventId;
         }
         try {
-          const parsed = parseReceiptStreamEvent(event.data);
+          const parsed = JSON.parse(event.data) as ReceiptStreamEvent;
           if (parsed.eventId) {
             lastEventIdRef.current = parsed.eventId;
           }
           handleIncomingEvent(parsed);
         } catch {
-          // Heartbeat comment or non-JSON stream ping
+          // Heartbeat or non-JSON frame
         }
       };
 
@@ -262,7 +226,6 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
 
       const handleVisibilityChange = () => {
         if (document.visibilityState === "visible") {
-          // Reconcile query cache to pick up any events that occurred while backgrounded
           queryClient?.invalidateQueries({ queryKey: ["receipts"] });
           if (!eventSourceRef.current && enabled) {
             retryCountRef.current = 0;
@@ -288,9 +251,20 @@ export function useReceiptEventStream(options: UseReceiptEventStreamOptions = {}
         setIsConnected(false);
       };
     },
-    [enabled, handleIncomingEvent, queryClient, reconnectTrigger],
+    [enabled, handleIncomingEvent, queryClient, reconnectTrigger, sharedRealtime],
   );
-  useSyncExternalStore(subscribeEventStream, () => null, () => null);
 
-  return { handleIncomingEvent, isConnected, isExhausted, reconnect, subscribe };
+  useSyncExternalStore(
+    subscribeStandaloneStream,
+    () => null,
+    () => null,
+  );
+
+  return {
+    handleIncomingEvent,
+    isConnected: sharedRealtime ? sharedRealtime.isConnected : isConnected,
+    isExhausted: sharedRealtime ? sharedRealtime.isExhausted : isExhausted,
+    reconnect,
+    subscribe,
+  };
 }

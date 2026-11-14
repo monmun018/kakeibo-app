@@ -15,6 +15,7 @@ type Dependencies = {
   deleteSession(sessionId: string): Promise<void> | void;
   baseUrl: string;
   timeoutMs: number;
+  applyTimeout?: boolean;
   fetcher?: typeof fetch;
 };
 const unavailable = () => new Response(null, { status: 503, headers: { "Retry-After": "1" } });
@@ -23,6 +24,7 @@ const namedError = (error: unknown, ...names: string[]) =>
 
 export function createBackendFetch(deps: Dependencies) {
   const fetcher = deps.fetcher ?? fetch;
+  const applyTimeout = deps.applyTimeout ?? true;
   return async function backendFetch(
     sessionId: string,
     path: string,
@@ -39,7 +41,7 @@ export function createBackendFetch(deps: Dependencies) {
         headers: new Headers(request.headers),
         bytes: init.body == null ? undefined : await request.arrayBuffer(),
       };
-    } catch (error) {
+    } catch {
       return unavailable();
     }
     const call = async (
@@ -48,9 +50,11 @@ export function createBackendFetch(deps: Dependencies) {
       const snapshot = await deps.tokens.getValidAccessToken(sessionId, options);
       const headers = new Headers(normalized.headers);
       headers.set("Authorization", `Bearer ${snapshot.accessToken}`);
-      const signal = init.signal
-        ? AbortSignal.any([init.signal, AbortSignal.timeout(deps.timeoutMs)])
-        : AbortSignal.timeout(deps.timeoutMs);
+      const signal = applyTimeout
+        ? init.signal
+          ? AbortSignal.any([init.signal, AbortSignal.timeout(deps.timeoutMs)])
+          : AbortSignal.timeout(deps.timeoutMs)
+        : init.signal;
       const body = normalized.bytes === undefined ? undefined : new Uint8Array(normalized.bytes.slice(0));
       const response = await fetcher(new URL(path, deps.baseUrl), {
         ...init,
@@ -105,4 +109,26 @@ export function backendFetch(sessionId: string, path: string, init: RequestInit 
     });
   }
   return defaultClient(sessionId, path, init);
+}
+
+let defaultSseClient: ReturnType<typeof createBackendFetch> | undefined;
+/**
+ * Opens an authenticated long-lived SSE stream to the backend without enforcing the short REST
+ * request timeout, preserving 401 token refresh and upstream abort propagation.
+ */
+export function backendSseFetch(sessionId: string, path: string, init: RequestInit = {}): Promise<Response> {
+  if (!defaultSseClient) {
+    const baseUrl =
+      process.env.INTERNAL_API_BASE_URL ||
+      process.env.NEXT_PUBLIC_API_BASE_URL ||
+      "http://localhost:8080";
+    defaultSseClient = createBackendFetch({
+      tokens: tokenService,
+      deleteSession: sessionService.delete,
+      baseUrl,
+      timeoutMs: readAuthConfig().backendRequestTimeoutMs,
+      applyTimeout: false,
+    });
+  }
+  return defaultSseClient(sessionId, path, init);
 }

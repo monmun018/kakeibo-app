@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import kakeibo.contexts.notifications.application.NotificationFilter;
+import kakeibo.contexts.notifications.application.NotificationMutationStatus;
 import kakeibo.contexts.notifications.application.NotificationPage;
 import kakeibo.contexts.notifications.application.NotificationProjection;
 import kakeibo.contexts.notifications.application.NotificationRepository;
@@ -78,8 +79,20 @@ public class JpaNotificationRepository implements NotificationRepository {
 
     @Override
     @Transactional
+    public NotificationMutationStatus markReadWithStatus(
+            UUID userId, UUID notificationId, OffsetDateTime now) {
+        if (jpaRepository.markReadIfUnread(userId, notificationId, now) > 0) {
+            return NotificationMutationStatus.CHANGED;
+        }
+        return jpaRepository.existsByIdAndUserIdAndDismissedAtIsNull(notificationId, userId)
+                ? NotificationMutationStatus.UNCHANGED
+                : NotificationMutationStatus.NOT_FOUND;
+    }
+
+    @Override
+    @Transactional
     public boolean markRead(UUID userId, UUID notificationId, OffsetDateTime now) {
-        return jpaRepository.markRead(userId, notificationId, now) > 0;
+        return markReadWithStatus(userId, notificationId, now) != NotificationMutationStatus.NOT_FOUND;
     }
 
     @Override
@@ -90,8 +103,20 @@ public class JpaNotificationRepository implements NotificationRepository {
 
     @Override
     @Transactional
+    public NotificationMutationStatus dismissWithStatus(
+            UUID userId, UUID notificationId, OffsetDateTime now) {
+        if (jpaRepository.dismissIfActive(userId, notificationId, now) > 0) {
+            return NotificationMutationStatus.CHANGED;
+        }
+        return jpaRepository.existsByIdAndUserId(notificationId, userId)
+                ? NotificationMutationStatus.UNCHANGED
+                : NotificationMutationStatus.NOT_FOUND;
+    }
+
+    @Override
+    @Transactional
     public boolean dismiss(UUID userId, UUID notificationId, OffsetDateTime now) {
-        return jpaRepository.dismiss(userId, notificationId, now) > 0;
+        return dismissWithStatus(userId, notificationId, now) != NotificationMutationStatus.NOT_FOUND;
     }
 
     @Override

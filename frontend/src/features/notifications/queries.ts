@@ -16,6 +16,7 @@ import {
   markNotificationAsRead,
 } from "./api";
 import type { Notification, NotificationFilter, NotificationPage, UnreadCount } from "./model";
+import { useRealtimeOptional } from "../realtime";
 
 export const notificationKeys = {
   all: ["notifications"] as const,
@@ -35,11 +36,17 @@ function restoreNotificationLists(
 
 export function useUnreadNotificationCount(client?: QueryClient) {
   const queryClient = useQueryClient(client);
+  const realtime = useRealtimeOptional();
+  const refetchInterval = realtime
+    ? realtime.status === "connected"
+      ? realtime.config.healthyFallbackPollMs
+      : realtime.config.degradedPollMs
+    : 60_000;
   return useQuery(
     {
       queryKey: notificationKeys.unreadCount(),
       queryFn: getUnreadCount,
-      refetchInterval: 60_000,
+      refetchInterval,
     },
     queryClient,
   );

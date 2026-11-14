@@ -113,6 +113,29 @@ public interface NotificationJpaRepository extends JpaRepository<NotificationEnt
             @Param("userId") UUID userId, @Param("id") UUID id, @Param("now") OffsetDateTime now);
 
     /**
+     * Marks a visible notification read only if it is currently unread.
+     *
+     * @return 1 if transitioned from unread to read, 0 if missing, dismissed, or already read
+     */
+    @Modifying
+    @Query(
+            value =
+                    """
+                    UPDATE notifications
+                    SET read_at = :now
+                    WHERE user_id = :userId
+                        AND id = :id
+                        AND dismissed_at IS NULL
+                        AND read_at IS NULL
+                    """,
+            nativeQuery = true)
+    int markReadIfUnread(
+            @Param("userId") UUID userId, @Param("id") UUID id, @Param("now") OffsetDateTime now);
+
+    /** Checks whether a visible (non-dismissed) notification exists for the user. */
+    boolean existsByIdAndUserIdAndDismissedAtIsNull(UUID id, UUID userId);
+
+    /**
      * Marks all unread, visible notifications for a user as read.
      *
      * @return number of rows updated
@@ -150,6 +173,28 @@ public interface NotificationJpaRepository extends JpaRepository<NotificationEnt
                     """,
             nativeQuery = true)
     int dismiss(@Param("userId") UUID userId, @Param("id") UUID id, @Param("now") OffsetDateTime now);
+
+    /**
+     * Soft-dismisses an active notification only when it has not already been dismissed.
+     *
+     * @return 1 if transitioned to dismissed, 0 if missing, foreign, or already dismissed
+     */
+    @Modifying
+    @Query(
+            value =
+                    """
+                    UPDATE notifications
+                    SET dismissed_at = :now
+                    WHERE user_id = :userId
+                        AND id = :id
+                        AND dismissed_at IS NULL
+                    """,
+            nativeQuery = true)
+    int dismissIfActive(
+            @Param("userId") UUID userId, @Param("id") UUID id, @Param("now") OffsetDateTime now);
+
+    /** Checks whether a notification row (active or already dismissed) is owned by the user. */
+    boolean existsByIdAndUserId(UUID id, UUID userId);
 
     /**
      * Soft-dismisses all non-dismissed notifications for a user.

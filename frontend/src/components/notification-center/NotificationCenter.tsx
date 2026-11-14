@@ -119,6 +119,7 @@ export function NotificationCenter() {
     setPrevIsOpen(isOpen);
     if (isOpen) {
       void queryClient.invalidateQueries({ queryKey: notificationKeys.list(filter) });
+      void queryClient.refetchQueries({ queryKey: notificationKeys.unreadCount(), type: "active" });
     }
   }
 

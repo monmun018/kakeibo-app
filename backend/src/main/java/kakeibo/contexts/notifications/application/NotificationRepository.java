@@ -37,12 +37,31 @@ public interface NotificationRepository {
     long countUnread(UUID userId);
 
     /**
+     * Marks a single visible notification as read and reports whether state actually changed.
+     *
+     * <p>The default bridge delegates to two-state {@link #markRead(UUID, UUID, OffsetDateTime)} and
+     * therefore returns only {@code CHANGED} or {@code NOT_FOUND}; concrete repository adapters
+     * should override this method to distinguish {@code UNCHANGED}.
+     *
+     * @param userId the owning user ID
+     * @param notificationId the notification ID
+     * @param now the timestamp to record if not previously read
+     * @return {@code CHANGED}, {@code UNCHANGED}, or {@code NOT_FOUND}
+     */
+    default NotificationMutationStatus markReadWithStatus(
+            UUID userId, UUID notificationId, OffsetDateTime now) {
+        return markRead(userId, notificationId, now)
+                ? NotificationMutationStatus.CHANGED
+                : NotificationMutationStatus.NOT_FOUND;
+    }
+
+    /**
      * Marks a single visible notification as read, preserving any existing first read_at timestamp.
      *
      * @param userId the owning user ID
      * @param notificationId the notification ID
      * @param now the timestamp to record if not previously read
-     * @return true if updated; false if not found, not owned, or already dismissed
+     * @return true if updated or already read; false if not found, not owned, or dismissed
      */
     boolean markRead(UUID userId, UUID notificationId, OffsetDateTime now);
 
@@ -54,6 +73,25 @@ public interface NotificationRepository {
      * @return count of rows newly marked read
      */
     int markAllRead(UUID userId, OffsetDateTime now);
+
+    /**
+     * Soft-dismisses a single notification and reports whether state actually changed.
+     *
+     * <p>The default bridge delegates to two-state {@link #dismiss(UUID, UUID, OffsetDateTime)} and
+     * therefore returns only {@code CHANGED} or {@code NOT_FOUND}; concrete repository adapters
+     * should override this method to distinguish {@code UNCHANGED}.
+     *
+     * @param userId the owning user ID
+     * @param notificationId the notification ID
+     * @param now the dismissal timestamp to record if not previously dismissed
+     * @return {@code CHANGED}, {@code UNCHANGED}, or {@code NOT_FOUND}
+     */
+    default NotificationMutationStatus dismissWithStatus(
+            UUID userId, UUID notificationId, OffsetDateTime now) {
+        return dismiss(userId, notificationId, now)
+                ? NotificationMutationStatus.CHANGED
+                : NotificationMutationStatus.NOT_FOUND;
+    }
 
     /**
      * Soft-dismisses a single notification for the owning user, preserving any existing first

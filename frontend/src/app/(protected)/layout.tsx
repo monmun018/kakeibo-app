@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../components/app-shell";
 import { NotificationCenter } from "../../components/notification-center/NotificationCenter";
 import { NotificationCenterProvider } from "../../components/notification-center/notification-center-provider";
+import { RealtimeProvider } from "../../providers/RealtimeProvider";
 import { isValidSessionId, SESSION_COOKIE_NAME } from "../../auth/cookie";
 import { sessionService } from "../../auth/session-service";
 import { parseSidebarPreference, SIDEBAR_PREFERENCE_KEY } from "../../lib/sidebar-preference";
@@ -28,9 +29,11 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
     initialSidebarPreferenceKnown: sidebarPreference !== undefined,
   };
   return (
-    <NotificationCenterProvider>
-      <AppShell {...appShellProps}>{children}</AppShell>
-      <NotificationCenter />
-    </NotificationCenterProvider>
+    <RealtimeProvider key={session.userId} userId={session.userId}>
+      <NotificationCenterProvider>
+        <AppShell {...appShellProps}>{children}</AppShell>
+        <NotificationCenter />
+      </NotificationCenterProvider>
+    </RealtimeProvider>
   );
 }
