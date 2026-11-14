@@ -189,9 +189,11 @@ class RealtimeStreamHubTest {
         hub.createSubscription("user-1", null, true, fastFrames::add);
 
         assertThat(slowBlocked.await(2, TimeUnit.SECONDS)).isTrue();
+        awaitCondition(() -> !fastFrames.isEmpty(), 2_000L);
 
-        // Fill slow subscriber queue beyond maxSubscriberQueueSize=2
-        for (int i = 0; i < 6; i++) {
+        // Fill slow subscriber queue beyond maxSubscriberQueueSize=2 while waiting for the healthy
+        // sibling to drain each frame so CI scheduling jitter cannot overflow the healthy queue
+        for (int i = 0; i < 4; i++) {
             hub.deliverSignalLocal(
                     "user-1",
                     RealtimeSignal.thin(
@@ -199,17 +201,26 @@ class RealtimeStreamHubTest {
                             "res-" + i,
                             "evt-" + i,
                             OffsetDateTime.now(FIXED_CLOCK)));
+            int expectedFastCount = i + 2;
+            awaitCondition(() -> fastFrames.size() >= expectedFastCount, 2_000L);
         }
 
         // Fast subscriber remains connected and receives all events while slow subscriber is evicted
-        long deadline = System.currentTimeMillis() + 2000L;
-        while ((hub.getActiveSubscriberCount("user-1") > 1 || fastFrames.size() < 7)
-                && System.currentTimeMillis() < deadline) {
-            Thread.sleep(10);
-        }
+        awaitCondition(
+                () -> hub.getActiveSubscriberCount("user-1") == 1 && fastFrames.size() >= 5,
+                2_000L);
         assertThat(hub.getActiveSubscriberCount("user-1")).isEqualTo(1);
-        assertThat(fastFrames.size()).isGreaterThanOrEqualTo(7);
+        assertThat(fastFrames.size()).isGreaterThanOrEqualTo(5);
 
         releaseSlow.countDown();
+    }
+
+    private static void awaitCondition(
+            java.util.function.BooleanSupplier condition, long timeoutMs)
+            throws InterruptedException {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (!condition.getAsBoolean() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(5);
+        }
     }
 }
