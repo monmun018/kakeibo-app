@@ -19,8 +19,9 @@ import kakeibo.api.contract.imports.MufgImportDtos.MufgSetupResponse;
 import kakeibo.contexts.imports.domain.source.BankSourceMode;
 import kakeibo.contexts.imports.mufg.application.MufgCommitResult;
 import kakeibo.contexts.imports.mufg.application.MufgImportService;
-import kakeibo.contexts.imports.mufg.application.MufgImportService.MufgSetupInfo;
 import kakeibo.contexts.imports.mufg.application.MufgPreviewResult;
+import kakeibo.contexts.imports.mufg.application.MufgSetupQueryService;
+import kakeibo.contexts.imports.mufg.application.MufgSetupQueryService.MufgSetupInfo;
 import kakeibo.contexts.imports.mufg.domain.MufgCsvPreviewItem;
 import kakeibo.contexts.ledger.account.application.AccountQueryService.AccountResult;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
@@ -33,8 +34,10 @@ import org.springframework.mock.web.MockMultipartFile;
 
 class MufgImportControllerTest {
 
+    private final MufgSetupQueryService setupQueries = mock(MufgSetupQueryService.class);
     private final MufgImportService importService = mock(MufgImportService.class);
-    private final MufgImportController controller = new MufgImportController(importService);
+    private final MufgImportController controller =
+            new MufgImportController(setupQueries, importService);
 
     private final UUID userId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
@@ -59,7 +62,7 @@ class MufgImportControllerTest {
                         OffsetDateTime.now(),
                         AccountProvider.MUFG);
 
-        when(importService.getSetupInfo(userId))
+        when(setupQueries.getSetupInfo(userId))
                 .thenReturn(new MufgSetupInfo(List.of(acc), List.of(), List.of(), true));
 
         ResponseEntity<MufgSetupResponse> response = controller.getSetup(principal);

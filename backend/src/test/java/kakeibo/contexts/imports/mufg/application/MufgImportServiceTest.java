@@ -127,9 +127,9 @@ class MufgImportServiceTest {
                         categories,
                         transactionCommandService,
                         transactionSources,
-                        monthlySnapshots,
                         transactionManager,
-                        "test-token-secret-with-sufficient-length-32-bytes");
+                        new MufgPreviewTokenCodec(
+                                "test-token-secret-with-sufficient-length-32-bytes"));
         when(ruleService.loadApplicableRules(any(), anyShort(), any())).thenReturn(List.of());
         when(ruleService.matchRules(any(), any(), any()))
                 .thenReturn(new RuleMatchResult(List.of(), null, null));

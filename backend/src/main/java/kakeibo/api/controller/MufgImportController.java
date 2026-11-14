@@ -18,9 +18,10 @@ import kakeibo.contexts.imports.domain.source.BankSourceMode;
 import kakeibo.contexts.imports.mufg.application.MufgCommitResult;
 import kakeibo.contexts.imports.mufg.application.MufgImportService;
 import kakeibo.contexts.imports.mufg.application.MufgImportService.MufgCommitItemRequest;
-import kakeibo.contexts.imports.mufg.application.MufgImportService.MufgSetupInfo;
 import kakeibo.contexts.imports.mufg.application.MufgPreviewResult;
 import kakeibo.contexts.imports.mufg.application.MufgResetResult;
+import kakeibo.contexts.imports.mufg.application.MufgSetupQueryService;
+import kakeibo.contexts.imports.mufg.application.MufgSetupQueryService.MufgSetupInfo;
 import kakeibo.contexts.imports.rules.application.RuleConditionJsonMapper;
 import kakeibo.contexts.imports.rules.domain.BankImportRule;
 import kakeibo.contexts.imports.rules.domain.BankImportRuleTemplate;
@@ -46,17 +47,20 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/banks/mufg")
 public class MufgImportController {
 
+    private final MufgSetupQueryService setupQueries;
     private final MufgImportService importService;
 
-    /** Creates the controller backed by {@code importService}. */
-    public MufgImportController(MufgImportService importService) {
+    /** Creates the controller backed by {@code setupQueries} and {@code importService}. */
+    public MufgImportController(
+            MufgSetupQueryService setupQueries, MufgImportService importService) {
+        this.setupQueries = setupQueries;
         this.importService = importService;
     }
 
     @GetMapping("/setup")
     public ResponseEntity<MufgSetupResponse> getSetup(
             @AuthenticationPrincipal UserPrincipal principal) {
-        MufgSetupInfo info = importService.getSetupInfo(principal.id());
+        MufgSetupInfo info = setupQueries.getSetupInfo(principal.id());
 
         List<AccountResponse> eligible =
                 info.eligibleAccounts().stream().map(this::toAccountResponse).toList();

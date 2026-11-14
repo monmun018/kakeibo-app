@@ -52,7 +52,7 @@ class AccountSafeDeletionTest {
     @Mock private AccountDeletionOperationRepository deletionOperations;
     @Mock private AccountDeletionBackupVerifier backupVerifier;
 
-    private AccountCommandService commandService;
+    private AccountDeletionCommandService commandService;
     private AccountQueryService queryService;
 
     private final UUID userId = UUID.randomUUID();
@@ -63,12 +63,9 @@ class AccountSafeDeletionTest {
     @BeforeEach
     void setUp() {
         commandService =
-                new AccountCommandService(
-                        identityUserDirectory,
+                new AccountDeletionCommandService(
                         accounts,
                         accountUsage,
-                        transactionCommands,
-                        transactionQueries,
                         sourceCleanups,
                         events,
                         deletionFacts,

@@ -18,6 +18,7 @@ import kakeibo.contexts.ledger.account.application.AccountCommandService.AdjustB
 import kakeibo.contexts.ledger.account.application.AccountCommandService.CreateAccountCommand;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.DeleteAccountCommand;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.UpdateAccountCommand;
+import kakeibo.contexts.ledger.account.application.AccountDeletionCommandService;
 import kakeibo.contexts.ledger.account.application.AccountDeletionOperationResult;
 import kakeibo.contexts.ledger.account.application.AccountDeletionPreview;
 import kakeibo.contexts.ledger.account.application.AccountQueryService;
@@ -47,12 +48,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController {
 
     private final AccountCommandService accountCommands;
+    private final AccountDeletionCommandService accountDeletionCommands;
     private final AccountQueryService accountQueries;
 
-    /** Creates the account controller backed by account command and query services. */
+    /** Creates the account controller backed by account command, safe-deletion, and query services. */
     public AccountController(
-            AccountCommandService accountCommands, AccountQueryService accountQueries) {
+            AccountCommandService accountCommands,
+            AccountDeletionCommandService accountDeletionCommands,
+            AccountQueryService accountQueries) {
         this.accountCommands = accountCommands;
+        this.accountDeletionCommands = accountDeletionCommands;
         this.accountQueries = accountQueries;
     }
 
@@ -169,7 +174,7 @@ public class AccountController {
             @RequestBody(required = false) DeleteAccountRequest request) {
         if (request != null) {
             AccountDeletionOperationResult result =
-                    accountCommands.deleteAccountWithPolicy(
+                    accountDeletionCommands.deleteAccountWithPolicy(
                             new DeleteAccountWithPolicyCommand(
                                     principal.id(),
                                     id,
