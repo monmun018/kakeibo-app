@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
@@ -56,6 +57,12 @@ public class AccountCommandService {
         this.events = events;
     }
 
+    /** Creates an account for an existing user and projects it to the public application view. */
+    @Transactional
+    public AccountQueryService.AccountResult createAccount(CreateAccountCommand command) {
+        return AccountQueryService.toResult(create(command));
+    }
+
     /** Creates an account for an existing user and applies the requested opening balance. */
     @Transactional
     public WalletAccount create(CreateAccountCommand command) {
@@ -85,7 +92,14 @@ public class AccountCommandService {
         return accounts.requireOwned(command.userId(), account.id());
     }
 
-    /** Updates account metadata and reconciles a requested starting balance. */
+    /**
+     * Updates account metadata and reconciles a requested {@code startingBalance}.
+     *
+     * <p>When the account has no existing transactions, {@code startingBalance} replaces its opening
+     * and current balance directly; when transactions already exist, {@code startingBalance} is
+     * treated as a target current balance and reconciled by recording a Ledger balance-adjustment
+     * entry.
+     */
     @Transactional
     public WalletAccount update(UpdateAccountCommand command) {
         accounts.lockAccountsForUpdate(command.userId(), List.of(command.accountId()));
@@ -305,7 +319,12 @@ public class AccountCommandService {
         }
     }
 
-    /** Describes mutable account fields and an optional starting-balance target. */
+    /**
+     * Describes mutable account fields and an optional starting-balance target.
+     *
+     * <p>When {@code providerSpecified} is {@code false}, the existing account provider is preserved;
+     * when {@code true}, {@code provider} replaces it (including clearing it when {@code null}).
+     */
     public record UpdateAccountCommand(
             UUID userId,
             UUID accountId,
@@ -318,7 +337,11 @@ public class AccountCommandService {
             AccountProvider provider,
             boolean providerSpecified) {
 
-        /** Convenience constructor when providerSpecified defaults to false. */
+        /**
+         * Convenience constructor that defaults {@code providerSpecified} to {@code false}, so any
+         * supplied {@code provider} is ignored by {@link #update(UpdateAccountCommand)} unless a caller
+         * uses the canonical constructor with {@code providerSpecified=true}.
+         */
         public UpdateAccountCommand(
                 UUID userId,
                 UUID accountId,
@@ -370,6 +393,37 @@ public class AccountCommandService {
             sourceCleanups.save(cleanup);
             events.publishEvent(new AccountSourceCleanupRequested(cleanup.id(), userId, sourceAccountId));
         }
+    }
+
+    /** Finds a pending raw-source cleanup request by ID, returning empty if absent or already done. */
+    @Transactional(readOnly = true)
+    public Optional<AccountSourceCleanupRequested> findPendingSourceCleanup(UUID cleanupId) {
+        return sourceCleanups
+                .findById(cleanupId)
+                .filter(AccountSourceCleanup::isPending)
+                .map(
+                        cleanup ->
+                                new AccountSourceCleanupRequested(
+                                        cleanup.id(), cleanup.userId(), cleanup.accountId()));
+    }
+
+    /** Returns up to {@code limit} pending raw-source cleanup requests queued for background retry. */
+    @Transactional(readOnly = true)
+    public List<AccountSourceCleanupRequested> findPendingSourceCleanups(int limit) {
+        return sourceCleanups.findPendingCleanups(limit).stream()
+                .map(
+                        cleanup ->
+                                new AccountSourceCleanupRequested(
+                                        cleanup.id(), cleanup.userId(), cleanup.accountId()))
+                .toList();
+    }
+
+    /** Marks a pending raw-source cleanup request completed after external source documents are purged. */
+    @Transactional
+    public void markSourceCleanupCompleted(UUID cleanupId, OffsetDateTime completedAt) {
+        sourceCleanups
+                .findById(cleanupId)
+                .ifPresent(cleanup -> sourceCleanups.save(cleanup.markCompleted(completedAt)));
     }
 
     /** Identifies an owned account to delete. */

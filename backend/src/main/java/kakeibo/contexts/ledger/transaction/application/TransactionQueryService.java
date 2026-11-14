@@ -2,7 +2,10 @@ package kakeibo.contexts.ledger.transaction.application;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +54,24 @@ public class TransactionQueryService {
                 .map(this::toReadItem)
                 .orElseThrow(
                         () -> new kakeibo.sharedkernel.application.NotFoundException("Transaction not found"));
+    }
+
+    /** Returns full source provenance for an active transaction owned by {@code userId}. */
+    @Transactional(readOnly = true)
+    public Optional<TransactionSource> findOwnedSource(UUID userId, UUID transactionId) {
+        return transactions.findOwnedSource(userId, transactionId);
+    }
+
+    /** Finds a persisted transaction ID linked to the supplied external source document reference. */
+    @Transactional(readOnly = true)
+    public Optional<UUID> findTransactionIdBySourceDocumentRef(String sourceDocumentRef) {
+        return transactions.findTransactionIdBySourceDocumentRef(sourceDocumentRef);
+    }
+
+    /** Lists external source document references still referenced by active user transactions. */
+    @Transactional(readOnly = true)
+    public Set<String> findReferencedSourceDocumentRefs(UUID userId) {
+        return transactions.findReferencedSourceDocumentRefs(userId);
     }
 
     /** Maps a storage-shaped row into the application read projection. */

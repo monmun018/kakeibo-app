@@ -3,12 +3,13 @@ package kakeibo.contexts.identity.auth.application;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import kakeibo.contexts.identity.user.application.UserRegisteredEvent;
 import kakeibo.contexts.identity.user.domain.DuplicateIdentityEmailException;
 import kakeibo.contexts.identity.user.domain.IdentityUser;
 import kakeibo.contexts.identity.user.domain.IdentityUserRepository;
-import kakeibo.contexts.ledger.category.application.DefaultCategoryProvisioner;
 import kakeibo.platform.security.GoogleIdTokenVerifier;
 import kakeibo.platform.security.GoogleIdTokenVerifier.GoogleIdentity;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,8 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthCommandService {
 
+    private static final int MIN_PASSWORD_LENGTH = 6;
+
     private final IdentityUserRepository users;
-    private final DefaultCategoryProvisioner defaultCategories;
+    private final ApplicationEventPublisher applicationEvents;
     private final PasswordHasher passwordHasher;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final RefreshTokenRotationService refreshTokens;
@@ -26,13 +29,13 @@ public class AuthCommandService {
     /** Creates the authentication command boundary with explicit security collaborators. */
     public AuthCommandService(
             IdentityUserRepository users,
-            DefaultCategoryProvisioner defaultCategories,
+            ApplicationEventPublisher applicationEvents,
             PasswordHasher passwordHasher,
             GoogleIdTokenVerifier googleIdTokenVerifier,
             RefreshTokenRotationService refreshTokens,
             AuthRateLimiter rateLimiter) {
         this.users = users;
-        this.defaultCategories = defaultCategories;
+        this.applicationEvents = applicationEvents;
         this.passwordHasher = passwordHasher;
         this.googleIdTokenVerifier = googleIdTokenVerifier;
         this.refreshTokens = refreshTokens;
@@ -47,7 +50,7 @@ public class AuthCommandService {
         if (users.findByEmail(normalizedEmail).isPresent()) {
             throw new AuthEmailAlreadyRegisteredException();
         }
-        if (command.password().length() < 6) {
+        if (command.password().length() < MIN_PASSWORD_LENGTH) {
             throw new IllegalArgumentException("Password too short");
         }
         OffsetDateTime now = OffsetDateTime.now();
@@ -68,7 +71,7 @@ public class AuthCommandService {
         } catch (DuplicateIdentityEmailException exception) {
             throw new AuthEmailAlreadyRegisteredException();
         }
-        defaultCategories.provisionDefaults(user.id(), command.locale());
+        applicationEvents.publishEvent(new UserRegisteredEvent(user.id(), command.locale()));
         return issueTokens(user);
     }
 
@@ -186,7 +189,7 @@ public class AuthCommandService {
                                 "VND",
                                 now,
                                 now));
-        defaultCategories.provisionDefaults(created.id(), locale);
+        applicationEvents.publishEvent(new UserRegisteredEvent(created.id(), locale));
         return created;
     }
 

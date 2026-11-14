@@ -21,7 +21,6 @@ import kakeibo.contexts.ledger.transaction.domain.PostingStatus;
 import kakeibo.contexts.ledger.transaction.domain.Transaction.EntryReviewDecision;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
-import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import org.springframework.stereotype.Component;
 
 /** Applies selection, validation, dedupe, and source mapping to reviewed statement rows. */
@@ -32,19 +31,26 @@ public class StatementImportCommitter {
 
     private final ImportedTransactionDuplicateChecker duplicates;
     private final TransactionCommands transactionCommands;
-    private final MonthlySnapshotCommandService monthlyReportSnapshotService;
 
-    /** Creates the committer from Ledger duplicate, mutation, and report-refresh capabilities. */
+    /** Creates the committer from Ledger duplicate and transaction-mutation capabilities. */
     public StatementImportCommitter(
-            ImportedTransactionDuplicateChecker duplicates,
-            TransactionCommands transactionCommands,
-            MonthlySnapshotCommandService monthlyReportSnapshotService) {
+            ImportedTransactionDuplicateChecker duplicates, TransactionCommands transactionCommands) {
         this.duplicates = duplicates;
         this.transactionCommands = transactionCommands;
-        this.monthlyReportSnapshotService = monthlyReportSnapshotService;
     }
 
-    /** Commits selected valid rows while preserving the established skip and abort strategies. */
+    /**
+     * Commits selected valid preview rows against Ledger transactions according to the configured
+     * duplicate strategy.
+     *
+     * <p>Rows excluded by {@code command.selectedRowIds()} are ignored and omitted from result
+     * counts. Selected rows missing required date/amount fields, or duplicates under {@code
+     * DedupeStrategy.SKIP}, are skipped and recorded in the result; {@code DedupeStrategy.ALLOW}
+     * imports duplicates, whereas {@code DedupeStrategy.ABORT} throws {@link IllegalStateException}
+     * on the first duplicate. Because preceding rows are written sequentially via {@link
+     * TransactionCommands}, callers must invoke this method within an active transaction if
+     * aborting on a duplicate must roll back earlier committed rows.
+     */
     public ImportCommitResult commit(
             CommitImportCommand command, ImportPreviewResult preview, ImportedTransactionTarget target) {
         Set<String> selected =
@@ -147,12 +153,10 @@ public class StatementImportCommitter {
 
     /** Resolves normalized import direction, falling back to the amount sign. */
     private TransactionType resolveImportType(String rawType, BigDecimal amountSigned) {
-        if ("EXPENSE".equalsIgnoreCase(rawType)
-                || (rawType != null && rawType.equalsIgnoreCase("expense"))) {
+        if ("EXPENSE".equalsIgnoreCase(rawType)) {
             return TransactionType.EXPENSE;
         }
-        if ("INCOME".equalsIgnoreCase(rawType)
-                || (rawType != null && rawType.equalsIgnoreCase("income"))) {
+        if ("INCOME".equalsIgnoreCase(rawType)) {
             return TransactionType.INCOME;
         }
         return amountSigned != null && amountSigned.signum() < 0

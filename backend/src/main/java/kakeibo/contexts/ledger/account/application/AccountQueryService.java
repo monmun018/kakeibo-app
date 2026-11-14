@@ -26,7 +26,12 @@ public class AccountQueryService {
     private final AccountDeletionFactsProvider deletionFacts;
     private final AccountDeletionOperationRepository deletionOperations;
 
-    /** Creates the account query boundary with default facts provider. */
+    /**
+     * Creates a minimal query boundary without deletion-query dependencies ({@code deletionFacts}
+     * and {@code deletionOperations} are {@code null}); callers invoking {@link
+     * #getDeletionPreview(UUID, UUID)} must use a constructor supplying a non-null {@link
+     * AccountDeletionFactsProvider}.
+     */
     public AccountQueryService(AccountRepository accounts) {
         this(accounts, null, null);
     }
@@ -77,6 +82,15 @@ public class AccountQueryService {
                         ? accounts.findByUserId(query.userId())
                         : accounts.findByUserIdAndStatus(query.userId(), status);
         return walletAccounts.stream().map(AccountQueryService::toResult).toList();
+    }
+
+    /**
+     * Resolves a single owned account projection or raises Ledger's not-found contract when absent
+     * or owned by another user.
+     */
+    @Transactional(readOnly = true)
+    public AccountResult getOwned(UUID userId, UUID accountId) {
+        return toResult(accounts.requireOwned(userId, accountId));
     }
 
     /**

@@ -33,18 +33,18 @@ import kakeibo.contexts.ledger.account.application.AccountQueryService;
 import kakeibo.contexts.ledger.account.application.AccountQueryService.AccountResult;
 import kakeibo.contexts.ledger.account.application.AccountQueryService.ListAccountsQuery;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
-import kakeibo.contexts.ledger.account.domain.AccountRepository;
-import kakeibo.contexts.ledger.account.domain.WalletAccount;
-import kakeibo.contexts.ledger.category.domain.Category;
-import kakeibo.contexts.ledger.category.domain.CategoryRepository;
+import kakeibo.contexts.ledger.category.application.CategoryQueryService;
+import kakeibo.contexts.ledger.category.application.CategoryQueryService.CategoryResult;
+import kakeibo.contexts.ledger.category.application.CategoryQueryService.ListCategoriesQuery;
 import kakeibo.contexts.ledger.transaction.application.RecordImportedTransactionCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordTransferCommand;
-import kakeibo.contexts.ledger.transaction.application.TransactionCommandResult;
-import kakeibo.contexts.ledger.transaction.application.TransactionCommandService;
+import kakeibo.contexts.ledger.transaction.application.ResetImportedTransactionCommand;
+import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
+import kakeibo.contexts.ledger.transaction.application.TransactionQueryService;
+import kakeibo.contexts.ledger.transaction.application.ValidateTransactionCategoryCommand;
 import kakeibo.contexts.ledger.transaction.domain.Money;
 import kakeibo.contexts.ledger.transaction.domain.PostingStatus;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
-import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.application.NotFoundException;
@@ -70,11 +70,10 @@ public class MufgImportService {
     private final MufgSourceNormalizer canonicalizer;
     private final BankSourceRegistry sourceRegistry;
     private final BankImportRuleService ruleService;
-    private final AccountRepository accounts;
     private final AccountQueryService accountQueries;
-    private final CategoryRepository categories;
-    private final TransactionCommandService transactionCommandService;
-    private final TransactionSourceRepository transactionSources;
+    private final CategoryQueryService categoryQueries;
+    private final TransactionCommands transactionCommands;
+    private final TransactionQueryService transactionQueries;
     private final TransactionTemplate transactionTemplate;
     private final MufgPreviewTokenCodec previewTokenCodec;
 
@@ -88,22 +87,20 @@ public class MufgImportService {
             MufgSourceNormalizer canonicalizer,
             BankSourceRegistry sourceRegistry,
             BankImportRuleService ruleService,
-            AccountRepository accounts,
             AccountQueryService accountQueries,
-            CategoryRepository categories,
-            TransactionCommandService transactionCommandService,
-            TransactionSourceRepository transactionSources,
+            CategoryQueryService categoryQueries,
+            TransactionCommands transactionCommands,
+            TransactionQueryService transactionQueries,
             PlatformTransactionManager transactionManager,
             MufgPreviewTokenCodec previewTokenCodec) {
         this.parser = parser;
         this.canonicalizer = canonicalizer;
         this.sourceRegistry = sourceRegistry;
         this.ruleService = ruleService;
-        this.accounts = accounts;
         this.accountQueries = accountQueries;
-        this.categories = categories;
-        this.transactionCommandService = transactionCommandService;
-        this.transactionSources = transactionSources;
+        this.categoryQueries = categoryQueries;
+        this.transactionCommands = transactionCommands;
+        this.transactionQueries = transactionQueries;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.previewTokenCodec = previewTokenCodec;
     }
@@ -114,7 +111,7 @@ public class MufgImportService {
      */
     public MufgPreviewResult preview(
             UUID userId, UUID accountId, BankSourceMode sourceMode, byte[] fileBytes) {
-        WalletAccount account = requireMufgAccount(userId, accountId);
+        AccountResult account = requireMufgAccount(userId, accountId);
 
         MufgCsvParseResult parseResult = parser.parse(fileBytes);
         List<MufgCsvRow> rows = parseResult.rows();
@@ -138,9 +135,9 @@ public class MufgImportService {
         List<BankImportRule> applicableRules =
                 ruleService.loadApplicableRules(userId, MUFG_PROVIDER_CODE, accountId);
 
-        Map<UUID, Category> categoriesById =
-                categories.findByUserId(userId).stream()
-                        .collect(Collectors.toMap(Category::id, Function.identity(), (a, b) -> a));
+        Map<UUID, CategoryResult> categoriesById =
+                categoryQueries.listByUser(new ListCategoriesQuery(userId)).stream()
+                        .collect(Collectors.toMap(CategoryResult::id, Function.identity(), (a, b) -> a));
 
         List<AccountResult> userAccounts = accountQueries.listByUser(new ListAccountsQuery(userId));
 
@@ -188,7 +185,7 @@ public class MufgImportService {
                             == RuleApplicationMode.AUTO) {
                 UUID suggestedCategoryId = matchResult.winningCategoryRule().action().suggestedCategoryId();
                 if (suggestedCategoryId != null) {
-                    Category category = categoriesById.get(suggestedCategoryId);
+                    CategoryResult category = categoriesById.get(suggestedCategoryId);
                     if (category != null && category.type() == CategoryType.of(row.baseDirection())) {
                         proposedCategoryId = category.id();
                     }
@@ -280,7 +277,7 @@ public class MufgImportService {
             String previewToken,
             List<MufgCommitItemRequest> items,
             String dedupeStrategyValue) {
-        WalletAccount account = requireMufgAccount(userId, accountId);
+        AccountResult account = requireMufgAccount(userId, accountId);
         Map<String, TrustedPreviewRow> trustedByRowId =
                 previewTokenCodec.validateAndRestorePreview(previewToken, userId, accountId, sourceMode);
         DedupeStrategy dedupeStrategy = DedupeStrategy.from(dedupeStrategyValue);
@@ -336,15 +333,14 @@ public class MufgImportService {
                 if (item.targetAccountId().equals(accountId)) {
                     throw new IllegalArgumentException("Transfer accounts must be different");
                 }
-                WalletAccount targetAcc = accounts.requireOwned(userId, item.targetAccountId());
+                AccountResult targetAcc = accountQueries.getOwned(userId, item.targetAccountId());
                 if (targetAcc.currency() != account.currency()) {
                     throw new IllegalArgumentException("Transfer currency must match both accounts");
                 }
             } else {
                 if (item.categoryId() != null) {
-                    categories
-                            .findOwned(userId, item.categoryId())
-                            .orElseThrow(() -> new NotFoundException("Category not found or not owned"));
+                    transactionCommands.validateCategory(
+                            new ValidateTransactionCategoryCommand(userId, item.categoryId()));
                 }
             }
 
@@ -408,94 +404,10 @@ public class MufgImportService {
                                 Map<String, UUID> docIdToTxId = new LinkedHashMap<>();
                                 for (String docId : resResult.reserved()) {
                                     ValidatedCommitItem valItem = trustedItemByDocId.get(docId);
-                                    if (valItem == null) continue;
-                                    TrustedPreviewRow trustedRow = valItem.trustedRow();
-                                    MufgCommitItemRequest req = valItem.request();
-
-                                    LocalDate effectiveTxnDate;
-                                    BigDecimal effectiveAmount;
-                                    String effectiveCounterparty;
-                                    String effectiveType;
-                                    BankSourceMode transactionSourceMode =
-                                            deriveTransactionSourceMode(trustedRow, req);
-
-                                    if (req.bankFields() != null) {
-                                        effectiveTxnDate =
-                                                req.bankFields().txnDate() != null
-                                                        ? req.bankFields().txnDate()
-                                                        : LocalDate.parse(trustedRow.txnDate());
-                                        effectiveAmount =
-                                                req.bankFields().amount() != null
-                                                        ? req.bankFields().amount()
-                                                        : new BigDecimal(trustedRow.amount());
-                                        effectiveCounterparty =
-                                                req.bankFields().counterpartyName() != null
-                                                                && !req.bankFields().counterpartyName().isBlank()
-                                                        ? req.bankFields().counterpartyName().trim()
-                                                        : trustedRow.counterpartyName();
-                                    } else {
-                                        effectiveTxnDate = LocalDate.parse(trustedRow.txnDate());
-                                        effectiveAmount = new BigDecimal(trustedRow.amount());
-                                        effectiveCounterparty = trustedRow.counterpartyName();
+                                    if (valItem == null) {
+                                        continue;
                                     }
-
-                                    effectiveType =
-                                            req.type() != null && !req.type().isBlank()
-                                                    ? req.type().trim().toLowerCase(Locale.ROOT)
-                                                    : trustedRow.baseDirection();
-
-                                    String description =
-                                            req.notes() != null && !req.notes().isBlank()
-                                                    ? req.notes()
-                                                    : (trustedRow.details() != null && !trustedRow.details().isBlank()
-                                                            ? trustedRow.details()
-                                                            : trustedRow.summary());
-
-                                    UUID txId;
-                                    if ("transfer".equalsIgnoreCase(effectiveType)) {
-                                        RecordTransferCommand cmd =
-                                                new RecordTransferCommand(
-                                                        userId,
-                                                        "mufg-transfer-" + docId,
-                                                        accountId,
-                                                        req.targetAccountId(),
-                                                        effectiveAmount,
-                                                        effectiveTxnDate,
-                                                        description);
-                                        TransactionCommandResult cmdResult =
-                                                transactionCommandService.recordTransfer(cmd);
-                                        txId = cmdResult.transactionId();
-                                        transactionSources.upsert(
-                                                txId,
-                                                new TransactionSource(
-                                                        MUFG_PROVIDER_CODE, accountId, docId, transactionSourceMode.code()));
-                                    } else {
-                                        TransactionType txType =
-                                                "income".equalsIgnoreCase(effectiveType)
-                                                        ? TransactionType.INCOME
-                                                        : TransactionType.EXPENSE;
-                                        RecordImportedTransactionCommand cmd =
-                                                new RecordImportedTransactionCommand(
-                                                        userId,
-                                                        accountId,
-                                                        req.categoryId(),
-                                                        txType,
-                                                        new Money(effectiveAmount, account.currency()),
-                                                        effectiveTxnDate,
-                                                        effectiveCounterparty,
-                                                        description,
-                                                        PostingStatus.POSTED,
-                                                        transactionSourceMode == BankSourceMode.FLEXIBLE,
-                                                        "mufg:" + docId,
-                                                        OffsetDateTime.now(),
-                                                        new TransactionSource(
-                                                                MUFG_PROVIDER_CODE,
-                                                                accountId,
-                                                                docId,
-                                                                transactionSourceMode.code()));
-                                        txId = transactionCommandService.recordImportedTransaction(cmd);
-                                    }
-
+                                    UUID txId = recordReservedRow(userId, account, docId, valItem);
                                     txIds.add(txId);
                                     docIdToTxId.put(docId, txId);
                                 }
@@ -537,12 +449,95 @@ public class MufgImportService {
                 batchResult.txIds());
     }
 
+    /**
+     * Resolves any permitted user overrides for one reserved source row and records either a
+     * Ledger transfer or an imported income/expense transaction with MUFG provenance.
+     */
+    private UUID recordReservedRow(
+            UUID userId, AccountResult account, String docId, ValidatedCommitItem valItem) {
+        TrustedPreviewRow trustedRow = valItem.trustedRow();
+        MufgCommitItemRequest req = valItem.request();
+        BankSourceMode transactionSourceMode = deriveTransactionSourceMode(trustedRow, req);
+
+        LocalDate effectiveTxnDate;
+        BigDecimal effectiveAmount;
+        String effectiveCounterparty;
+        if (req.bankFields() != null) {
+            effectiveTxnDate =
+                    req.bankFields().txnDate() != null
+                            ? req.bankFields().txnDate()
+                            : LocalDate.parse(trustedRow.txnDate());
+            effectiveAmount =
+                    req.bankFields().amount() != null
+                            ? req.bankFields().amount()
+                            : new BigDecimal(trustedRow.amount());
+            effectiveCounterparty =
+                    req.bankFields().counterpartyName() != null
+                                    && !req.bankFields().counterpartyName().isBlank()
+                            ? req.bankFields().counterpartyName().trim()
+                            : trustedRow.counterpartyName();
+        } else {
+            effectiveTxnDate = LocalDate.parse(trustedRow.txnDate());
+            effectiveAmount = new BigDecimal(trustedRow.amount());
+            effectiveCounterparty = trustedRow.counterpartyName();
+        }
+
+        String effectiveType =
+                req.type() != null && !req.type().isBlank()
+                        ? req.type().trim().toLowerCase(Locale.ROOT)
+                        : trustedRow.baseDirection();
+        String description =
+                req.notes() != null && !req.notes().isBlank()
+                        ? req.notes()
+                        : (trustedRow.details() != null && !trustedRow.details().isBlank()
+                                ? trustedRow.details()
+                                : trustedRow.summary());
+        TransactionSource source =
+                new TransactionSource(
+                        MUFG_PROVIDER_CODE, account.id(), docId, transactionSourceMode.code());
+
+        if ("transfer".equalsIgnoreCase(effectiveType)) {
+            RecordTransferCommand cmd =
+                    new RecordTransferCommand(
+                            userId,
+                            "mufg-transfer-" + docId,
+                            account.id(),
+                            req.targetAccountId(),
+                            effectiveAmount,
+                            effectiveTxnDate,
+                            description,
+                            source);
+            return transactionCommands.recordTransfer(cmd).transactionId();
+        }
+
+        TransactionType txType =
+                "income".equalsIgnoreCase(effectiveType)
+                        ? TransactionType.INCOME
+                        : TransactionType.EXPENSE;
+        RecordImportedTransactionCommand cmd =
+                new RecordImportedTransactionCommand(
+                        userId,
+                        account.id(),
+                        req.categoryId(),
+                        txType,
+                        new Money(effectiveAmount, account.currency()),
+                        effectiveTxnDate,
+                        effectiveCounterparty,
+                        description,
+                        PostingStatus.POSTED,
+                        transactionSourceMode == BankSourceMode.FLEXIBLE,
+                        "mufg:" + docId,
+                        OffsetDateTime.now(),
+                        source);
+        return transactionCommands.recordImportedTransaction(cmd);
+    }
+
     /** Restores a FLEXIBLE MUFG-imported transaction back to its immutable source statement state. */
     public MufgResetResult resetFromSource(
             UUID userId, UUID accountId, UUID transactionId, String sourceDocId) {
         TransactionSource source =
-                transactionSources
-                        .find(transactionId)
+                transactionQueries
+                        .findOwnedSource(userId, transactionId)
                         .filter(
                                 candidate ->
                                         candidate.providerCode() != null
@@ -558,7 +553,7 @@ public class MufgImportService {
         }
 
         UUID sourceAccountId = resolveSourceAccountId(accountId, source);
-        accounts.requireOwned(userId, sourceAccountId);
+        accountQueries.getOwned(userId, sourceAccountId);
 
         Optional<Map<String, Object>> payloadOpt =
                 sourceRegistry.loadSourcePayload(userId, sourceAccountId, MUFG_PROVIDER_CODE, sourceDocId);
@@ -606,15 +601,16 @@ public class MufgImportService {
         UUID resetId =
                 transactionTemplate.execute(
                         status ->
-                                transactionCommandService.resetTransactionFromSource(
-                                        userId,
-                                        transactionId,
-                                        sourceAccountId,
-                                        rawDate,
-                                        rawAmount,
-                                        baseType,
-                                        rawCounterparty,
-                                        rawDescription));
+                                transactionCommands.resetImportedTransaction(
+                                        new ResetImportedTransactionCommand(
+                                                userId,
+                                                transactionId,
+                                                sourceAccountId,
+                                                rawDate,
+                                                rawAmount,
+                                                baseType,
+                                                rawCounterparty,
+                                                rawDescription)));
 
         return new MufgResetResult(resetId, "Transaction restored from source statement");
     }
@@ -676,8 +672,8 @@ public class MufgImportService {
         }
     }
 
-    private WalletAccount requireMufgAccount(UUID userId, UUID accountId) {
-        WalletAccount account = accounts.requireOwned(userId, accountId);
+    private AccountResult requireMufgAccount(UUID userId, UUID accountId) {
+        AccountResult account = accountQueries.getOwned(userId, accountId);
         if (account.provider() != AccountProvider.MUFG) {
             throw new IllegalArgumentException(
                     "ACCOUNT_PROVIDER_MISMATCH: Account is not configured with MUFG provider");
@@ -687,7 +683,7 @@ public class MufgImportService {
 
     /** Resolves a transfer rule target only when it is compatible with the imported MUFG account. */
     private UUID resolveTransferTargetAccount(
-            WalletAccount sourceAccount,
+            AccountResult sourceAccount,
             List<AccountResult> userAccounts,
             UUID explicitTargetAccountId,
             Short targetProviderCode) {

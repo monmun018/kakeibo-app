@@ -55,6 +55,9 @@ class TransactionCommandServiceTest {
     private static final UUID TRANSACTION_ID =
             UUID.fromString("00000000-0000-7000-8000-000000000004");
     private static final OffsetDateTime NOW = OffsetDateTime.parse("2026-08-12T00:00:00Z");
+    private static final short MUFG_PROVIDER_CODE = 101;
+    private static final short STRICT_SOURCE_MODE = 1;
+    private static final short FLEXIBLE_SOURCE_MODE = 2;
 
     @Test
     void recordEntryPersistsTheAggregateAndAppliesItsBalanceImpact() {
@@ -927,7 +930,10 @@ class TransactionCommandServiceTest {
         when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
                 .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
         when(dependencies.sources.find(TRANSACTION_ID))
-                .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 1)));
+                .thenReturn(
+                        Optional.of(
+                                new TransactionSource(
+                                        MUFG_PROVIDER_CODE, "doc-1", STRICT_SOURCE_MODE)));
 
         UpdateEntryCommand command =
                 new UpdateEntryCommand(
@@ -975,7 +981,10 @@ class TransactionCommandServiceTest {
         when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
                 .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
         when(dependencies.sources.find(TRANSACTION_ID))
-                .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 1)));
+                .thenReturn(
+                        Optional.of(
+                                new TransactionSource(
+                                        MUFG_PROVIDER_CODE, "doc-1", STRICT_SOURCE_MODE)));
         when(dependencies.transactions.save(any(Transaction.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(dependencies.commandLog.record(any(), any(), any(), any(), any()))
@@ -1002,7 +1011,7 @@ class TransactionCommandServiceTest {
         ArgumentCaptor<TransactionSource> sourceCaptor =
                 ArgumentCaptor.forClass(TransactionSource.class);
         verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
-        assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 2);
+        assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo(FLEXIBLE_SOURCE_MODE);
     }
 
     @Test
@@ -1034,7 +1043,12 @@ class TransactionCommandServiceTest {
                 .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
         when(dependencies.sources.find(TRANSACTION_ID))
                 .thenReturn(
-                        Optional.of(new TransactionSource((short) 101, sourceAccountId, "doc-1", (short) 1)));
+                        Optional.of(
+                                new TransactionSource(
+                                        MUFG_PROVIDER_CODE,
+                                        sourceAccountId,
+                                        "doc-1",
+                                        STRICT_SOURCE_MODE)));
         when(dependencies.transactions.save(any(Transaction.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(dependencies.commandLog.record(any(), any(), any(), any(), any()))
@@ -1060,7 +1074,7 @@ class TransactionCommandServiceTest {
         verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
         assertThat(sourceCaptor.getValue().providerAccountRef()).isEqualTo(sourceAccountId.toString());
         assertThat(sourceCaptor.getValue().sourceDocumentRef()).isEqualTo("doc-1");
-        assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 2);
+        assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo(FLEXIBLE_SOURCE_MODE);
     }
 
     @Test
@@ -1089,7 +1103,10 @@ class TransactionCommandServiceTest {
         when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
                 .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
         when(dependencies.sources.find(TRANSACTION_ID))
-                .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 2)));
+                .thenReturn(
+                        Optional.of(
+                                new TransactionSource(
+                                        MUFG_PROVIDER_CODE, "doc-1", FLEXIBLE_SOURCE_MODE)));
         when(dependencies.transactions.save(any(Transaction.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -1117,7 +1134,7 @@ class TransactionCommandServiceTest {
         ArgumentCaptor<TransactionSource> sourceCaptor =
                 ArgumentCaptor.forClass(TransactionSource.class);
         verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
-        assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 1);
+        assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo(STRICT_SOURCE_MODE);
     }
 
     @Test
@@ -1147,7 +1164,10 @@ class TransactionCommandServiceTest {
         when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
                 .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
         when(dependencies.sources.find(TRANSACTION_ID))
-                .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-1", (short) 2)));
+                .thenReturn(
+                        Optional.of(
+                                new TransactionSource(
+                                        MUFG_PROVIDER_CODE, "doc-1", FLEXIBLE_SOURCE_MODE)));
         when(dependencies.transactions.save(any(Transaction.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -1193,7 +1213,10 @@ class TransactionCommandServiceTest {
         when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
                 .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
         when(dependencies.sources.find(TRANSACTION_ID))
-                .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-2", (short) 2)));
+                .thenReturn(
+                        Optional.of(
+                                new TransactionSource(
+                                        MUFG_PROVIDER_CODE, "doc-2", FLEXIBLE_SOURCE_MODE)));
         when(dependencies.transactions.save(any(Transaction.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -1242,7 +1265,10 @@ class TransactionCommandServiceTest {
         when(dependencies.accounts.requireOwned(USER_ID, toAccountId))
                 .thenReturn(account(toAccountId, Currency.JPY));
         when(dependencies.sources.find(TRANSACTION_ID))
-                .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-3", (short) 2)));
+                .thenReturn(
+                        Optional.of(
+                                new TransactionSource(
+                                        MUFG_PROVIDER_CODE, "doc-3", FLEXIBLE_SOURCE_MODE)));
         when(dependencies.transactions.save(any(Transaction.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -1271,7 +1297,7 @@ class TransactionCommandServiceTest {
         ArgumentCaptor<TransactionSource> sourceCaptor =
                 ArgumentCaptor.forClass(TransactionSource.class);
         verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
-        assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo((short) 1);
+        assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo(STRICT_SOURCE_MODE);
     }
 
     @Test
@@ -1296,7 +1322,10 @@ class TransactionCommandServiceTest {
         when(dependencies.accounts.requireOwned(USER_ID, sourceAccountId))
                 .thenReturn(account(sourceAccountId, Currency.JPY));
         when(dependencies.sources.find(TRANSACTION_ID))
-                .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-4", (short) 2)));
+                .thenReturn(
+                        Optional.of(
+                                new TransactionSource(
+                                        MUFG_PROVIDER_CODE, "doc-4", FLEXIBLE_SOURCE_MODE)));
         when(dependencies.transactions.save(any(Transaction.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -1342,7 +1371,10 @@ class TransactionCommandServiceTest {
         when(dependencies.accounts.requireOwned(USER_ID, targetAccountId))
                 .thenReturn(account(targetAccountId, Currency.USD));
         when(dependencies.sources.find(TRANSACTION_ID))
-                .thenReturn(Optional.of(new TransactionSource((short) 101, "doc-5", (short) 2)));
+                .thenReturn(
+                        Optional.of(
+                                new TransactionSource(
+                                        MUFG_PROVIDER_CODE, "doc-5", FLEXIBLE_SOURCE_MODE)));
         when(dependencies.transactions.save(any(Transaction.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -1446,6 +1478,132 @@ class TransactionCommandServiceTest {
                 .publishEvent(
                         new TransactionReportRebuildEvent(
                                 USER_ID, Set.of(YearMonth.of(2026, 8))));
+    }
+
+    @Test
+    void recordTransferPersistsAttachedSourceProvenanceWithProviderFields() {
+        Dependencies dependencies = dependencies();
+        UUID toAccountId = UUID.fromString("00000000-0000-7000-8000-000000000099");
+        when(dependencies.commandLog.normalizeCommandKey("mufg-transfer-doc-1"))
+                .thenReturn("mufg-transfer-doc-1");
+        when(dependencies.transactions.save(any(Transaction.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(dependencies.commandLog.record(
+                        USER_ID, "RECORD_TRANSFER", "mufg-transfer-doc-1", TRANSACTION_ID, NOW))
+                .thenReturn(new TransactionCommandResult(TRANSACTION_ID, "mufg-transfer-doc-1", NOW));
+
+        TransactionSource mufgSource =
+                new TransactionSource(MUFG_PROVIDER_CODE, ACCOUNT_ID, "doc-1", FLEXIBLE_SOURCE_MODE);
+        dependencies.service.recordTransfer(
+                new RecordTransferCommand(
+                        USER_ID,
+                        "mufg-transfer-doc-1",
+                        ACCOUNT_ID,
+                        toAccountId,
+                        new BigDecimal("2500"),
+                        LocalDate.of(2026, 8, 12),
+                        "Transfer to Suica",
+                        mufgSource));
+
+        ArgumentCaptor<TransactionSource> sourceCaptor =
+                ArgumentCaptor.forClass(TransactionSource.class);
+        verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
+        TransactionSource persisted = sourceCaptor.getValue();
+        assertThat(persisted.providerCode()).isEqualTo(MUFG_PROVIDER_CODE);
+        assertThat(persisted.providerAccountRef()).isEqualTo(ACCOUNT_ID.toString());
+        assertThat(persisted.sourceDocumentRef()).isEqualTo("doc-1");
+        assertThat(persisted.sourceMode()).isEqualTo(FLEXIBLE_SOURCE_MODE);
+    }
+
+    @Test
+    void recordImportedTransactionPreservesExtendedProviderFieldsInSourceProvenance() {
+        Dependencies dependencies = dependencies();
+        when(dependencies.writeFacts.lockOwned(USER_ID, ACCOUNT_ID, CATEGORY_ID))
+                .thenReturn(
+                        new TransactionWriteFacts(
+                                ACCOUNT_ID, Currency.JPY, CATEGORY_ID, CategoryType.EXPENSE));
+        when(dependencies.transactions.save(any(Transaction.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        TransactionSource mufgSource =
+                new TransactionSource(MUFG_PROVIDER_CODE, ACCOUNT_ID, "mufg-doc-1", STRICT_SOURCE_MODE);
+        UUID recordedId =
+                dependencies.service.recordImportedTransaction(
+                        new RecordImportedTransactionCommand(
+                                USER_ID,
+                                ACCOUNT_ID,
+                                CATEGORY_ID,
+                                TransactionType.EXPENSE,
+                                new Money(new BigDecimal("1200"), Currency.JPY),
+                                LocalDate.of(2026, 8, 12),
+                                "Merchant",
+                                "Imported",
+                                PostingStatus.POSTED,
+                                false,
+                                "mufg:mufg-doc-1",
+                                NOW,
+                                mufgSource));
+
+        assertThat(recordedId).isEqualTo(TRANSACTION_ID);
+        ArgumentCaptor<TransactionSource> sourceCaptor =
+                ArgumentCaptor.forClass(TransactionSource.class);
+        verify(dependencies.sources).upsert(eq(TRANSACTION_ID), sourceCaptor.capture());
+        assertThat(sourceCaptor.getValue().providerCode()).isEqualTo(MUFG_PROVIDER_CODE);
+        assertThat(sourceCaptor.getValue().sourceDocumentRef()).isEqualTo("mufg-doc-1");
+        assertThat(sourceCaptor.getValue().sourceMode()).isEqualTo(STRICT_SOURCE_MODE);
+    }
+
+    @Test
+    void resetImportedTransactionDelegatesSourceResetAndMarksSourceStrict() {
+        Dependencies dependencies = dependencies();
+        Transaction existing =
+                Transaction.reconstitute(
+                        TRANSACTION_ID,
+                        USER_ID,
+                        ACCOUNT_ID,
+                        Currency.JPY,
+                        null,
+                        null,
+                        CATEGORY_ID,
+                        CategoryType.EXPENSE,
+                        TransactionType.EXPENSE,
+                        new Money(new BigDecimal("1800"), Currency.JPY),
+                        LocalDate.of(2026, 8, 13),
+                        "Edited Counterparty",
+                        "User edited note",
+                        PostingStatus.POSTED,
+                        true,
+                        "mufg:mufg-doc-2",
+                        NOW,
+                        NOW,
+                        null);
+        TransactionSource flexibleSource =
+                new TransactionSource(MUFG_PROVIDER_CODE, ACCOUNT_ID, "mufg-doc-2", FLEXIBLE_SOURCE_MODE);
+        when(dependencies.transactions.findActive(USER_ID, TRANSACTION_ID))
+                .thenReturn(Optional.of(existing));
+        when(dependencies.categories.findOwned(USER_ID, CATEGORY_ID))
+                .thenReturn(Optional.of(category(CATEGORY_ID, CategoryType.EXPENSE)));
+        when(dependencies.transactions.save(any(Transaction.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(dependencies.sources.find(TRANSACTION_ID)).thenReturn(Optional.of(flexibleSource));
+
+        UUID resetId =
+                dependencies.service.resetImportedTransaction(
+                        new ResetImportedTransactionCommand(
+                                USER_ID,
+                                TRANSACTION_ID,
+                                ACCOUNT_ID,
+                                LocalDate.of(2026, 8, 12),
+                                new BigDecimal("1200"),
+                                TransactionType.EXPENSE,
+                                "Original Counterparty",
+                                "Original description"));
+
+        assertThat(resetId).isEqualTo(TRANSACTION_ID);
+        verify(dependencies.sources)
+                .upsert(
+                        eq(TRANSACTION_ID),
+                        ArgumentMatchers.argThat(src -> src.sourceMode() == STRICT_SOURCE_MODE));
     }
 
     private static Category category(UUID id, CategoryType type) {

@@ -15,7 +15,7 @@ import java.util.UUID;
 import kakeibo.contexts.imports.application.port.BankSourceRegistry;
 import kakeibo.contexts.imports.application.port.BankSourceRegistry.LedgerTransactionLookup;
 import kakeibo.contexts.imports.application.port.BankSourceRegistry.StaleReconciliationResult;
-import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
+import kakeibo.contexts.ledger.transaction.application.TransactionQueryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -23,7 +23,7 @@ import org.mockito.ArgumentCaptor;
 class MongoReservationReconciliationJobTest {
 
     private BankSourceRegistry sourceRegistry;
-    private TransactionSourceRepository transactionSources;
+    private TransactionQueryService transactionQueries;
     private Clock clock;
     private MongoReservationReconciliationJob job;
 
@@ -32,9 +32,9 @@ class MongoReservationReconciliationJobTest {
     @BeforeEach
     void setUp() {
         sourceRegistry = mock(BankSourceRegistry.class);
-        transactionSources = mock(TransactionSourceRepository.class);
+        transactionQueries = mock(TransactionQueryService.class);
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        job = new MongoReservationReconciliationJob(sourceRegistry, transactionSources, clock);
+        job = new MongoReservationReconciliationJob(sourceRegistry, transactionQueries, clock);
     }
 
     @Test
@@ -56,9 +56,9 @@ class MongoReservationReconciliationJobTest {
         LedgerTransactionLookup lookup = lookupCaptor.getValue();
 
         UUID txId = UUID.randomUUID();
-        when(transactionSources.findTransactionIdBySourceDocumentRef("doc-1"))
+        when(transactionQueries.findTransactionIdBySourceDocumentRef("doc-1"))
                 .thenReturn(Optional.of(txId));
-        when(transactionSources.findTransactionIdBySourceDocumentRef("doc-2"))
+        when(transactionQueries.findTransactionIdBySourceDocumentRef("doc-2"))
                 .thenReturn(Optional.empty());
 
         assertThat(lookup.findTransactionIdBySourceDocRef("doc-1")).contains(txId);

@@ -20,7 +20,6 @@ import kakeibo.contexts.ledger.transaction.application.RecordImportedTransaction
 import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
 import kakeibo.contexts.ledger.transaction.domain.PostingStatus;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
-import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
 import org.junit.jupiter.api.Test;
@@ -37,7 +36,6 @@ class StatementImportCommitterTest {
         ImportedTransactionDuplicateChecker duplicates =
                 mock(ImportedTransactionDuplicateChecker.class);
         TransactionCommands commands = mock(TransactionCommands.class);
-        MonthlySnapshotCommandService reports = mock(MonthlySnapshotCommandService.class);
         when(duplicates.hasIdempotencyKey(USER_ID, "commit-key:import:row-1")).thenReturn(false);
         when(duplicates.existsDuplicate(
                         USER_ID,
@@ -46,8 +44,7 @@ class StatementImportCommitterTest {
                         new BigDecimal("1200"),
                         "Mercari purchase"))
                 .thenReturn(false);
-        StatementImportCommitter processor =
-                new StatementImportCommitter(duplicates, commands, reports);
+        StatementImportCommitter processor = new StatementImportCommitter(duplicates, commands);
         ImportedTransactionTarget target =
                 new ImportedTransactionTarget(ACCOUNT_ID, Currency.JPY, null, null);
         ImportPreviewResult preview = preview();
@@ -101,9 +98,7 @@ class StatementImportCommitterTest {
                         new BigDecimal("1200"),
                         "Mercari purchase"))
                 .thenReturn(true);
-        StatementImportCommitter committer =
-                new StatementImportCommitter(
-                        duplicates, commands, mock(MonthlySnapshotCommandService.class));
+        StatementImportCommitter committer = new StatementImportCommitter(duplicates, commands);
 
         var result =
                 committer.commit(
@@ -132,9 +127,7 @@ class StatementImportCommitterTest {
                         new BigDecimal("1200"),
                         "Mercari purchase"))
                 .thenReturn(true);
-        StatementImportCommitter committer =
-                new StatementImportCommitter(
-                        duplicates, commands, mock(MonthlySnapshotCommandService.class));
+        StatementImportCommitter committer = new StatementImportCommitter(duplicates, commands);
 
         assertThatThrownBy(
                         () ->
@@ -154,9 +147,7 @@ class StatementImportCommitterTest {
                 mock(ImportedTransactionDuplicateChecker.class);
         TransactionCommands commands = mock(TransactionCommands.class);
         when(duplicates.hasIdempotencyKey(USER_ID, "commit-key:import:row-1")).thenReturn(true);
-        StatementImportCommitter committer =
-                new StatementImportCommitter(
-                        duplicates, commands, mock(MonthlySnapshotCommandService.class));
+        StatementImportCommitter committer = new StatementImportCommitter(duplicates, commands);
 
         var result =
                 committer.commit(
@@ -178,9 +169,7 @@ class StatementImportCommitterTest {
         TransactionCommands commands = mock(TransactionCommands.class);
         StatementImportCommitter committer =
                 new StatementImportCommitter(
-                        mock(ImportedTransactionDuplicateChecker.class),
-                        commands,
-                        mock(MonthlySnapshotCommandService.class));
+                        mock(ImportedTransactionDuplicateChecker.class), commands);
 
         var result =
                 committer.commit(
@@ -201,9 +190,7 @@ class StatementImportCommitterTest {
         TransactionCommands commands = mock(TransactionCommands.class);
         StatementImportCommitter committer =
                 new StatementImportCommitter(
-                        mock(ImportedTransactionDuplicateChecker.class),
-                        commands,
-                        mock(MonthlySnapshotCommandService.class));
+                        mock(ImportedTransactionDuplicateChecker.class), commands);
 
         var result =
                 committer.commit(

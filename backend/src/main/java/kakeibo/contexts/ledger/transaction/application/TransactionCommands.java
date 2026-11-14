@@ -27,6 +27,12 @@ public interface TransactionCommands {
     UUID recordCategorizedImportedTransaction(RecordCategorizedImportedTransactionCommand command);
 
     /**
+     * Restores a flexible imported transaction's source-controlled fields back to its immutable
+     * external statement state.
+     */
+    UUID resetImportedTransaction(ResetImportedTransactionCommand command);
+
+    /**
      * Validates that a category belongs to the acting user before a caller persists preparatory state
      * for a future Ledger transaction.
      *

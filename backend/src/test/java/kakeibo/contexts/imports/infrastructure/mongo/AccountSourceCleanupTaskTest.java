@@ -1,77 +1,72 @@
 package kakeibo.contexts.imports.infrastructure.mongo;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.imports.application.port.BankSourceRegistry;
+import kakeibo.contexts.ledger.account.application.AccountCommandService;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.AccountSourceCleanupRequested;
-import kakeibo.contexts.ledger.account.domain.AccountSourceCleanup;
-import kakeibo.contexts.ledger.account.domain.AccountSourceCleanupRepository;
-import kakeibo.contexts.ledger.account.domain.AccountSourceCleanupStatus;
-import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
+import kakeibo.contexts.ledger.transaction.application.TransactionQueryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 class AccountSourceCleanupTaskTest {
 
-    private AccountSourceCleanupRepository sourceCleanups;
+    private AccountCommandService accountCommands;
     private BankSourceRegistry sourceRegistry;
     private AccountSourceCleanupTask cleanupTask;
-    private TransactionSourceRepository transactionSources;
+    private TransactionQueryService transactionQueries;
 
     @BeforeEach
     void setUp() {
-        sourceCleanups = mock(AccountSourceCleanupRepository.class);
+        accountCommands = mock(AccountCommandService.class);
         sourceRegistry = mock(BankSourceRegistry.class);
-        transactionSources = mock(TransactionSourceRepository.class);
-        cleanupTask = new AccountSourceCleanupTask(sourceCleanups, sourceRegistry, transactionSources);
+        transactionQueries = mock(TransactionQueryService.class);
+        cleanupTask = new AccountSourceCleanupTask(accountCommands, sourceRegistry, transactionQueries);
     }
 
     @Test
     void cleanupFailureRemainsPendingAndScheduledRetryCompletesTask() {
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
-        AccountSourceCleanup cleanup = AccountSourceCleanup.pending(userId, accountId);
+        UUID cleanupId = UUID.randomUUID();
+        AccountSourceCleanupRequested cleanup =
+                new AccountSourceCleanupRequested(cleanupId, userId, accountId);
 
-        when(sourceCleanups.findById(cleanup.id())).thenReturn(Optional.of(cleanup));
-        when(sourceCleanups.findPendingCleanups(50)).thenReturn(List.of(cleanup));
+        when(accountCommands.findPendingSourceCleanup(cleanupId)).thenReturn(Optional.of(cleanup));
+        when(accountCommands.findPendingSourceCleanups(50)).thenReturn(List.of(cleanup));
         doThrow(new IllegalStateException("Mongo temporarily down"))
                 .doNothing()
                 .when(sourceRegistry)
                 .purgeByAccountId(userId, accountId, Set.of());
 
-        cleanupTask.handleCleanupRequested(
-                new AccountSourceCleanupRequested(cleanup.id(), userId, accountId));
-        verify(sourceCleanups, never()).save(any());
+        cleanupTask.handleCleanupRequested(cleanup);
+        verify(accountCommands, never()).markSourceCleanupCompleted(any(), any());
 
         cleanupTask.runCleanupRetries();
 
-        ArgumentCaptor<AccountSourceCleanup> saved =
-                ArgumentCaptor.forClass(AccountSourceCleanup.class);
-        verify(sourceCleanups).save(saved.capture());
-        assertThat(saved.getValue().status()).isEqualTo(AccountSourceCleanupStatus.COMPLETED);
-        assertThat(saved.getValue().completedAt()).isNotNull();
+        verify(accountCommands).markSourceCleanupCompleted(eq(cleanupId), any(OffsetDateTime.class));
     }
 
     @Test
     void retainedCounterpartSourceDocumentsAreExcludedFromCleanup() {
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
-        var cleanup = AccountSourceCleanup.pending(userId, accountId);
-        when(sourceCleanups.findById(cleanup.id())).thenReturn(Optional.of(cleanup));
-        when(transactionSources.findReferencedSourceDocumentRefs(userId))
+        UUID cleanupId = UUID.randomUUID();
+        var cleanup = new AccountSourceCleanupRequested(cleanupId, userId, accountId);
+        when(accountCommands.findPendingSourceCleanup(cleanupId)).thenReturn(Optional.of(cleanup));
+        when(transactionQueries.findReferencedSourceDocumentRefs(userId))
                 .thenReturn(Set.of("source-still-used-by-B"));
-        cleanupTask.handleCleanupRequested(
-                new AccountSourceCleanupRequested(cleanup.id(), userId, accountId));
+        cleanupTask.handleCleanupRequested(cleanup);
         verify(sourceRegistry)
                 .purgeByAccountId(userId, accountId, Set.of("source-still-used-by-B"));
     }

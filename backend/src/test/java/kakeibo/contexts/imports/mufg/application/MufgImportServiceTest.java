@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyShort;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -35,20 +36,21 @@ import kakeibo.contexts.imports.rules.domain.RuleActionKind;
 import kakeibo.contexts.imports.rules.domain.RuleApplicationMode;
 import kakeibo.contexts.imports.rules.domain.RuleCondition;
 import kakeibo.contexts.ledger.account.application.AccountQueryService;
+import kakeibo.contexts.ledger.account.application.AccountQueryService.AccountResult;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
-import kakeibo.contexts.ledger.account.domain.AccountRepository;
 import kakeibo.contexts.ledger.account.domain.AccountType;
-import kakeibo.contexts.ledger.account.domain.WalletAccount;
-import kakeibo.contexts.ledger.category.domain.Category;
-import kakeibo.contexts.ledger.category.domain.CategoryRepository;
+import kakeibo.contexts.ledger.category.application.CategoryQueryService;
+import kakeibo.contexts.ledger.category.application.CategoryQueryService.CategoryResult;
+import kakeibo.contexts.ledger.category.application.CategoryQueryService.ListCategoriesQuery;
 import kakeibo.contexts.ledger.transaction.application.RecordImportedTransactionCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordTransferCommand;
+import kakeibo.contexts.ledger.transaction.application.ResetImportedTransactionCommand;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommandResult;
-import kakeibo.contexts.ledger.transaction.application.TransactionCommandService;
+import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
+import kakeibo.contexts.ledger.transaction.application.TransactionQueryService;
+import kakeibo.contexts.ledger.transaction.application.ValidateTransactionCategoryCommand;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
-import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
-import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
@@ -67,15 +69,10 @@ class MufgImportServiceTest {
     private final MufgSourceNormalizer canonicalizer = new MufgSourceNormalizer();
     private final BankSourceRegistry sourceRegistry = mock(BankSourceRegistry.class);
     private final BankImportRuleService ruleService = mock(BankImportRuleService.class);
-    private final AccountRepository accounts = mock(AccountRepository.class);
     private final AccountQueryService accountQueries = mock(AccountQueryService.class);
-    private final CategoryRepository categories = mock(CategoryRepository.class);
-    private final TransactionCommandService transactionCommandService =
-            mock(TransactionCommandService.class);
-    private final TransactionSourceRepository transactionSources =
-            mock(TransactionSourceRepository.class);
-    private final MonthlySnapshotCommandService monthlySnapshots =
-            mock(MonthlySnapshotCommandService.class);
+    private final CategoryQueryService categoryQueries = mock(CategoryQueryService.class);
+    private final TransactionCommands transactionCommands = mock(TransactionCommands.class);
+    private final TransactionQueryService transactionQueries = mock(TransactionQueryService.class);
 
     private final PlatformTransactionManager transactionManager =
             new AbstractPlatformTransactionManager() {
@@ -98,8 +95,8 @@ class MufgImportServiceTest {
 
     private final UUID userId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
-    private final WalletAccount mufgAccount =
-            new WalletAccount(
+    private final AccountResult mufgAccount =
+            new AccountResult(
                     accountId,
                     userId,
                     "MUFG Main",
@@ -122,25 +119,24 @@ class MufgImportServiceTest {
                         canonicalizer,
                         sourceRegistry,
                         ruleService,
-                        accounts,
                         accountQueries,
-                        categories,
-                        transactionCommandService,
-                        transactionSources,
+                        categoryQueries,
+                        transactionCommands,
+                        transactionQueries,
                         transactionManager,
                         new MufgPreviewTokenCodec(
                                 "test-token-secret-with-sufficient-length-32-bytes"));
         when(ruleService.loadApplicableRules(any(), anyShort(), any())).thenReturn(List.of());
         when(ruleService.matchRules(any(), any(), any()))
                 .thenReturn(new RuleMatchResult(List.of(), null, null));
-        when(categories.findByUserId(any())).thenReturn(List.of());
+        when(categoryQueries.listByUser(any(ListCategoriesQuery.class))).thenReturn(List.of());
         when(accountQueries.listByUser(any())).thenReturn(List.of());
         when(sourceRegistry.renewBatch(any(), any())).thenReturn(true);
     }
 
     @Test
     void previewParsesCsvMatchesRulesAndChecksDuplicates() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row1 =
                 new MufgCsvRow(
@@ -218,7 +214,7 @@ class MufgImportServiceTest {
 
     @Test
     void identicalCommitRetriesReuseReservationOwnerButChangedCommandsDoNot() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
         MufgCsvRow row =
                 new MufgCsvRow(
                         1,
@@ -275,7 +271,7 @@ class MufgImportServiceTest {
 
     @Test
     void previewResolvesProviderTemplateTargetToOwnedCompatibleAccount() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
         UUID targetAccountId = UUID.randomUUID();
         AccountQueryService.AccountResult targetAccount =
                 new AccountQueryService.AccountResult(
@@ -348,7 +344,7 @@ class MufgImportServiceTest {
 
     @Test
     void previewDoesNotAutoApplySuggestTransferRules() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
         UUID targetAccountId = UUID.randomUUID();
         AccountQueryService.AccountResult targetAccount =
                 new AccountQueryService.AccountResult(
@@ -421,7 +417,7 @@ class MufgImportServiceTest {
 
     @Test
     void previewIgnoresAutoCategoryRuleWhenCategoryDirectionDoesNotMatch() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
         MufgCsvRow row =
                 new MufgCsvRow(
                         1,
@@ -457,9 +453,8 @@ class MufgImportServiceTest {
                         null);
         when(ruleService.matchRules(any(), any(), any()))
                 .thenReturn(new RuleMatchResult(List.of(rule), rule, null));
-        when(categories.findByUserId(userId))
-                .thenReturn(
-                        List.of(category(incomeCategoryId, CategoryType.INCOME)));
+        when(categoryQueries.listByUser(new ListCategoriesQuery(userId)))
+                .thenReturn(List.of(category(incomeCategoryId, CategoryType.INCOME)));
 
         MufgPreviewResult result =
                 service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());
@@ -471,7 +466,7 @@ class MufgImportServiceTest {
 
     @Test
     void previewDoesNotApplyAutoTransferRuleToIncomeRows() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
         UUID targetAccountId = UUID.randomUUID();
         AccountQueryService.AccountResult targetAccount =
                 new AccountQueryService.AccountResult(
@@ -543,7 +538,7 @@ class MufgImportServiceTest {
 
     @Test
     void previewIgnoresExplicitTransferTargetWhenItIsNotSameCurrency() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
         UUID targetAccountId = UUID.randomUUID();
         AccountQueryService.AccountResult targetAccount =
                 new AccountQueryService.AccountResult(
@@ -613,23 +608,14 @@ class MufgImportServiceTest {
                         });
     }
 
-    private static Category category(UUID id, CategoryType type) {
-        return new Category(
-                id,
-                UUID.randomUUID(),
-                "Category",
-                type,
-                null,
-                0,
-                null,
-                null,
-                OffsetDateTime.now(),
-                OffsetDateTime.now());
+    private static CategoryResult category(UUID id, CategoryType type) {
+        return new CategoryResult(
+                id, UUID.randomUUID(), "Category", type, null, 0, "dots", "#9ca3af");
     }
 
     @Test
     void commitRejectsTamperedSourceHashAndIgnoresClientBankFields() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(
@@ -677,7 +663,7 @@ class MufgImportServiceTest {
                         });
 
         UUID txId = UUID.randomUUID();
-        when(transactionCommandService.recordImportedTransaction(
+        when(transactionCommands.recordImportedTransaction(
                         any(RecordImportedTransactionCommand.class)))
                 .thenAnswer(
                         invocation -> {
@@ -723,7 +709,7 @@ class MufgImportServiceTest {
 
     @Test
     void commitRejectsUnknownOrTamperedRowId() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(
@@ -767,7 +753,7 @@ class MufgImportServiceTest {
 
     @Test
     void commitRejectsMismatchedSourceModeOrAccount() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(
@@ -811,7 +797,7 @@ class MufgImportServiceTest {
 
     @Test
     void commitExecutesLedgerBatchInTransactionAndReleasesMongoBatchOnPostgresRollback() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(
@@ -846,7 +832,7 @@ class MufgImportServiceTest {
                 .thenReturn(new BatchReservationResult(List.of(trustedDocId), List.of(), List.of()));
 
         // Simulate Postgres ledger failure during batch transaction
-        when(transactionCommandService.recordImportedTransaction(any()))
+        when(transactionCommands.recordImportedTransaction(any()))
                 .thenThrow(new IllegalStateException("Postgres disk full / write constraint violation"));
 
         MufgCommitItemRequest item =
@@ -871,7 +857,7 @@ class MufgImportServiceTest {
 
     @Test
     void commitRollsBackAndReleasesBatchWhenFinalReservationFenceIsLost() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(
@@ -901,7 +887,7 @@ class MufgImportServiceTest {
 
         when(sourceRegistry.reserveBatch(eq(userId), eq(accountId), eq((short) 101), any(), any()))
                 .thenReturn(new BatchReservationResult(List.of(trustedDocId), List.of(), List.of()));
-        when(transactionCommandService.recordImportedTransaction(any())).thenReturn(UUID.randomUUID());
+        when(transactionCommands.recordImportedTransaction(any())).thenReturn(UUID.randomUUID());
         when(sourceRegistry.renewBatch(any(), eq(List.of(trustedDocId)))).thenReturn(false);
 
         MufgCommitItemRequest item =
@@ -924,11 +910,11 @@ class MufgImportServiceTest {
 
     @Test
     void commitEditedTransferUsesRecordTransferCommandAndSavesFlexibleSourceMetadata() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         UUID targetAccountId = UUID.randomUUID();
-        WalletAccount suicaAccount =
-                new WalletAccount(
+        AccountResult suicaAccount =
+                new AccountResult(
                         targetAccountId,
                         userId,
                         "Suica Card",
@@ -942,7 +928,7 @@ class MufgImportServiceTest {
                         OffsetDateTime.now(),
                         OffsetDateTime.now(),
                         AccountProvider.SUICA);
-        when(accounts.requireOwned(userId, targetAccountId)).thenReturn(suicaAccount);
+        when(accountQueries.getOwned(userId, targetAccountId)).thenReturn(suicaAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(
@@ -977,7 +963,7 @@ class MufgImportServiceTest {
                 .thenReturn(new BatchReservationResult(List.of(trustedDocId), List.of(), List.of()));
 
         UUID transferTxId = UUID.randomUUID();
-        when(transactionCommandService.recordTransfer(any(RecordTransferCommand.class)))
+        when(transactionCommands.recordTransfer(any(RecordTransferCommand.class)))
                 .thenAnswer(
                         invocation -> {
                             RecordTransferCommand cmd = invocation.getArgument(0);
@@ -985,6 +971,11 @@ class MufgImportServiceTest {
                             assertThat(cmd.toAccountId()).isEqualTo(targetAccountId);
                             assertThat(cmd.amount()).isEqualByComparingTo("1000");
                             assertThat(cmd.txnDate()).isEqualTo(LocalDate.of(2026, 7, 2));
+                            assertThat(cmd.source()).isNotNull();
+                            assertThat(cmd.source().providerCode()).isEqualTo((short) 101);
+                            assertThat(cmd.source().providerAccountRef()).isEqualTo(accountId.toString());
+                            assertThat(cmd.source().sourceDocumentRef()).isEqualTo(trustedDocId);
+                            assertThat(cmd.source().sourceMode()).isEqualTo((short) 2);
                             return new TransactionCommandResult(
                                     transferTxId, "mufg-transfer-" + trustedDocId, OffsetDateTime.now());
                         });
@@ -1002,21 +993,20 @@ class MufgImportServiceTest {
         assertThat(commitResult.committedCount()).isEqualTo(1);
         assertThat(commitResult.transactionIds()).containsExactly(transferTxId);
 
-        // Verify source metadata upsert for the transfer
-        verify(transactionSources)
-                .upsert(
-                        eq(transferTxId),
+        verify(transactionCommands)
+                .recordTransfer(
                         argThat(
-                                src ->
-                                        src.providerCode() == (short) 101
-                                                && accountId.toString().equals(src.providerAccountRef())
-                                                && trustedDocId.equals(src.sourceDocumentRef())
-                                                && src.sourceMode() == (short) 2));
+                                cmd ->
+                                        cmd.source() != null
+                                                && cmd.source().providerCode() == (short) 101
+                                                && accountId.toString().equals(cmd.source().providerAccountRef())
+                                                && trustedDocId.equals(cmd.source().sourceDocumentRef())
+                                                && cmd.source().sourceMode() == (short) 2));
     }
 
     @Test
     void commitTransferRejectsTargetAccountWhenSameAsSource() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(
@@ -1071,7 +1061,7 @@ class MufgImportServiceTest {
 
     @Test
     void commitValidatesCategoryOwnership() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(
@@ -1103,7 +1093,9 @@ class MufgImportServiceTest {
                 canonicalizer.computeDocumentId(userId, accountId, (short) 101, trustedRowHash);
 
         UUID unownedCategoryId = UUID.randomUUID();
-        when(categories.findOwned(userId, unownedCategoryId)).thenReturn(Optional.empty());
+        doThrow(new NotFoundException("Category not found"))
+                .when(transactionCommands)
+                .validateCategory(new ValidateTransactionCategoryCommand(userId, unownedCategoryId));
 
         MufgCommitItemRequest item =
                 new MufgCommitItemRequest(
@@ -1124,7 +1116,7 @@ class MufgImportServiceTest {
 
     @Test
     void commitExposesSourceRecoveryPendingWhenMongoFinalizationIsIncomplete() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(
@@ -1159,7 +1151,7 @@ class MufgImportServiceTest {
                 .thenReturn(new BatchReservationResult(List.of(trustedDocId), List.of(), List.of()));
 
         UUID txId = UUID.randomUUID();
-        when(transactionCommandService.recordImportedTransaction(
+        when(transactionCommands.recordImportedTransaction(
                         any(RecordImportedTransactionCommand.class)))
                 .thenAnswer(
                         invocation -> {
@@ -1186,7 +1178,7 @@ class MufgImportServiceTest {
 
     @Test
     void resetFromSourceRestoresOriginalPayload() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         UUID txId = UUID.randomUUID();
         String sourceDocId = "doc-123";
@@ -1199,29 +1191,30 @@ class MufgImportServiceTest {
                         "runningBalance", "99418",
                         "direction", "振替支払い");
 
-        when(transactionSources.find(txId))
+        when(transactionQueries.findOwnedSource(userId, txId))
                 .thenReturn(Optional.of(new TransactionSource((short) 101, sourceDocId, (short) 2)));
         when(sourceRegistry.loadSourcePayload(userId, accountId, (short) 101, sourceDocId))
                 .thenReturn(Optional.of(payload));
 
         service.resetFromSource(userId, accountId, txId, sourceDocId);
 
-        verify(transactionCommandService)
-                .resetTransactionFromSource(
-                        eq(userId),
-                        eq(txId),
-                        eq(accountId),
-                        eq(LocalDate.of(2026, 7, 2)),
-                        eq(new BigDecimal("1000")),
-                        eq(TransactionType.EXPENSE),
-                        eq("スイカ"),
-                        eq("デビット1 / スイカ"));
+        verify(transactionCommands)
+                .resetImportedTransaction(
+                        new ResetImportedTransactionCommand(
+                                userId,
+                                txId,
+                                accountId,
+                                LocalDate.of(2026, 7, 2),
+                                new BigDecimal("1000"),
+                                TransactionType.EXPENSE,
+                                "スイカ",
+                                "デビット1 / スイカ"));
     }
 
     @Test
     void resetFromSourceRemainsUsableAfterClearingProvider() {
-        WalletAccount accountWithoutProvider =
-                new WalletAccount(
+        AccountResult accountWithoutProvider =
+                new AccountResult(
                         accountId,
                         userId,
                         "MUFG Main",
@@ -1235,7 +1228,7 @@ class MufgImportServiceTest {
                         OffsetDateTime.now(),
                         OffsetDateTime.now(),
                         null);
-        when(accounts.requireOwned(userId, accountId)).thenReturn(accountWithoutProvider);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(accountWithoutProvider);
         UUID txId = UUID.randomUUID();
         String sourceDocId = "doc-provider-cleared";
         Map<String, Object> payload =
@@ -1245,23 +1238,24 @@ class MufgImportServiceTest {
                         "details", "スイカ",
                         "paymentAmount", "1000",
                         "direction", "振替支払い");
-        when(transactionSources.find(txId))
+        when(transactionQueries.findOwnedSource(userId, txId))
                 .thenReturn(Optional.of(new TransactionSource((short) 101, sourceDocId, (short) 2)));
         when(sourceRegistry.loadSourcePayload(userId, accountId, (short) 101, sourceDocId))
                 .thenReturn(Optional.of(payload));
 
         service.resetFromSource(userId, accountId, txId, sourceDocId);
 
-        verify(transactionCommandService)
-                .resetTransactionFromSource(
-                        eq(userId),
-                        eq(txId),
-                        eq(accountId),
-                        eq(LocalDate.of(2026, 7, 2)),
-                        eq(new BigDecimal("1000")),
-                        eq(TransactionType.EXPENSE),
-                        eq("スイカ"),
-                        eq("デビット1 / スイカ"));
+        verify(transactionCommands)
+                .resetImportedTransaction(
+                        new ResetImportedTransactionCommand(
+                                userId,
+                                txId,
+                                accountId,
+                                LocalDate.of(2026, 7, 2),
+                                new BigDecimal("1000"),
+                                TransactionType.EXPENSE,
+                                "スイカ",
+                                "デビット1 / スイカ"));
     }
 
     @Test
@@ -1270,8 +1264,8 @@ class MufgImportServiceTest {
         UUID sourceAccountId = UUID.randomUUID();
         UUID txId = UUID.randomUUID();
         String sourceDocId = "doc-original-account";
-        WalletAccount sourceAccount =
-                new WalletAccount(
+        AccountResult sourceAccount =
+                new AccountResult(
                         sourceAccountId,
                         userId,
                         "MUFG Source",
@@ -1310,29 +1304,30 @@ class MufgImportServiceTest {
                         sourceDocId,
                         (short) 2);
 
-        when(transactionSources.find(txId)).thenReturn(Optional.of(source));
-        when(accounts.requireOwned(userId, sourceAccountId)).thenReturn(sourceAccount);
+        when(transactionQueries.findOwnedSource(userId, txId)).thenReturn(Optional.of(source));
+        when(accountQueries.getOwned(userId, sourceAccountId)).thenReturn(sourceAccount);
         when(sourceRegistry.loadSourcePayload(userId, sourceAccountId, (short) 101, sourceDocId))
                 .thenReturn(Optional.of(payload));
 
         service.resetFromSource(userId, currentAccountId, txId, sourceDocId);
 
         verify(sourceRegistry).loadSourcePayload(userId, sourceAccountId, (short) 101, sourceDocId);
-        verify(transactionCommandService)
-                .resetTransactionFromSource(
-                        eq(userId),
-                        eq(txId),
-                        eq(sourceAccountId),
-                        eq(LocalDate.of(2026, 7, 2)),
-                        eq(new BigDecimal("1000")),
-                        eq(TransactionType.EXPENSE),
-                        eq("スイカ"),
-                        eq("デビット1 / スイカ"));
+        verify(transactionCommands)
+                .resetImportedTransaction(
+                        new ResetImportedTransactionCommand(
+                                userId,
+                                txId,
+                                sourceAccountId,
+                                LocalDate.of(2026, 7, 2),
+                                new BigDecimal("1000"),
+                                TransactionType.EXPENSE,
+                                "スイカ",
+                                "デビット1 / スイカ"));
     }
 
     @Test
     void resetFromSourceRestoresIncomeFromDepositAmount() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         UUID txId = UUID.randomUUID();
         String sourceDocId = "doc-salary-1";
@@ -1345,28 +1340,29 @@ class MufgImportServiceTest {
                         "runningBalance", "400000",
                         "direction", "入金");
 
-        when(transactionSources.find(txId))
+        when(transactionQueries.findOwnedSource(userId, txId))
                 .thenReturn(Optional.of(new TransactionSource((short) 101, sourceDocId, (short) 2)));
         when(sourceRegistry.loadSourcePayload(userId, accountId, (short) 101, sourceDocId))
                 .thenReturn(Optional.of(payload));
 
         service.resetFromSource(userId, accountId, txId, sourceDocId);
 
-        verify(transactionCommandService)
-                .resetTransactionFromSource(
-                        eq(userId),
-                        eq(txId),
-                        eq(accountId),
-                        eq(LocalDate.of(2026, 7, 25)),
-                        eq(new BigDecimal("300000")),
-                        eq(TransactionType.INCOME),
-                        eq("カイシャ"),
-                        eq("振込 / カイシャ"));
+        verify(transactionCommands)
+                .resetImportedTransaction(
+                        new ResetImportedTransactionCommand(
+                                userId,
+                                txId,
+                                accountId,
+                                LocalDate.of(2026, 7, 25),
+                                new BigDecimal("300000"),
+                                TransactionType.INCOME,
+                                "カイシャ",
+                                "振込 / カイシャ"));
     }
 
     @Test
     void commitRejectsUnsupportedTransactionType() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(
@@ -1412,7 +1408,7 @@ class MufgImportServiceTest {
 
     @Test
     void commitDerivesFlexibleProvenanceWhenStrictPreviewFieldsAreEdited() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(
@@ -1457,7 +1453,7 @@ class MufgImportServiceTest {
                         });
 
         UUID txId = UUID.randomUUID();
-        when(transactionCommandService.recordImportedTransaction(
+        when(transactionCommands.recordImportedTransaction(
                         any(RecordImportedTransactionCommand.class)))
                 .thenAnswer(
                         invocation -> {
@@ -1503,7 +1499,7 @@ class MufgImportServiceTest {
 
     @Test
     void commitFlexibleRejectsInvalidOverrideAmount() {
-        when(accounts.requireOwned(userId, accountId)).thenReturn(mufgAccount);
+        when(accountQueries.getOwned(userId, accountId)).thenReturn(mufgAccount);
 
         MufgCsvRow row =
                 new MufgCsvRow(

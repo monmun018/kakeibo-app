@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.UUID;
+import kakeibo.contexts.identity.user.application.UserRegisteredEvent;
 import kakeibo.contexts.ledger.category.application.CategoryCommandService.CreateCategoryCommand;
 import kakeibo.contexts.ledger.category.application.CategoryQueryService.CategoryResult;
 import kakeibo.contexts.ledger.category.application.CategoryQueryService.ListCategoriesQuery;
@@ -21,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 class DefaultCategoryProvisioningServiceTest {
 
     private static final int EXPECTED_JA_JP_CATEGORY_COUNT = 17;
+    private static final int EXPECTED_VIETNAMESE_CATEGORY_COUNT = 15;
     private static final int EXPECTED_ENGLISH_CATEGORY_COUNT = 16;
 
     private final CategoryCommandService categoryCommands = mock(CategoryCommandService.class);
@@ -76,5 +78,19 @@ class DefaultCategoryProvisioningServiceTest {
 
         List<CreateCategoryCommand> created = captor.getAllValues();
         assertThat(created).extracting(CreateCategoryCommand::name).contains("Food & Dining", "Salary");
+    }
+
+    @Test
+    void onUserRegisteredProvisionsDefaultsForEventUserAndLocale() {
+        UUID userId = UUID.randomUUID();
+        when(categoryQueries.listByUser(new ListCategoriesQuery(userId))).thenReturn(List.of());
+
+        service.onUserRegistered(new UserRegisteredEvent(userId, "vi-VN"));
+
+        ArgumentCaptor<CreateCategoryCommand> captor =
+                ArgumentCaptor.forClass(CreateCategoryCommand.class);
+        verify(categoryCommands, times(EXPECTED_VIETNAMESE_CATEGORY_COUNT)).create(captor.capture());
+        assertThat(captor.getAllValues()).extracting(CreateCategoryCommand::userId).containsOnly(userId);
+        assertThat(captor.getAllValues()).extracting(CreateCategoryCommand::name).contains("Ăn uống", "Lương");
     }
 }

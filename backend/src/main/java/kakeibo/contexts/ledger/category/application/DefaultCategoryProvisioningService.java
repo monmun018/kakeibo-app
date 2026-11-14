@@ -3,14 +3,16 @@ package kakeibo.contexts.ledger.category.application;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import kakeibo.contexts.identity.user.application.UserRegisteredEvent;
 import kakeibo.contexts.ledger.category.application.CategoryCommandService.CreateCategoryCommand;
 import kakeibo.contexts.ledger.category.application.CategoryQueryService.ListCategoriesQuery;
 import kakeibo.sharedkernel.domain.CategoryType;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 /** Application service responsible for initializing default ledger categories for a user. */
 @Service
-public class DefaultCategoryProvisioningService implements DefaultCategoryProvisioner {
+public class DefaultCategoryProvisioningService {
 
     private final CategoryCommandService categoryCommands;
     private final CategoryQueryService categoryQueries;
@@ -24,7 +26,19 @@ public class DefaultCategoryProvisioningService implements DefaultCategoryProvis
         this.categoryQueries = categoryQueries;
     }
 
-    @Override
+    /**
+     * Handles synchronous user registration events inside the caller's transaction so default
+     * category creation commits or rolls back atomically with user creation.
+     */
+    @EventListener
+    public void onUserRegistered(UserRegisteredEvent event) {
+        if (event == null || event.userId() == null) {
+            return;
+        }
+        provisionDefaults(event.userId(), event.localeTag());
+    }
+
+    /** Provisions locale-specific default categories when the user currently has none. */
     public void provisionDefaults(UUID userId, String localeTag) {
         if (!categoryQueries.listByUser(new ListCategoriesQuery(userId)).isEmpty()) {
             return;

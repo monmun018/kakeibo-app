@@ -3,7 +3,7 @@ package kakeibo.contexts.imports.infrastructure.mongo;
 import java.time.Clock;
 import java.time.Instant;
 import kakeibo.contexts.imports.application.port.BankSourceRegistry;
-import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
+import kakeibo.contexts.ledger.transaction.application.TransactionQueryService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -19,31 +19,33 @@ import org.springframework.stereotype.Component;
 public class MongoReservationReconciliationJob {
 
     private final BankSourceRegistry sourceRegistry;
-    private final TransactionSourceRepository transactionSources;
+    private final TransactionQueryService transactionQueries;
     private final Clock clock;
 
+    /** Creates the reconciliation job using the default UTC clock. */
     public MongoReservationReconciliationJob(
-            BankSourceRegistry sourceRegistry, TransactionSourceRepository transactionSources) {
-        this(sourceRegistry, transactionSources, Clock.systemUTC());
+            BankSourceRegistry sourceRegistry, TransactionQueryService transactionQueries) {
+        this(sourceRegistry, transactionQueries, Clock.systemUTC());
     }
 
     @Autowired
     MongoReservationReconciliationJob(
             BankSourceRegistry sourceRegistry,
-            TransactionSourceRepository transactionSources,
+            TransactionQueryService transactionQueries,
             Clock clock) {
         this.sourceRegistry = sourceRegistry;
-        this.transactionSources = transactionSources;
+        this.transactionQueries = transactionQueries;
         this.clock = clock;
     }
 
+    /** Reconciles stale reservations whose lease has expired against committed Ledger transactions. */
     @Scheduled(fixedDelayString = "${app.bank-imports.mongo.reconciliation-delay-ms:60000}")
     public void reconcileStaleReservations() {
         try {
             Instant cutoff = clock.instant();
             BankSourceRegistry.StaleReconciliationResult result =
                     sourceRegistry.reconcileStaleReservations(
-                            cutoff, transactionSources::findTransactionIdBySourceDocumentRef);
+                            cutoff, transactionQueries::findTransactionIdBySourceDocumentRef);
             if (result.recoveredCount() > 0 || result.releasedCount() > 0) {
                 log.info(
                         "Reconciled stale Mongo reservations: recovered={}, released={}, mismatch={}",

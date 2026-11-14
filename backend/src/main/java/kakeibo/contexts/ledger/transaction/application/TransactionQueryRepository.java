@@ -5,7 +5,10 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.domain.Currency;
 
@@ -40,7 +43,16 @@ public interface TransactionQueryRepository {
     Map<UUID, BigDecimal> expenseTotalsByCategory(UUID userId, LocalDate fromDate, LocalDate toDate);
 
     /** Finds a single active transaction row by ID. */
-    java.util.Optional<ReadTransactionRow> findById(UUID userId, UUID transactionId);
+    Optional<ReadTransactionRow> findById(UUID userId, UUID transactionId);
+
+    /** Finds full source provenance for an active transaction owned by {@code userId}. */
+    Optional<TransactionSource> findOwnedSource(UUID userId, UUID transactionId);
+
+    /** Finds a persisted transaction ID linked to the supplied external source document reference. */
+    Optional<UUID> findTransactionIdBySourceDocumentRef(String sourceDocumentRef);
+
+    /** Lists external source document references still referenced by active user transactions. */
+    Set<String> findReferencedSourceDocumentRefs(UUID userId);
 
     /** Carries one page of direct transaction projection rows. */
     record ReadPage(List<ReadTransactionRow> items, int page, int size, long total) {}
@@ -117,10 +129,6 @@ public interface TransactionQueryRepository {
                     null);
         }
 
-        /**
-         * Creates a projection row without origin metadata, initializing all {@code origin*} fields
-         * to {@code null}.
-         */
         /** Creates a legacy projection row with both {@code source} and all {@code origin*} fields absent. */
         public ReadTransactionRow(
                 UUID transactionId,
