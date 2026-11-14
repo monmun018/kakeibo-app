@@ -20,48 +20,48 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor
 public class ReceiptEventEntity {
 
-  @Id private UUID id;
+    @Id private UUID id;
 
-  @Column(name = "owner_id", nullable = false)
-  private UUID ownerId;
+    @Column(name = "owner_id", nullable = false)
+    private UUID ownerId;
 
-  @Column(name = "sequence", nullable = false)
-  private Long sequence;
+    @Column(name = "sequence", nullable = false)
+    private Long sequence;
 
-  @Column(name = "receipt_id", nullable = false)
-  private UUID receiptId;
+    @Column(name = "receipt_id", nullable = false)
+    private UUID receiptId;
 
-  @Column(name = "aggregate_version", nullable = false)
-  private Long aggregateVersion;
+    @Column(name = "aggregate_version", nullable = false)
+    private Long aggregateVersion;
 
-  @Column(name = "event_type", nullable = false, length = 64)
-  private String eventType;
+    @Column(name = "event_type", nullable = false, length = 64)
+    private String eventType;
 
-  @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "payload", nullable = false, columnDefinition = "jsonb")
-  private String payload;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "payload", nullable = false, columnDefinition = "jsonb")
+    private String payload;
 
-  @Column(name = "published_at")
-  private OffsetDateTime publishedAt;
+    @Column(name = "published_at")
+    private OffsetDateTime publishedAt;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 
-  public ReceiptEventEntity(
-      UUID id,
-      UUID ownerId,
-      Long sequence,
-      UUID receiptId,
-      Long aggregateVersion,
-      String eventType,
-      String payload) {
-    this.id = id;
-    this.ownerId = ownerId;
-    this.sequence = sequence;
-    this.receiptId = receiptId;
-    this.aggregateVersion = aggregateVersion;
-    this.eventType = eventType;
-    this.payload = payload;
-    this.createdAt = OffsetDateTime.now();
-  }
+    public ReceiptEventEntity(
+            UUID id,
+            UUID ownerId,
+            Long sequence,
+            UUID receiptId,
+            Long aggregateVersion,
+            String eventType,
+            String payload) {
+        this.id = id;
+        this.ownerId = ownerId;
+        this.sequence = sequence;
+        this.receiptId = receiptId;
+        this.aggregateVersion = aggregateVersion;
+        this.eventType = eventType;
+        this.payload = payload;
+        this.createdAt = OffsetDateTime.now();
+    }
 }

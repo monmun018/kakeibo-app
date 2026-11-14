@@ -12,16 +12,16 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptUploadIntent {
 
-  private UUID id;
-  private UUID receiptId;
-  private Integer ordinal;
-  private String stagingKey;
-  private String expectedFileName;
-  private String expectedMimeType;
-  private Long expectedSizeBytes;
-  private OffsetDateTime expiresAt;
-  private OffsetDateTime completedAt;
-  private ReceiptUploadIntentStatus status = ReceiptUploadIntentStatus.PENDING;
-  private OffsetDateTime createdAt;
-  private OffsetDateTime updatedAt;
+    private UUID id;
+    private UUID receiptId;
+    private Integer ordinal;
+    private String stagingKey;
+    private String expectedFileName;
+    private String expectedMimeType;
+    private Long expectedSizeBytes;
+    private OffsetDateTime expiresAt;
+    private OffsetDateTime completedAt;
+    private ReceiptUploadIntentStatus status = ReceiptUploadIntentStatus.PENDING;
+    private OffsetDateTime createdAt;
+    private OffsetDateTime updatedAt;
 }

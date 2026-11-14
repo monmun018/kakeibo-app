@@ -7,9 +7,9 @@ import kakeibo.contexts.receipt.domain.model.ReceiptDraftRevision;
 
 /** Port interface for persisting and loading {@link ReceiptDraftRevision} records. */
 public interface ReceiptDraftRevisionRepository {
-  List<ReceiptDraftRevision> findByDraftIdOrderByVersionDesc(UUID draftId);
+    List<ReceiptDraftRevision> findByDraftIdOrderByVersionDesc(UUID draftId);
 
-  Optional<ReceiptDraftRevision> findByDraftIdAndVersion(UUID draftId, Long version);
+    Optional<ReceiptDraftRevision> findByDraftIdAndVersion(UUID draftId, Long version);
 
-  ReceiptDraftRevision save(ReceiptDraftRevision revision);
+    ReceiptDraftRevision save(ReceiptDraftRevision revision);
 }

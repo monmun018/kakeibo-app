@@ -7,17 +7,24 @@ import kakeibo.contexts.receipt.domain.model.ReceiptEvidence;
 
 /** Port interface for persisting and loading {@link ReceiptEvidence} bounding box items. */
 public interface ReceiptEvidenceRepository {
-  Optional<ReceiptEvidence> findById(UUID id);
+    /** Finds an evidence record by identifier, or returns {@link Optional#empty()} if absent. */
+    Optional<ReceiptEvidence> findById(UUID id);
 
-  List<ReceiptEvidence> findByExtractionId(UUID extractionId);
+    /** Returns all evidence items associated with {@code extractionId}, or an empty list. */
+    List<ReceiptEvidence> findByExtractionId(UUID extractionId);
 
-  List<ReceiptEvidence> findByReceiptId(UUID receiptId);
+    /** Returns all evidence items belonging to {@code receiptId}, or an empty list. */
+    List<ReceiptEvidence> findByReceiptId(UUID receiptId);
 
-  List<ReceiptEvidence> findByReceiptIdAndFieldPath(UUID receiptId, String fieldPath);
+    /** Returns evidence items for {@code receiptId} matching {@code fieldPath}, or an empty list. */
+    List<ReceiptEvidence> findByReceiptIdAndFieldPath(UUID receiptId, String fieldPath);
 
-  ReceiptEvidence save(ReceiptEvidence evidence);
+    /** Persists a single evidence record and returns the saved state. */
+    ReceiptEvidence save(ReceiptEvidence evidence);
 
-  List<ReceiptEvidence> saveAll(List<ReceiptEvidence> evidenceList);
+    /** Persists a batch of evidence records and returns the saved entities. */
+    List<ReceiptEvidence> saveAll(List<ReceiptEvidence> evidenceList);
 
-  void deleteAll(List<ReceiptEvidence> evidenceList);
+    /** Deletes the supplied collection of evidence records. */
+    void deleteAll(List<ReceiptEvidence> evidenceList);
 }

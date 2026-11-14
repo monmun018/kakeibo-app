@@ -13,12 +13,12 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptDraftItem {
 
-  private UUID id;
-  private UUID draftId;
-  private Integer ordinal;
-  private String label;
-  private BigDecimal quantity = BigDecimal.ONE;
-  private BigDecimal unitPrice;
-  private BigDecimal amount;
-  private OffsetDateTime createdAt;
+    private UUID id;
+    private UUID draftId;
+    private Integer ordinal;
+    private String label;
+    private BigDecimal quantity = BigDecimal.ONE;
+    private BigDecimal unitPrice;
+    private BigDecimal amount;
+    private OffsetDateTime createdAt;
 }

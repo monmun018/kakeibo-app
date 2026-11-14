@@ -21,68 +21,68 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(name = "receipt_processing_jobs")
 public class ReceiptProcessingJobEntity {
 
-  @Id
-  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-  private UUID id;
+    @Id
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+    private UUID id;
 
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "receipt_id", nullable = false)
-  private ReceiptSessionEntity receipt;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "receipt_id", nullable = false)
+    private ReceiptSessionEntity receipt;
 
-  @Column(name = "job_status", nullable = false)
-  private String jobStatus;
+    @Column(name = "job_status", nullable = false)
+    private String jobStatus;
 
-  @Column(nullable = false)
-  private String stage;
+    @Column(nullable = false)
+    private String stage;
 
-  @Column(name = "attempt_no", nullable = false)
-  private int attemptNo;
+    @Column(name = "attempt_no", nullable = false)
+    private int attemptNo;
 
-  @Column(name = "stage_attempt", nullable = false)
-  private int stageAttempt;
+    @Column(name = "stage_attempt", nullable = false)
+    private int stageAttempt;
 
-  @Column(name = "queue_message_id")
-  private String queueMessageId;
+    @Column(name = "queue_message_id")
+    private String queueMessageId;
 
-  @Column(name = "ocr_provider")
-  private String ocrProvider;
+    @Column(name = "ocr_provider")
+    private String ocrProvider;
 
-  @Column(name = "ocr_engine")
-  private String ocrEngine;
+    @Column(name = "ocr_engine")
+    private String ocrEngine;
 
-  @Column(name = "parser_provider")
-  private String parserProvider;
+    @Column(name = "parser_provider")
+    private String parserProvider;
 
-  @Column(name = "parser_model")
-  private String parserModel;
+    @Column(name = "parser_model")
+    private String parserModel;
 
-  @Column(name = "parser_prompt_version")
-  private String parserPromptVersion;
+    @Column(name = "parser_prompt_version")
+    private String parserPromptVersion;
 
-  @Column(name = "error_code")
-  private String errorCode;
+    @Column(name = "error_code")
+    private String errorCode;
 
-  @Column(name = "error_message", columnDefinition = "TEXT")
-  private String errorMessage;
+    @Column(name = "error_message", columnDefinition = "TEXT")
+    private String errorMessage;
 
-  @Column(nullable = false)
-  private boolean retryable;
+    @Column(nullable = false)
+    private boolean retryable;
 
-  @Column(name = "queued_at", nullable = false)
-  private OffsetDateTime queuedAt;
+    @Column(name = "queued_at", nullable = false)
+    private OffsetDateTime queuedAt;
 
-  @Column(name = "started_at")
-  private OffsetDateTime startedAt;
+    @Column(name = "started_at")
+    private OffsetDateTime startedAt;
 
-  @Column(name = "finished_at")
-  private OffsetDateTime finishedAt;
+    @Column(name = "finished_at")
+    private OffsetDateTime finishedAt;
 
-  @Column(name = "last_heartbeat_at")
-  private OffsetDateTime lastHeartbeatAt;
+    @Column(name = "last_heartbeat_at")
+    private OffsetDateTime lastHeartbeatAt;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 
-  @Column(name = "updated_at", nullable = false)
-  private OffsetDateTime updatedAt;
+    @Column(name = "updated_at", nullable = false)
+    private OffsetDateTime updatedAt;
 }

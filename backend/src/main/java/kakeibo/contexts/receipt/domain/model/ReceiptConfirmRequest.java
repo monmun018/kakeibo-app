@@ -11,29 +11,29 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class ReceiptConfirmRequest {
-  private UUID id;
-  private UUID draftId;
-  private ReceiptDraft draft;
-  private UUID receiptId;
-  private ReceiptSession receipt;
-  private UUID userId;
-  private String idempotencyKey;
-  private String requestHash;
-  private String status;
-  private UUID transactionId;
-  private String responseJson;
-  private OffsetDateTime createdAt;
-  private OffsetDateTime updatedAt;
+    private UUID id;
+    private UUID draftId;
+    private ReceiptDraft draft;
+    private UUID receiptId;
+    private ReceiptSession receipt;
+    private UUID userId;
+    private String idempotencyKey;
+    private String requestHash;
+    private String status;
+    private UUID transactionId;
+    private String responseJson;
+    private OffsetDateTime createdAt;
+    private OffsetDateTime updatedAt;
 
-  /** Keeps the scalar persistence identity synchronized when associating the confirmed draft. */
-  public void setDraft(ReceiptDraft draft) {
-    this.draft = draft;
-    this.draftId = draft == null ? null : draft.getId();
-  }
+    /** Keeps the scalar persistence identity synchronized when associating the confirmed draft. */
+    public void setDraft(ReceiptDraft draft) {
+        this.draft = draft;
+        this.draftId = draft == null ? null : draft.getId();
+    }
 
-  /** Keeps the scalar persistence identity synchronized when associating the owning receipt. */
-  public void setReceipt(ReceiptSession receipt) {
-    this.receipt = receipt;
-    this.receiptId = receipt == null ? null : receipt.getId();
-  }
+    /** Keeps the scalar persistence identity synchronized when associating the owning receipt. */
+    public void setReceipt(ReceiptSession receipt) {
+        this.receipt = receipt;
+        this.receiptId = receipt == null ? null : receipt.getId();
+    }
 }

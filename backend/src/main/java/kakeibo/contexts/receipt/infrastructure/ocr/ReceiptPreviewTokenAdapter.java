@@ -12,17 +12,17 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class ReceiptPreviewTokenAdapter implements ReceiptPreviewTokenPort {
-  private final JwtService jwtService;
+    private final JwtService jwtService;
 
-  @Override
-  public String generate(UUID userId, UUID receiptId, Duration ttl) {
-    return jwtService.generateReceiptPreviewToken(userId, receiptId, ttl);
-  }
+    @Override
+    public String generate(UUID userId, UUID receiptId, Duration ttl) {
+        return jwtService.generateReceiptPreviewToken(userId, receiptId, ttl);
+    }
 
-  @Override
-  public PreviewClaims parse(String token) {
-    Claims claims = jwtService.parseReceiptPreviewClaims(token);
-    return new PreviewClaims(
-        UUID.fromString(claims.getSubject()), UUID.fromString(claims.get("rid", String.class)));
-  }
+    @Override
+    public PreviewClaims parse(String token) {
+        Claims claims = jwtService.parseReceiptPreviewClaims(token);
+        return new PreviewClaims(
+                UUID.fromString(claims.getSubject()), UUID.fromString(claims.get("rid", String.class)));
+    }
 }

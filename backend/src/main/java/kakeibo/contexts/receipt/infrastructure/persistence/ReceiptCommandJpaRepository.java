@@ -5,6 +5,6 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ReceiptCommandJpaRepository extends JpaRepository<ReceiptCommandEntity, UUID> {
-  Optional<ReceiptCommandEntity> findByOwnerIdAndIdempotencyKey(
-      UUID ownerId, String idempotencyKey);
+    Optional<ReceiptCommandEntity> findByOwnerIdAndIdempotencyKey(
+            UUID ownerId, String idempotencyKey);
 }

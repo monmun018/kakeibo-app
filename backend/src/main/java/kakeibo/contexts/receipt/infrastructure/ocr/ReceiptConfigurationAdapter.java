@@ -9,45 +9,45 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class ReceiptConfigurationAdapter implements ReceiptConfigurationPort {
-  private final ReceiptOcrProperties properties;
+    private final ReceiptOcrProperties properties;
 
-  @Override
-  public long maxFileSizeBytes() {
-    return properties.getMaxFileSizeBytes();
-  }
+    @Override
+    public long maxFileSizeBytes() {
+        return properties.getMaxFileSizeBytes();
+    }
 
-  @Override
-  public List<String> allowedContentTypes() {
-    return List.copyOf(properties.getAllowedContentTypes());
-  }
+    @Override
+    public List<String> allowedContentTypes() {
+        return List.copyOf(properties.getAllowedContentTypes());
+    }
 
-  @Override
-  public int awaitingUploadTtlMinutes() {
-    return properties.getAwaitingUploadTtlMinutes();
-  }
+    @Override
+    public int awaitingUploadTtlMinutes() {
+        return properties.getAwaitingUploadTtlMinutes();
+    }
 
-  @Override
-  public int previewUrlTtlMinutes() {
-    return properties.getPreviewUrlTtlMinutes();
-  }
+    @Override
+    public int previewUrlTtlMinutes() {
+        return properties.getPreviewUrlTtlMinutes();
+    }
 
-  @Override
-  public int queuedTimeoutMinutes() {
-    return properties.getQueuedTimeoutMinutes();
-  }
+    @Override
+    public int queuedTimeoutMinutes() {
+        return properties.getQueuedTimeoutMinutes();
+    }
 
-  @Override
-  public int processingTimeoutMinutes() {
-    return properties.getProcessingTimeoutMinutes();
-  }
+    @Override
+    public int processingTimeoutMinutes() {
+        return properties.getProcessingTimeoutMinutes();
+    }
 
-  @Override
-  public String processingMode() {
-    return properties.getProcessingMode();
-  }
+    @Override
+    public String processingMode() {
+        return properties.getProcessingMode();
+    }
 
-  @Override
-  public String profile() {
-    return properties.getProfile();
-  }
+    @Override
+    public String profile() {
+        return properties.getProfile();
+    }
 }

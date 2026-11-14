@@ -12,13 +12,13 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptEventCursor {
 
-  private UUID ownerId;
-  private Long lastSequence = 0L;
-  private OffsetDateTime updatedAt;
+    private UUID ownerId;
+    private Long lastSequence = 0L;
+    private OffsetDateTime updatedAt;
 
-  public ReceiptEventCursor(UUID ownerId, Long lastSequence) {
-    this.ownerId = ownerId;
-    this.lastSequence = lastSequence;
-    this.updatedAt = OffsetDateTime.now();
-  }
+    public ReceiptEventCursor(UUID ownerId, Long lastSequence) {
+        this.ownerId = ownerId;
+        this.lastSequence = lastSequence;
+        this.updatedAt = OffsetDateTime.now();
+    }
 }

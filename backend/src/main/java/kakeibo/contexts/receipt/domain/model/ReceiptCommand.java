@@ -12,13 +12,13 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptCommand {
 
-  private UUID id;
-  private UUID ownerId;
-  private String idempotencyKey;
-  private String commandType;
-  private String requestHash;
-  private String storedResponse;
-  private ReceiptCommandStatus status = ReceiptCommandStatus.STARTED;
-  private OffsetDateTime createdAt;
-  private OffsetDateTime updatedAt;
+    private UUID id;
+    private UUID ownerId;
+    private String idempotencyKey;
+    private String commandType;
+    private String requestHash;
+    private String storedResponse;
+    private ReceiptCommandStatus status = ReceiptCommandStatus.STARTED;
+    private OffsetDateTime createdAt;
+    private OffsetDateTime updatedAt;
 }

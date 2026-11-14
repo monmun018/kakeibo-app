@@ -9,35 +9,35 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public final class ReceiptJsonCodec {
 
-  private final ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper;
 
-  /** Creates the codec with the application's configured JSON mapper. */
-  public ReceiptJsonCodec(ObjectMapper objectMapper) {
-    this.objectMapper = objectMapper;
-  }
+    /** Creates the codec with the application's configured JSON mapper. */
+    public ReceiptJsonCodec(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
 
-  /** Returns a fallback when optional or legacy JSON cannot be read. */
-  public <T> T read(String json, TypeReference<T> type, T fallback) {
-    if (json == null || json.isBlank()) {
-      return fallback;
+    /** Returns a fallback when optional or legacy JSON cannot be read. */
+    public <T> T read(String json, TypeReference<T> type, T fallback) {
+        if (json == null || json.isBlank()) {
+            return fallback;
+        }
+        try {
+            return objectMapper.readValue(json, type);
+        } catch (Exception ex) {
+            return fallback;
+        }
     }
-    try {
-      return objectMapper.readValue(json, type);
-    } catch (Exception ex) {
-      return fallback;
-    }
-  }
 
-  /**
-   * Serializes application data for durable persistence.
-   *
-   * @throws IllegalStateException when the value cannot be serialized
-   */
-  public String write(Object value) {
-    try {
-      return objectMapper.writeValueAsString(value);
-    } catch (JacksonException ex) {
-      throw new IllegalStateException("Failed to write JSON");
+    /**
+     * Serializes application data for durable persistence.
+     *
+     * @throws IllegalStateException when the value cannot be serialized
+     */
+    public String write(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Failed to write JSON");
+        }
     }
-  }
 }

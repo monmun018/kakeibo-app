@@ -20,24 +20,24 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor
 public class ReceiptDraftRevisionEntity {
 
-  @Id private UUID id;
+    @Id private UUID id;
 
-  @Column(name = "draft_id", nullable = false)
-  private UUID draftId;
+    @Column(name = "draft_id", nullable = false)
+    private UUID draftId;
 
-  @Column(name = "version", nullable = false)
-  private Long version;
+    @Column(name = "version", nullable = false)
+    private Long version;
 
-  @Column(name = "actor_id", nullable = false)
-  private UUID actorId;
+    @Column(name = "actor_id", nullable = false)
+    private UUID actorId;
 
-  @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "patch_data", nullable = false, columnDefinition = "jsonb")
-  private String patchData;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "patch_data", nullable = false, columnDefinition = "jsonb")
+    private String patchData;
 
-  @Column(name = "reason", length = 120)
-  private String reason;
+    @Column(name = "reason", length = 120)
+    private String reason;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 }

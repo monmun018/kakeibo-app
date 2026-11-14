@@ -14,30 +14,30 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class JpaReceiptCommandRepository implements ReceiptCommandRepository {
 
-  private final ReceiptCommandJpaRepository jpaRepository;
-  private final EntityManager entityManager;
+    private final ReceiptCommandJpaRepository jpaRepository;
+    private final EntityManager entityManager;
 
-  @Override
-  public Optional<ReceiptCommand> findByOwnerIdAndIdempotencyKey(
-      UUID ownerId, String idempotencyKey) {
-    return jpaRepository
-        .findByOwnerIdAndIdempotencyKey(ownerId, idempotencyKey)
-        .map(ReceiptEntityMapper::toDomain);
-  }
-
-  @Override
-  public ReceiptCommand save(ReceiptCommand command) {
-    Optional<ReceiptCommandEntity> existingOpt = jpaRepository.findById(command.getId());
-    ReceiptCommandEntity saved;
-    if (existingOpt.isEmpty()) {
-      ReceiptCommandEntity entity = ReceiptEntityMapper.toEntity(command);
-      entityManager.persist(entity);
-      saved = entity;
-    } else {
-      ReceiptCommandEntity existing = existingOpt.get();
-      ReceiptEntityMapper.copyToEntity(command, existing);
-      saved = existing;
+    @Override
+    public Optional<ReceiptCommand> findByOwnerIdAndIdempotencyKey(
+            UUID ownerId, String idempotencyKey) {
+        return jpaRepository
+                .findByOwnerIdAndIdempotencyKey(ownerId, idempotencyKey)
+                .map(ReceiptEntityMapper::toDomain);
     }
-    return ReceiptEntityMapper.toDomain(saved);
-  }
+
+    @Override
+    public ReceiptCommand save(ReceiptCommand command) {
+        Optional<ReceiptCommandEntity> existingOpt = jpaRepository.findById(command.getId());
+        ReceiptCommandEntity saved;
+        if (existingOpt.isEmpty()) {
+            ReceiptCommandEntity entity = ReceiptEntityMapper.toEntity(command);
+            entityManager.persist(entity);
+            saved = entity;
+        } else {
+            ReceiptCommandEntity existing = existingOpt.get();
+            ReceiptEntityMapper.copyToEntity(command, existing);
+            saved = existing;
+        }
+        return ReceiptEntityMapper.toDomain(saved);
+    }
 }

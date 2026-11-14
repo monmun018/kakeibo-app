@@ -18,32 +18,32 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptPageEntity {
 
-  @Id private UUID id;
+    @Id private UUID id;
 
-  @Column(name = "asset_id", nullable = false)
-  private UUID assetId;
+    @Column(name = "asset_id", nullable = false)
+    private UUID assetId;
 
-  @Column(name = "receipt_id", nullable = false)
-  private UUID receiptId;
+    @Column(name = "receipt_id", nullable = false)
+    private UUID receiptId;
 
-  @Column(name = "page_number", nullable = false)
-  private Integer pageNumber;
+    @Column(name = "page_number", nullable = false)
+    private Integer pageNumber;
 
-  @Column(name = "receipt_page_ordinal", nullable = false)
-  private Integer receiptPageOrdinal;
+    @Column(name = "receipt_page_ordinal", nullable = false)
+    private Integer receiptPageOrdinal;
 
-  @Column(name = "preview_key", length = 500)
-  private String previewKey;
+    @Column(name = "preview_key", length = 500)
+    private String previewKey;
 
-  @Column(name = "width", nullable = false)
-  private Integer width = 1000;
+    @Column(name = "width", nullable = false)
+    private Integer width = 1000;
 
-  @Column(name = "height", nullable = false)
-  private Integer height = 1000;
+    @Column(name = "height", nullable = false)
+    private Integer height = 1000;
 
-  @Column(name = "transform_rotation", nullable = false)
-  private Integer transformRotation = 0;
+    @Column(name = "transform_rotation", nullable = false)
+    private Integer transformRotation = 0;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 }

@@ -7,13 +7,13 @@ import kakeibo.contexts.receipt.domain.model.ReceiptPage;
 
 /** Port interface for persisting and loading {@link ReceiptPage} records. */
 public interface ReceiptPageRepository {
-  Optional<ReceiptPage> findById(UUID id);
+    Optional<ReceiptPage> findById(UUID id);
 
-  List<ReceiptPage> findByReceiptIdOrderByReceiptPageOrdinalAsc(UUID receiptId);
+    List<ReceiptPage> findByReceiptIdOrderByReceiptPageOrdinalAsc(UUID receiptId);
 
-  List<ReceiptPage> findByAssetIdOrderByPageNumberAsc(UUID assetId);
+    List<ReceiptPage> findByAssetIdOrderByPageNumberAsc(UUID assetId);
 
-  ReceiptPage save(ReceiptPage page);
+    ReceiptPage save(ReceiptPage page);
 
-  List<ReceiptPage> saveAll(List<ReceiptPage> pages);
+    List<ReceiptPage> saveAll(List<ReceiptPage> pages);
 }

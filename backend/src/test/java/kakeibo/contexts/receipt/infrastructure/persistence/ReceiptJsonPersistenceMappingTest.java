@@ -9,23 +9,23 @@ import org.junit.jupiter.api.Test;
 
 class ReceiptJsonPersistenceMappingTest {
 
-  @Test
-  void receiptDraftJsonColumns_useJsonJdbcBinding() throws Exception {
-    assertJsonBinding(ReceiptDraftEntity.class, "validationWarnings");
-  }
+    @Test
+    void receiptDraftJsonColumns_useJsonJdbcBinding() throws Exception {
+        assertJsonBinding(ReceiptDraftEntity.class, "validationWarnings");
+    }
 
-  @Test
-  void receiptConfirmRequestJsonColumns_useJsonJdbcBinding() throws Exception {
-    assertJsonBinding(ReceiptConfirmRequestEntity.class, "responseJson");
-  }
+    @Test
+    void receiptConfirmRequestJsonColumns_useJsonJdbcBinding() throws Exception {
+        assertJsonBinding(ReceiptConfirmRequestEntity.class, "responseJson");
+    }
 
-  private void assertJsonBinding(Class<?> entityType, String fieldName) throws Exception {
-    Field field = entityType.getDeclaredField(fieldName);
-    JdbcTypeCode jdbcTypeCode = field.getAnnotation(JdbcTypeCode.class);
+    private void assertJsonBinding(Class<?> entityType, String fieldName) throws Exception {
+        Field field = entityType.getDeclaredField(fieldName);
+        JdbcTypeCode jdbcTypeCode = field.getAnnotation(JdbcTypeCode.class);
 
-    assertThat(jdbcTypeCode)
-        .as("%s.%s should declare JDBC JSON binding", entityType.getSimpleName(), fieldName)
-        .isNotNull();
-    assertThat(jdbcTypeCode.value()).isEqualTo(SqlTypes.JSON);
-  }
+        assertThat(jdbcTypeCode)
+                .as("%s.%s should declare JDBC JSON binding", entityType.getSimpleName(), fieldName)
+                .isNotNull();
+        assertThat(jdbcTypeCode.value()).isEqualTo(SqlTypes.JSON);
+    }
 }

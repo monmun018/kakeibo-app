@@ -28,67 +28,67 @@ import org.springframework.data.domain.Persistable;
 @NoArgsConstructor
 public class ReceiptEntity implements Persistable<UUID> {
 
-  @Id private UUID id;
+    @Id private UUID id;
 
-  @Column(name = "owner_id", nullable = false)
-  private UUID ownerId;
+    @Column(name = "owner_id", nullable = false)
+    private UUID ownerId;
 
-  @Enumerated(EnumType.STRING)
-  @Column(name = "state", nullable = false, length = 32)
-  private ReceiptState state;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "state", nullable = false, length = 32)
+    private ReceiptState state;
 
-  @Version
-  @Column(name = "version", nullable = false)
-  private Long version;
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 
-  @Column(name = "expected_asset_count", nullable = false)
-  private Integer expectedAssetCount = 1;
+    @Column(name = "expected_asset_count", nullable = false)
+    private Integer expectedAssetCount = 1;
 
-  @Column(name = "active_run_id")
-  private UUID activeRunId;
+    @Column(name = "active_run_id")
+    private UUID activeRunId;
 
-  @Column(name = "current_draft_id")
-  private UUID currentDraftId;
+    @Column(name = "current_draft_id")
+    private UUID currentDraftId;
 
-  @Column(name = "merchant_summary")
-  private String merchantSummary;
+    @Column(name = "merchant_summary")
+    private String merchantSummary;
 
-  @Column(name = "total_summary")
-  private BigDecimal totalSummary;
+    @Column(name = "total_summary")
+    private BigDecimal totalSummary;
 
-  @Column(name = "currency_summary", length = 10)
-  private String currencySummary;
+    @Column(name = "currency_summary", length = 10)
+    private String currencySummary;
 
-  @Column(name = "transaction_date_summary")
-  private LocalDate transactionDateSummary;
+    @Column(name = "transaction_date_summary")
+    private LocalDate transactionDateSummary;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 
-  @Column(name = "updated_at", nullable = false)
-  private OffsetDateTime updatedAt;
+    @Column(name = "updated_at", nullable = false)
+    private OffsetDateTime updatedAt;
 
-  @Transient private boolean isNew = true;
+    @Transient private boolean isNew = true;
 
-  @Override
-  public boolean isNew() {
-    return isNew;
-  }
+    @Override
+    public boolean isNew() {
+        return isNew;
+    }
 
-  @PostLoad
-  @PostPersist
-  void markNotNew() {
-    this.isNew = false;
-  }
+    @PostLoad
+    @PostPersist
+    void markNotNew() {
+        this.isNew = false;
+    }
 
-  public ReceiptEntity(UUID id, UUID ownerId, ReceiptState state, Long version) {
-    this.id = id;
-    this.ownerId = ownerId;
-    this.state = state;
-    this.version = version;
-    this.expectedAssetCount = 1;
-    this.createdAt = OffsetDateTime.now();
-    this.updatedAt = OffsetDateTime.now();
-    this.isNew = true;
-  }
+    public ReceiptEntity(UUID id, UUID ownerId, ReceiptState state, Long version) {
+        this.id = id;
+        this.ownerId = ownerId;
+        this.state = state;
+        this.version = version;
+        this.expectedAssetCount = 1;
+        this.createdAt = OffsetDateTime.now();
+        this.updatedAt = OffsetDateTime.now();
+        this.isNew = true;
+    }
 }

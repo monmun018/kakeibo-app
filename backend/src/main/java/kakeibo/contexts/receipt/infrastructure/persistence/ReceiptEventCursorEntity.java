@@ -18,19 +18,19 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptEventCursorEntity {
 
-  @Id
-  @Column(name = "owner_id")
-  private UUID ownerId;
+    @Id
+    @Column(name = "owner_id")
+    private UUID ownerId;
 
-  @Column(name = "last_sequence", nullable = false)
-  private Long lastSequence = 0L;
+    @Column(name = "last_sequence", nullable = false)
+    private Long lastSequence = 0L;
 
-  @Column(name = "updated_at", nullable = false)
-  private OffsetDateTime updatedAt;
+    @Column(name = "updated_at", nullable = false)
+    private OffsetDateTime updatedAt;
 
-  public ReceiptEventCursorEntity(UUID ownerId, Long lastSequence) {
-    this.ownerId = ownerId;
-    this.lastSequence = lastSequence;
-    this.updatedAt = OffsetDateTime.now();
-  }
+    public ReceiptEventCursorEntity(UUID ownerId, Long lastSequence) {
+        this.ownerId = ownerId;
+        this.lastSequence = lastSequence;
+        this.updatedAt = OffsetDateTime.now();
+    }
 }

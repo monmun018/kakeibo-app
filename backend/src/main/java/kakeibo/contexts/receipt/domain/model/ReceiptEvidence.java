@@ -13,16 +13,16 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptEvidence {
 
-  private UUID id;
-  private UUID extractionId;
-  private UUID receiptId;
-  private UUID pageId;
-  private String fieldPath;
-  private Integer boxYmin;
-  private Integer boxXmin;
-  private Integer boxYmax;
-  private Integer boxXmax;
-  private String extractedText;
-  private BigDecimal confidenceScore;
-  private OffsetDateTime createdAt;
+    private UUID id;
+    private UUID extractionId;
+    private UUID receiptId;
+    private UUID pageId;
+    private String fieldPath;
+    private Integer boxYmin;
+    private Integer boxXmin;
+    private Integer boxYmax;
+    private Integer boxXmax;
+    private String extractedText;
+    private BigDecimal confidenceScore;
+    private OffsetDateTime createdAt;
 }

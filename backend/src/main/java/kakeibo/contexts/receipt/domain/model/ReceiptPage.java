@@ -12,14 +12,14 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptPage {
 
-  private UUID id;
-  private UUID assetId;
-  private UUID receiptId;
-  private Integer pageNumber;
-  private Integer receiptPageOrdinal;
-  private String previewKey;
-  private Integer width = 1000;
-  private Integer height = 1000;
-  private Integer transformRotation = 0;
-  private OffsetDateTime createdAt;
+    private UUID id;
+    private UUID assetId;
+    private UUID receiptId;
+    private Integer pageNumber;
+    private Integer receiptPageOrdinal;
+    private String previewKey;
+    private Integer width = 1000;
+    private Integer height = 1000;
+    private Integer transformRotation = 0;
+    private OffsetDateTime createdAt;
 }
