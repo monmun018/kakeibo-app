@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /** Provides Spring Data access to monthly budget rows. */
 public interface BudgetJpaRepository extends JpaRepository<BudgetEntity, UUID> {
@@ -18,6 +21,8 @@ public interface BudgetJpaRepository extends JpaRepository<BudgetEntity, UUID> {
     /** Returns all budget entities for a user. */
     List<BudgetEntity> findByUserId(UUID userId);
 
-    /** Removes all budget entities for a user. */
-    long deleteByUserId(UUID userId);
+    /** Removes all budget entities for a user via bulk SQL delete. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from BudgetEntity b where b.userId = :userId")
+    long deleteByUserId(@Param("userId") UUID userId);
 }

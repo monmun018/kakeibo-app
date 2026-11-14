@@ -28,4 +28,7 @@ public interface RestoreSessionRepository {
 
     /** Returns whether this user already has an unfinished clean-restore cleanup. */
     boolean existsCleanupPendingByUserId(UUID userId);
+
+    /** Serializes concurrent restore commits for the same user inside the active transaction. */
+    default void lockUserForRestore(UUID userId) {}
 }

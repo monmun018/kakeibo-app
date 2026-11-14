@@ -12,10 +12,10 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
+import kakeibo.platform.id.GeneratedUuidV7;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.UuidGenerator;
 
 /** JPA entity persisting monthly category budget targets in the {@code budgets} table. */
 @Getter
@@ -25,9 +25,7 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(name = "budgets")
 public class BudgetEntity {
 
-    @Id
-    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-    private UUID id;
+    @Id @GeneratedUuidV7 private UUID id;
 
     @Column(name = "user_id", nullable = false)
     private UUID userId;

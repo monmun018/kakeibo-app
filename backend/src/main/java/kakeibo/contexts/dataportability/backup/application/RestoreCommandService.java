@@ -21,6 +21,7 @@ import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.P
 import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
 import kakeibo.contexts.imports.application.port.BankSourceRegistry;
 import kakeibo.platform.id.UuidGenerator;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,8 +40,9 @@ public class RestoreCommandService {
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final BankSourceRegistry sourceRegistry;
+    private final BackupArchiveReferenceValidator archiveValidator;
 
-    /** Constructs the restore command service. */
+    /** Constructs the restore command service with the default archive reference validator. */
     public RestoreCommandService(
             RestoreSessionRepository restoreSessions,
             ExportFileStorage fileStorage,
@@ -49,6 +51,28 @@ public class RestoreCommandService {
             ObjectMapper objectMapper,
             ApplicationEventPublisher eventPublisher,
             BankSourceRegistry sourceRegistry) {
+        this(
+                restoreSessions,
+                fileStorage,
+                backupReader,
+                restoreExecutor,
+                objectMapper,
+                eventPublisher,
+                sourceRegistry,
+                new BackupArchiveReferenceValidator());
+    }
+
+    /** Constructs the restore command service. */
+    @Autowired
+    public RestoreCommandService(
+            RestoreSessionRepository restoreSessions,
+            ExportFileStorage fileStorage,
+            JsonBackupReader backupReader,
+            BackupRestoreExecutor restoreExecutor,
+            ObjectMapper objectMapper,
+            ApplicationEventPublisher eventPublisher,
+            BankSourceRegistry sourceRegistry,
+            BackupArchiveReferenceValidator archiveValidator) {
         this.restoreSessions = restoreSessions;
         this.fileStorage = fileStorage;
         this.backupReader = backupReader;
@@ -56,6 +80,8 @@ public class RestoreCommandService {
         this.objectMapper = objectMapper;
         this.eventPublisher = eventPublisher;
         this.sourceRegistry = sourceRegistry;
+        this.archiveValidator =
+                archiveValidator != null ? archiveValidator : new BackupArchiveReferenceValidator();
     }
 
     /**
@@ -76,13 +102,14 @@ public class RestoreCommandService {
         OffsetDateTime now = OffsetDateTime.now();
         OffsetDateTime expiresAt = now.plusHours(DEFAULT_TTL_HOURS);
 
-        // Step 1: Validate ZIP integrity and extract manifest & entity counts
+        // Step 1: Validate ZIP integrity, extract manifest & entity counts, and validate references
         ParsedBackupArchive archive;
         try (ByteArrayInputStream bais = new ByteArrayInputStream(zipBytes)) {
             archive = backupReader.read(bais);
         } catch (Exception ex) {
             throw new IllegalArgumentException("Invalid backup archive: " + ex.getMessage(), ex);
         }
+        archiveValidator.validate(archive);
 
         // Step 2: Persist raw ZIP payload to storage for subsequent commit
         Path rawPath = fileStorage.resolvePath(sessionId, "backup.zip");
@@ -149,6 +176,9 @@ public class RestoreCommandService {
             throw new IllegalArgumentException("Restore strategy is required");
         }
 
+        // Step 0: Serialize concurrent restore commits for this user before reading session state
+        restoreSessions.lockUserForRestore(userId);
+
         RestoreSession session =
                 restoreSessions
                         .findByIdAndUserId(sessionId, userId)
@@ -164,7 +194,7 @@ public class RestoreCommandService {
             throw new IllegalStateException("Restore payload file is missing for session: " + sessionId);
         }
 
-        // Step 1: Open stored ZIP file and parse archive
+        // Step 1: Open stored ZIP file, parse archive, and validate references before purge or Mongo read
         ParsedBackupArchive archive;
         try (InputStream is = fileStorage.openInputStream(session.filePath())) {
             archive = backupReader.read(is);
@@ -173,6 +203,7 @@ public class RestoreCommandService {
             restoreSessions.save(session);
             throw new IllegalStateException("Failed to read backup archive: " + ex.getMessage(), ex);
         }
+        archiveValidator.validate(archive);
 
         // Step 2: Snapshot exact Mongo document versions that predate a clean restore.
         Map<String, String> cleanupSourceDocumentVersions =
@@ -210,8 +241,10 @@ public class RestoreCommandService {
     private Map<String, String> snapshotCleanupSourceDocumentVersions(
             UUID userId, ParsedBackupArchive archive) {
         if (restoreSessions.existsCleanupPendingByUserId(userId)) {
-            throw new IllegalStateException(
-                    "RESTORE_CLEANUP_PENDING: Previous clean restore cleanup is still in progress");
+            throw new RestoreTargetConflictException(
+                    RestoreTargetConflictException.CODE_CLEANUP_PENDING,
+                    "Previous clean restore cleanup is still in progress",
+                    Map.of());
         }
         Set<String> preservedSourceDocumentRefs = new HashSet<>();
         archive.transactions().stream()

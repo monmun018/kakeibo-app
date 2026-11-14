@@ -1,18 +1,22 @@
 package kakeibo.contexts.dataportability.backup.infrastructure;
 
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import kakeibo.contexts.dataportability.backup.application.BackupRestoreReportRebuildEvent;
 import kakeibo.contexts.dataportability.backup.application.RestoreCommandService.RestoreCommitResult;
+import kakeibo.contexts.dataportability.backup.application.RestoreTargetConflictException;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.AccountSnapshot;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupWriter.BudgetSnapshot;
@@ -31,6 +35,8 @@ import kakeibo.contexts.ledger.transaction.infrastructure.persistence.Transactio
 import kakeibo.platform.id.UuidGenerator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +49,8 @@ public class BackupRestoreExecutor {
 
     // Persisted lowercase posting-status value used when a backup snapshot omits postingStatus.
     private static final String DEFAULT_POSTING_STATUS = "posted";
+    private static final String TYPE_TRANSFER = "transfer";
+    private static final int ID_CONFLICT_BATCH_SIZE = 500;
 
     private final AccountJpaRepository accountRepo;
     private final CategoryJpaRepository categoryRepo;
@@ -50,6 +58,7 @@ public class BackupRestoreExecutor {
     private final BudgetJpaRepository budgetRepo;
     private final TransactionSourceRepository transactionSources;
     private final ApplicationEventPublisher applicationEvents;
+    private final EntityManager entityManager;
 
     /** Constructs the restore executor with required JPA repositories. */
     public BackupRestoreExecutor(
@@ -58,12 +67,40 @@ public class BackupRestoreExecutor {
             TransactionJpaRepository transactionRepo,
             BudgetJpaRepository budgetRepo,
             TransactionSourceRepository transactionSources) {
-        this(accountRepo, categoryRepo, transactionRepo, budgetRepo, transactionSources, event -> {});
+        this(
+                accountRepo,
+                categoryRepo,
+                transactionRepo,
+                budgetRepo,
+                transactionSources,
+                event -> {},
+                null);
     }
 
     /**
      * Constructs the restore executor with required JPA repositories and in-transaction event
-     * publisher for reporting snapshot synchronization.
+     * publisher for unit tests.
+     */
+    public BackupRestoreExecutor(
+            AccountJpaRepository accountRepo,
+            CategoryJpaRepository categoryRepo,
+            TransactionJpaRepository transactionRepo,
+            BudgetJpaRepository budgetRepo,
+            TransactionSourceRepository transactionSources,
+            ApplicationEventPublisher applicationEvents) {
+        this(
+                accountRepo,
+                categoryRepo,
+                transactionRepo,
+                budgetRepo,
+                transactionSources,
+                applicationEvents,
+                null);
+    }
+
+    /**
+     * Constructs the restore executor with required JPA repositories, in-transaction event
+     * publisher, and persistence context manager for bulk purge/insert lifecycle control.
      */
     @Autowired
     public BackupRestoreExecutor(
@@ -72,41 +109,63 @@ public class BackupRestoreExecutor {
             TransactionJpaRepository transactionRepo,
             BudgetJpaRepository budgetRepo,
             TransactionSourceRepository transactionSources,
-            ApplicationEventPublisher applicationEvents) {
+            ApplicationEventPublisher applicationEvents,
+            EntityManager entityManager) {
         this.accountRepo = accountRepo;
         this.categoryRepo = categoryRepo;
         this.transactionRepo = transactionRepo;
         this.budgetRepo = budgetRepo;
         this.transactionSources = transactionSources;
         this.applicationEvents = applicationEvents != null ? applicationEvents : event -> {};
+        this.entityManager = entityManager;
     }
 
     /**
-     * Executes a CLEAN_RESTORE by purging existing data in strict foreign key order and recreating
-     * exact snapshot records.
+     * Executes a CLEAN_RESTORE by verifying target integrity, purging existing data in strict
+     * foreign key order via bulk delete, and recreating exact snapshot records.
      */
     @Transactional
     public RestoreCommitResult executeCleanRestore(UUID userId, ParsedBackupArchive archive) {
         OffsetDateTime now = OffsetDateTime.now();
 
-        // Step 1: Purge all existing user records in strict FK order
+        // Step 1: Verify preserved UUIDs do not collide with records owned by another user
+        checkCleanPreservedIdConflicts(userId, archive);
+
+        // Step 2: Fail fast with 409 if receipt postings or CSV sessions block ledger purge
+        checkCleanBlockingDependencies(userId);
+
+        // Step 3: Transition linked confirmed mail candidates to DEFERRED before purge clears FKs
+        deferLinkedMailCandidates(userId, now);
+
+        // Step 4: Purge all existing user records via bulk SQL deletes and clear persistence context
         purgeUserLedgerData(userId);
 
-        // Step 2: Re-insert accounts
-        int accountsRestored = restoreCleanAccounts(userId, archive.accounts(), now);
+        // Step 5: Re-insert accounts preserving snapshot UUIDs
+        Map<UUID, AccountEntity> restoredAccountsById = new HashMap<>();
+        int accountsRestored =
+                restoreCleanAccounts(userId, archive.accounts(), now, restoredAccountsById);
 
-        // Step 3: Re-insert categories in two passes to preserve self-referential parent links
-        int categoriesRestored = restoreCleanCategories(userId, archive.categories(), now);
+        // Step 6: Re-insert categories in two passes to preserve self-referential parent links
+        Map<UUID, CategoryEntity> restoredCategoriesById = new HashMap<>();
+        int categoriesRestored =
+                restoreCleanCategories(userId, archive.categories(), now, restoredCategoriesById);
 
-        // Step 4: Re-insert transactions and collect affected calendar months
+        // Step 7: Re-insert transactions using resolved entity references and collect affected months
         Set<YearMonth> affectedMonths = new TreeSet<>();
         int transactionsRestored =
-                restoreCleanTransactions(userId, archive.transactions(), now, affectedMonths);
+                restoreCleanTransactions(
+                        userId,
+                        archive.transactions(),
+                        now,
+                        affectedMonths,
+                        restoredAccountsById,
+                        restoredCategoriesById);
 
-        // Step 5: Re-insert budgets
-        int budgetsRestored = restoreCleanBudgets(userId, archive.budgets(), now);
+        // Step 8: Re-insert budgets
+        int budgetsRestored =
+                restoreCleanBudgets(userId, archive.budgets(), now, restoredCategoriesById);
 
-        // Step 6: Purge any stale monthly reporting snapshots and rebuild restored transaction months
+        // Step 9: Purge any stale monthly reporting snapshots and rebuild restored transaction months
         applicationEvents.publishEvent(
                 new BackupRestoreReportRebuildEvent(userId, true, Set.copyOf(affectedMonths)));
 
@@ -115,14 +174,27 @@ public class BackupRestoreExecutor {
     }
 
     private void purgeUserLedgerData(UUID userId) {
-        budgetRepo.deleteByUserId(userId);
-        transactionRepo.deleteByUserId(userId);
-        categoryRepo.deleteByUserId(userId);
-        accountRepo.deleteByUserId(userId);
+        if (entityManager != null) {
+            entityManager.flush();
+        }
+        try {
+            budgetRepo.deleteByUserId(userId);
+            transactionRepo.deleteByUserId(userId);
+            categoryRepo.deleteByUserId(userId);
+            accountRepo.deleteByUserId(userId);
+            if (entityManager != null) {
+                entityManager.clear();
+            }
+        } catch (DataIntegrityViolationException ex) {
+            throw translatePurgeConstraintConflict(ex);
+        }
     }
 
     private int restoreCleanAccounts(
-            UUID userId, List<AccountSnapshot> accounts, OffsetDateTime now) {
+            UUID userId,
+            List<AccountSnapshot> accounts,
+            OffsetDateTime now,
+            Map<UUID, AccountEntity> restoredAccountsById) {
         int accountsRestored = 0;
         for (AccountSnapshot s : accounts) {
             AccountEntity a = new AccountEntity();
@@ -140,16 +212,19 @@ public class BackupRestoreExecutor {
             a.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
             a.setProvider(s.provider());
             a.setArchivedAt(s.archivedAt());
-            accountRepo.save(a);
+            AccountEntity saved = persistNewEntity(accountRepo, a);
+            restoredAccountsById.put(saved.getId(), saved);
             accountsRestored++;
         }
         return accountsRestored;
     }
 
     private int restoreCleanCategories(
-            UUID userId, List<CategorySnapshot> categories, OffsetDateTime now) {
+            UUID userId,
+            List<CategorySnapshot> categories,
+            OffsetDateTime now,
+            Map<UUID, CategoryEntity> restoredCategoriesById) {
         int categoriesRestored = 0;
-        Map<UUID, CategoryEntity> restoredCategories = new HashMap<>();
         for (CategorySnapshot s : categories) {
             CategoryEntity c = new CategoryEntity();
             UUID catId = s.id() != null ? s.id() : UuidGenerator.nextUuid();
@@ -162,17 +237,19 @@ public class BackupRestoreExecutor {
             c.setSortOrder(s.sortOrder());
             c.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
             c.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
-            CategoryEntity saved = categoryRepo.save(c);
-            restoredCategories.put(catId, saved);
+            CategoryEntity saved = persistNewEntity(categoryRepo, c);
+            restoredCategoriesById.put(catId, saved);
             categoriesRestored++;
         }
 
         for (CategorySnapshot s : categories) {
-            if (s.parentId() != null && restoredCategories.containsKey(s.parentId())) {
-                CategoryEntity child = restoredCategories.get(s.id());
+            if (s.parentId() != null && restoredCategoriesById.containsKey(s.parentId())) {
+                CategoryEntity child = restoredCategoriesById.get(s.id());
                 if (child != null) {
-                    child.setParent(restoredCategories.get(s.parentId()));
-                    categoryRepo.save(child);
+                    child.setParent(restoredCategoriesById.get(s.parentId()));
+                    if (entityManager == null) {
+                        categoryRepo.save(child);
+                    }
                 }
             }
         }
@@ -183,7 +260,9 @@ public class BackupRestoreExecutor {
             UUID userId,
             List<TransactionSnapshot> transactions,
             OffsetDateTime now,
-            Set<YearMonth> affectedMonths) {
+            Set<YearMonth> affectedMonths,
+            Map<UUID, AccountEntity> restoredAccountsById,
+            Map<UUID, CategoryEntity> restoredCategoriesById) {
         int transactionsRestored = 0;
         for (TransactionSnapshot s : transactions) {
             TransactionEntity t = new TransactionEntity();
@@ -194,13 +273,13 @@ public class BackupRestoreExecutor {
             t.setCurrency(s.currency());
             t.setTxnDate(s.txnDate());
             if (s.accountId() != null) {
-                accountRepo.findById(s.accountId()).ifPresent(t::setAccount);
+                resolveAccountEntity(s.accountId(), restoredAccountsById).ifPresent(t::setAccount);
             }
             if (s.toAccountId() != null) {
-                accountRepo.findById(s.toAccountId()).ifPresent(t::setToAccount);
+                resolveAccountEntity(s.toAccountId(), restoredAccountsById).ifPresent(t::setToAccount);
             }
             if (s.categoryId() != null) {
-                categoryRepo.findById(s.categoryId()).ifPresent(t::setCategory);
+                resolveCategoryEntity(s.categoryId(), restoredCategoriesById).ifPresent(t::setCategory);
             }
             t.setCounterpartyName(s.counterpartyName());
             t.setNote(s.note());
@@ -216,9 +295,9 @@ public class BackupRestoreExecutor {
             t.setOriginTransferDirection(s.originTransferDirection());
             t.setOriginOperationId(s.originOperationId());
             t.setOriginConvertedAt(s.originConvertedAt());
-            transactionRepo.save(t);
+            TransactionEntity saved = persistNewEntity(transactionRepo, t);
             if (s.source() != null) {
-                transactionSources.upsert(t.getId(), s.source());
+                transactionSources.upsert(saved.getId(), s.source());
             }
             if (s.txnDate() != null) {
                 affectedMonths.add(YearMonth.from(s.txnDate()));
@@ -229,14 +308,17 @@ public class BackupRestoreExecutor {
     }
 
     private int restoreCleanBudgets(
-            UUID userId, List<BudgetSnapshot> budgets, OffsetDateTime now) {
+            UUID userId,
+            List<BudgetSnapshot> budgets,
+            OffsetDateTime now,
+            Map<UUID, CategoryEntity> restoredCategoriesById) {
         int budgetsRestored = 0;
         for (BudgetSnapshot s : budgets) {
             BudgetEntity b = new BudgetEntity();
             b.setId(s.id() != null ? s.id() : UuidGenerator.nextUuid());
             b.setUserId(userId);
             if (s.categoryId() != null) {
-                categoryRepo.findById(s.categoryId()).ifPresent(b::setCategory);
+                resolveCategoryEntity(s.categoryId(), restoredCategoriesById).ifPresent(b::setCategory);
             }
             b.setAmount(s.amount());
             b.setPeriod(s.period() != null ? s.period() : "monthly");
@@ -244,15 +326,15 @@ public class BackupRestoreExecutor {
             b.setEndDate(s.endDate());
             b.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
             b.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
-            budgetRepo.save(b);
+            persistNewEntity(budgetRepo, b);
             budgetsRestored++;
         }
         return budgetsRestored;
     }
 
     /**
-     * Executes a MERGE restore by preserving existing records, remapping IDs, and inserting new
-     * items.
+     * Executes a MERGE restore by locking user accounts, preserving existing records, remapping
+     * IDs, validating post-mapping transfer endpoints, and inserting new items.
      */
     @Transactional
     public RestoreCommitResult executeMergeRestore(UUID userId, ParsedBackupArchive archive) {
@@ -262,7 +344,16 @@ public class BackupRestoreExecutor {
         Set<UUID> sourceBackedAccountIds =
                 sourceBackedAccountIds(archive.accounts(), archive.transactions());
 
-        // Step 2: Map and create missing accounts. Source-backed accounts keep their UUID because the
+        // Step 2: Lock existing user accounts before resolution and keep row locks until commit so
+        // concurrent deletions cannot remove a reused account mid-restore.
+        if (entityManager != null) {
+            entityManager
+                    .createNativeQuery("SELECT id FROM accounts WHERE user_id = :userId ORDER BY id FOR UPDATE")
+                    .setParameter("userId", userId)
+                    .getResultList();
+        }
+
+        // Step 3: Map and create missing accounts. Source-backed accounts keep their UUID because the
         // deterministic Mongo document identity includes it; silently merging them would break reset
         // and deduplication.
         Map<String, AccountEntity> existingAccountsByName = new HashMap<>();
@@ -271,23 +362,34 @@ public class BackupRestoreExecutor {
         }
 
         Map<UUID, UUID> accountIdMap = new HashMap<>();
+        Map<UUID, AccountEntity> targetAccountsById = new HashMap<>();
         int accountsRestored = 0;
         for (AccountSnapshot s : archive.accounts()) {
             String key = s.name().trim().toLowerCase();
             if (existingAccountsByName.containsKey(key)) {
-                UUID existingId = existingAccountsByName.get(key).getId();
+                AccountEntity existingAccount = existingAccountsByName.get(key);
+                UUID existingId = existingAccount.getId();
                 if (sourceBackedAccountIds.contains(s.id()) && !s.id().equals(existingId)) {
-                    throw new IllegalStateException(
+                    throw new RestoreTargetConflictException(
+                            RestoreTargetConflictException.CODE_SOURCE_ACCOUNT_REMAP_UNSAFE,
                             "SOURCE_ACCOUNT_REMAP_UNSAFE: source-backed account "
                                     + s.id()
                                     + " cannot be merged into "
                                     + existingId
-                                    + "; restore it with its original identity");
+                                    + "; restore it with its original identity",
+                            Map.of(
+                                    "sourceAccountId", s.id().toString(),
+                                    "existingAccountId", existingId.toString()));
                 }
                 accountIdMap.put(s.id(), existingId);
+                targetAccountsById.put(existingId, existingAccount);
             } else {
+                boolean preserveId = sourceBackedAccountIds.contains(s.id());
+                UUID newId = preserveId ? s.id() : UuidGenerator.nextUuid();
+                if (preserveId) {
+                    checkCrossUserIdConflicts("accounts", "account", List.of(newId), userId);
+                }
                 AccountEntity a = new AccountEntity();
-                UUID newId = sourceBackedAccountIds.contains(s.id()) ? s.id() : UuidGenerator.nextUuid();
                 a.setId(newId);
                 a.setUserId(userId);
                 a.setName(s.name());
@@ -302,25 +404,32 @@ public class BackupRestoreExecutor {
                 a.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
                 a.setProvider(s.provider());
                 a.setArchivedAt(s.archivedAt());
-                AccountEntity saved = accountRepo.save(a);
+                AccountEntity saved = persistNewEntity(accountRepo, a);
                 existingAccountsByName.put(key, saved);
                 accountIdMap.put(s.id(), newId);
+                targetAccountsById.put(newId, saved);
                 accountsRestored++;
             }
         }
 
-        // Step 2: Map and create missing categories (Pass 1: Save base categories)
+        // Step 4: Reject transfer collisions where two archive accounts resolved to the same target
+        validateMergedTransferEndpoints(archive.transactions(), accountIdMap);
+
+        // Step 5: Map and create missing categories (Pass 1: Save base categories)
         Map<String, CategoryEntity> existingCategoriesByNameAndType = new HashMap<>();
         for (CategoryEntity c : categoryRepo.findByUserIdOrderBySortOrderAscNameAsc(userId)) {
             existingCategoriesByNameAndType.put(c.getName().trim().toLowerCase() + ":" + c.getType(), c);
         }
 
         Map<UUID, UUID> categoryIdMap = new HashMap<>();
+        Map<UUID, CategoryEntity> targetCategoriesById = new HashMap<>();
         int categoriesRestored = 0;
         for (CategorySnapshot s : archive.categories()) {
             String key = s.name().trim().toLowerCase() + ":" + s.type();
             if (existingCategoriesByNameAndType.containsKey(key)) {
-                categoryIdMap.put(s.id(), existingCategoriesByNameAndType.get(key).getId());
+                CategoryEntity existingCategory = existingCategoriesByNameAndType.get(key);
+                categoryIdMap.put(s.id(), existingCategory.getId());
+                targetCategoriesById.put(existingCategory.getId(), existingCategory);
             } else {
                 CategoryEntity c = new CategoryEntity();
                 UUID newId = UuidGenerator.nextUuid();
@@ -333,14 +442,15 @@ public class BackupRestoreExecutor {
                 c.setSortOrder(s.sortOrder());
                 c.setCreatedAt(s.createdAt() != null ? s.createdAt() : now);
                 c.setUpdatedAt(s.updatedAt() != null ? s.updatedAt() : now);
-                CategoryEntity saved = categoryRepo.save(c);
+                CategoryEntity saved = persistNewEntity(categoryRepo, c);
                 existingCategoriesByNameAndType.put(key, saved);
                 categoryIdMap.put(s.id(), newId);
+                targetCategoriesById.put(newId, saved);
                 categoriesRestored++;
             }
         }
 
-        // Step 2b: Link parent relationships for merged/created categories in Pass 2
+        // Step 5b: Link parent relationships for merged/created categories in Pass 2
         for (CategorySnapshot s : archive.categories()) {
             if (s.parentId() != null && categoryIdMap.containsKey(s.parentId())) {
                 UUID effectiveId = categoryIdMap.get(s.id());
@@ -348,17 +458,17 @@ public class BackupRestoreExecutor {
                 if (effectiveId != null
                         && effectiveParentId != null
                         && !effectiveId.equals(effectiveParentId)) {
-                    categoryRepo
-                            .findById(effectiveId)
+                    resolveCategoryEntity(effectiveId, targetCategoriesById)
                             .ifPresent(
                                     child -> {
                                         if (child.getParent() == null) {
-                                            categoryRepo
-                                                    .findById(effectiveParentId)
+                                            resolveCategoryEntity(effectiveParentId, targetCategoriesById)
                                                     .ifPresent(
                                                             parent -> {
                                                                 child.setParent(parent);
-                                                                categoryRepo.save(child);
+                                                                if (entityManager == null) {
+                                                                    categoryRepo.save(child);
+                                                                }
                                                             });
                                         }
                                     });
@@ -366,7 +476,7 @@ public class BackupRestoreExecutor {
             }
         }
 
-        // Step 3: Insert non-duplicate transactions and collect affected calendar months
+        // Step 6: Insert non-duplicate transactions and collect affected calendar months
         int transactionsRestored = 0;
         Set<YearMonth> insertedMonths = new TreeSet<>();
         for (TransactionSnapshot s : archive.transactions()) {
@@ -388,13 +498,13 @@ public class BackupRestoreExecutor {
             t.setCurrency(s.currency());
             t.setTxnDate(s.txnDate());
             if (mappedAccountId != null) {
-                accountRepo.findById(mappedAccountId).ifPresent(t::setAccount);
+                resolveAccountEntity(mappedAccountId, targetAccountsById).ifPresent(t::setAccount);
             }
             if (mappedToAccountId != null) {
-                accountRepo.findById(mappedToAccountId).ifPresent(t::setToAccount);
+                resolveAccountEntity(mappedToAccountId, targetAccountsById).ifPresent(t::setToAccount);
             }
             if (mappedCategoryId != null) {
-                categoryRepo.findById(mappedCategoryId).ifPresent(t::setCategory);
+                resolveCategoryEntity(mappedCategoryId, targetCategoriesById).ifPresent(t::setCategory);
             }
             t.setCounterpartyName(s.counterpartyName());
             t.setNote(s.note());
@@ -410,13 +520,13 @@ public class BackupRestoreExecutor {
             t.setOriginTransferDirection(s.originTransferDirection());
             t.setOriginOperationId(s.originOperationId());
             t.setOriginConvertedAt(s.originConvertedAt());
-            transactionRepo.save(t);
+            TransactionEntity saved = persistNewEntity(transactionRepo, t);
             if (s.source() != null
                     && (s.source().sourceDocumentRef() == null
                             || transactionSources
                                     .findTransactionIdBySourceDocumentRef(s.source().sourceDocumentRef())
                                     .isEmpty())) {
-                transactionSources.upsert(t.getId(), s.source());
+                transactionSources.upsert(saved.getId(), s.source());
             }
             if (s.txnDate() != null) {
                 insertedMonths.add(YearMonth.from(s.txnDate()));
@@ -424,7 +534,7 @@ public class BackupRestoreExecutor {
             transactionsRestored++;
         }
 
-        // Step 4: Upsert budgets
+        // Step 7: Upsert budgets
         int budgetsRestored = 0;
         for (BudgetSnapshot s : archive.budgets()) {
             UUID mappedCategoryId = s.categoryId() != null ? categoryIdMap.get(s.categoryId()) : null;
@@ -436,22 +546,27 @@ public class BackupRestoreExecutor {
                     budgetRepo.findByUserIdAndCategoryIdAndStartDate(userId, mappedCategoryId, s.startDate());
 
             BudgetEntity b = existingBudget.orElseGet(BudgetEntity::new);
-            if (b.getId() == null) {
+            boolean isNewBudget = b.getId() == null;
+            if (isNewBudget) {
                 b.setId(UuidGenerator.nextUuid());
                 b.setCreatedAt(now);
             }
             b.setUserId(userId);
-            categoryRepo.findById(mappedCategoryId).ifPresent(b::setCategory);
+            resolveCategoryEntity(mappedCategoryId, targetCategoriesById).ifPresent(b::setCategory);
             b.setAmount(s.amount());
             b.setPeriod(s.period() != null ? s.period() : "monthly");
             b.setStartDate(s.startDate());
             b.setEndDate(s.endDate());
             b.setUpdatedAt(now);
-            budgetRepo.save(b);
+            if (isNewBudget) {
+                persistNewEntity(budgetRepo, b);
+            } else {
+                budgetRepo.save(b);
+            }
             budgetsRestored++;
         }
 
-        // Step 5: Rebuild monthly reporting snapshots for calendar months where transactions were added
+        // Step 8: Rebuild monthly reporting snapshots for calendar months where transactions were added
         if (!insertedMonths.isEmpty()) {
             applicationEvents.publishEvent(
                     new BackupRestoreReportRebuildEvent(userId, false, Set.copyOf(insertedMonths)));
@@ -459,6 +574,210 @@ public class BackupRestoreExecutor {
 
         return new RestoreCommitResult(
                 accountsRestored, categoriesRestored, transactionsRestored, budgetsRestored);
+    }
+
+    private <T> T persistNewEntity(JpaRepository<T, UUID> repository, T entity) {
+        if (entityManager != null) {
+            entityManager.persist(entity);
+            return entity;
+        }
+        return repository.save(entity);
+    }
+
+    private Optional<AccountEntity> resolveAccountEntity(
+            UUID accountId, Map<UUID, AccountEntity> localAccountsById) {
+        AccountEntity local = localAccountsById.get(accountId);
+        if (local != null) {
+            return Optional.of(local);
+        }
+        return accountRepo.findById(accountId);
+    }
+
+    private Optional<CategoryEntity> resolveCategoryEntity(
+            UUID categoryId, Map<UUID, CategoryEntity> localCategoriesById) {
+        CategoryEntity local = localCategoriesById.get(categoryId);
+        if (local != null) {
+            return Optional.of(local);
+        }
+        return categoryRepo.findById(categoryId);
+    }
+
+    private void checkCleanPreservedIdConflicts(UUID userId, ParsedBackupArchive archive) {
+        if (entityManager == null) {
+            return;
+        }
+        checkCrossUserIdConflicts(
+                "accounts",
+                "account",
+                archive.accounts().stream().map(AccountSnapshot::id).filter(Objects::nonNull).toList(),
+                userId);
+        checkCrossUserIdConflicts(
+                "categories",
+                "category",
+                archive.categories().stream().map(CategorySnapshot::id).filter(Objects::nonNull).toList(),
+                userId);
+        checkCrossUserIdConflicts(
+                "transactions",
+                "transaction",
+                archive.transactions().stream()
+                        .map(TransactionSnapshot::id)
+                        .filter(Objects::nonNull)
+                        .toList(),
+                userId);
+        checkCrossUserIdConflicts(
+                "budgets",
+                "budget",
+                archive.budgets().stream().map(BudgetSnapshot::id).filter(Objects::nonNull).toList(),
+                userId);
+    }
+
+    private void checkCrossUserIdConflicts(
+            String tableName, String entityType, List<UUID> candidateIds, UUID userId) {
+        if (entityManager == null || candidateIds == null || candidateIds.isEmpty()) {
+            return;
+        }
+        for (int start = 0; start < candidateIds.size(); start += ID_CONFLICT_BATCH_SIZE) {
+            int end = Math.min(start + ID_CONFLICT_BATCH_SIZE, candidateIds.size());
+            List<UUID> batch = candidateIds.subList(start, end);
+            String sql =
+                    "SELECT id FROM "
+                            + tableName
+                            + " WHERE user_id <> :userId AND id IN (:ids) ORDER BY id LIMIT 1";
+            List<?> rows =
+                    entityManager
+                            .createNativeQuery(sql)
+                            .setParameter("userId", userId)
+                            .setParameter("ids", batch)
+                            .getResultList();
+            if (!rows.isEmpty()) {
+                String conflictingId = String.valueOf(rows.getFirst());
+                throw new RestoreTargetConflictException(
+                        RestoreTargetConflictException.CODE_ID_CONFLICT,
+                        "Cannot restore "
+                                + entityType
+                                + " "
+                                + conflictingId
+                                + " because that identifier belongs to another user",
+                        Map.of("entityType", entityType, "conflictingId", conflictingId));
+            }
+        }
+    }
+
+    private void checkCleanBlockingDependencies(UUID userId) {
+        if (entityManager == null) {
+            return;
+        }
+        List<String> blockingDependencies = new ArrayList<>();
+        Boolean hasReceiptPostings =
+                (Boolean)
+                        entityManager
+                                .createNativeQuery(
+                                        """
+                                        SELECT EXISTS (
+                                            SELECT 1
+                                            FROM receipt_postings rp
+                                            JOIN transactions t ON t.id = rp.transaction_id
+                                            WHERE t.user_id = :userId
+                                        )
+                                        """)
+                                .setParameter("userId", userId)
+                                .getSingleResult();
+        if (Boolean.TRUE.equals(hasReceiptPostings)) {
+            blockingDependencies.add("RECEIPT_POSTINGS");
+        }
+
+        Boolean hasCsvCategoryRefs =
+                (Boolean)
+                        entityManager
+                                .createNativeQuery(
+                                        """
+                                        SELECT EXISTS (
+                                            SELECT 1
+                                            FROM csv_import_sessions s
+                                            JOIN categories c ON c.id = s.target_category_id
+                                            WHERE c.user_id = :userId
+                                        )
+                                        """)
+                                .setParameter("userId", userId)
+                                .getSingleResult();
+        if (Boolean.TRUE.equals(hasCsvCategoryRefs)) {
+            blockingDependencies.add("CSV_IMPORT_SESSIONS");
+        }
+
+        if (!blockingDependencies.isEmpty()) {
+            throw new RestoreTargetConflictException(
+                    RestoreTargetConflictException.CODE_DEPENDENCIES_BLOCK_CLEAN,
+                    "Clean restore is blocked by existing receipt postings or CSV import sessions; use MERGE instead.",
+                    Map.of("dependencies", blockingDependencies, "suggestedStrategy", "MERGE"));
+        }
+    }
+
+    private void deferLinkedMailCandidates(UUID userId, OffsetDateTime now) {
+        if (entityManager == null) {
+            return;
+        }
+        entityManager
+                .createNativeQuery(
+                        """
+                        UPDATE mail_import_candidates c
+                        SET last_confirmed_transaction_id = c.active_transaction_id,
+                            active_transaction_id = NULL,
+                            status = 'DEFERRED',
+                            defer_reason = 'SOURCE_TRANSACTION_DELETED',
+                            confirmation_generation = c.confirmation_generation + 1,
+                            version = c.version + 1,
+                            updated_at = :now
+                        WHERE c.user_id = :userId
+                          AND c.status = 'CONFIRMED'
+                          AND c.active_transaction_id IN (
+                              SELECT t.id FROM transactions t WHERE t.user_id = :userId
+                          )
+                        """)
+                .setParameter("userId", userId)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    private RuntimeException translatePurgeConstraintConflict(DataIntegrityViolationException ex) {
+        Throwable root = ex.getMostSpecificCause();
+        String msg = root != null && root.getMessage() != null ? root.getMessage() : "";
+        List<String> dependencies = new ArrayList<>();
+        if (msg.contains("receipt_postings")) {
+            dependencies.add("RECEIPT_POSTINGS");
+        }
+        if (msg.contains("csv_import_sessions")) {
+            dependencies.add("CSV_IMPORT_SESSIONS");
+        }
+        if (dependencies.isEmpty()) {
+            return ex;
+        }
+        return new RestoreTargetConflictException(
+                RestoreTargetConflictException.CODE_DEPENDENCIES_BLOCK_CLEAN,
+                "Clean restore is blocked by existing receipt postings or CSV import sessions; use MERGE instead.",
+                Map.of("dependencies", dependencies, "suggestedStrategy", "MERGE"));
+    }
+
+    private void validateMergedTransferEndpoints(
+            List<TransactionSnapshot> transactions, Map<UUID, UUID> accountIdMap) {
+        for (TransactionSnapshot s : transactions) {
+            if (!TYPE_TRANSFER.equalsIgnoreCase(s.type())) {
+                continue;
+            }
+            UUID mappedAccountId = s.accountId() != null ? accountIdMap.get(s.accountId()) : null;
+            UUID mappedToAccountId = s.toAccountId() != null ? accountIdMap.get(s.toAccountId()) : null;
+            if (mappedAccountId != null && mappedAccountId.equals(mappedToAccountId)) {
+                Map<String, Object> details = new HashMap<>();
+                if (s.id() != null) {
+                    details.put("transactionId", s.id().toString());
+                }
+                details.put("resolvedAccountId", mappedAccountId.toString());
+                throw new RestoreTargetConflictException(
+                        RestoreTargetConflictException.CODE_TRANSFER_ACCOUNT_CONFLICT,
+                        "Cannot merge transfer because both accounts resolved to target account "
+                                + mappedAccountId,
+                        details);
+            }
+        }
     }
 
     /**

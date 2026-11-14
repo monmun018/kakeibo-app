@@ -1,5 +1,6 @@
 package kakeibo.contexts.dataportability.backup.infrastructure.persistence;
 
+import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -8,6 +9,7 @@ import kakeibo.contexts.dataportability.backup.domain.RestoreSession;
 import kakeibo.contexts.dataportability.backup.domain.RestoreSessionRepository;
 import kakeibo.contexts.dataportability.backup.domain.RestoreStatus;
 import kakeibo.contexts.dataportability.backup.domain.RestoreStrategy;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,10 +18,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class JpaRestoreSessionRepository implements RestoreSessionRepository {
 
     private final RestoreSessionJpaRepository jpaRepository;
+    private final EntityManager entityManager;
 
-    /** Constructs the JPA adapter wrapping the Spring Data repository. */
+    /** Constructs the JPA adapter without an EntityManager for lightweight unit tests. */
     public JpaRestoreSessionRepository(RestoreSessionJpaRepository jpaRepository) {
+        this(jpaRepository, null);
+    }
+
+    /** Constructs the JPA adapter wrapping the Spring Data repository and entity manager. */
+    @Autowired
+    public JpaRestoreSessionRepository(
+            RestoreSessionJpaRepository jpaRepository, EntityManager entityManager) {
         this.jpaRepository = jpaRepository;
+        this.entityManager = entityManager;
     }
 
     @Override
@@ -66,6 +77,16 @@ public class JpaRestoreSessionRepository implements RestoreSessionRepository {
     @Transactional(readOnly = true)
     public boolean existsCleanupPendingByUserId(UUID userId) {
         return jpaRepository.existsCleanupPendingByUserId(userId);
+    }
+
+    @Override
+    public void lockUserForRestore(UUID userId) {
+        if (entityManager != null) {
+            entityManager
+                    .createNativeQuery("SELECT id FROM users WHERE id = :userId FOR UPDATE")
+                    .setParameter("userId", userId)
+                    .getResultList();
+        }
     }
 
     private void copyToEntity(RestoreSession domain, RestoreSessionEntity entity) {
