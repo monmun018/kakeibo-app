@@ -11,19 +11,19 @@ import org.springframework.stereotype.Component;
 @Component
 public class LedgerReportingCategoryQuery implements ReportingCategoryQuery {
 
-  private final CategoryQueryService categories;
+    private final CategoryQueryService categories;
 
-  public LedgerReportingCategoryQuery(CategoryQueryService categories) {
-    this.categories = categories;
-  }
+    public LedgerReportingCategoryQuery(CategoryQueryService categories) {
+        this.categories = categories;
+    }
 
-  @Override
-  public List<CategoryView> listByUser(UUID userId) {
-    return categories.listByUser(new ListCategoriesQuery(userId)).stream()
-        .map(
-            category ->
-                new CategoryView(
-                    category.id(), category.name(), category.type().value(), category.color()))
-        .toList();
-  }
+    @Override
+    public List<CategoryView> listByUser(UUID userId) {
+        return categories.listByUser(new ListCategoriesQuery(userId)).stream()
+                .map(
+                        category ->
+                                new CategoryView(
+                                        category.id(), category.name(), category.type().value(), category.color()))
+                .toList();
+    }
 }

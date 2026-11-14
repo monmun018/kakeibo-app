@@ -13,19 +13,19 @@ import org.junit.jupiter.api.Test;
 
 class ExpiredRefreshReplayCleanupTest {
 
-  @Test
-  void physicallyDeletesOnlyRowsExpiredAtTheCurrentCutoff() {
-    RefreshRotationRequestJpaRepository repository =
-        mock(RefreshRotationRequestJpaRepository.class);
-    Instant now = Instant.parse("2026-07-19T08:00:00Z");
-    OffsetDateTime cutoff = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
-    when(repository.deleteExpired(cutoff)).thenReturn(3);
-    ExpiredRefreshReplayCleanup cleanup =
-        new ExpiredRefreshReplayCleanup(repository, Clock.fixed(now, ZoneOffset.UTC));
+    @Test
+    void physicallyDeletesOnlyRowsExpiredAtTheCurrentCutoff() {
+        RefreshRotationRequestJpaRepository repository =
+                mock(RefreshRotationRequestJpaRepository.class);
+        Instant now = Instant.parse("2026-07-19T08:00:00Z");
+        OffsetDateTime cutoff = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
+        when(repository.deleteExpired(cutoff)).thenReturn(3);
+        ExpiredRefreshReplayCleanup cleanup =
+                new ExpiredRefreshReplayCleanup(repository, Clock.fixed(now, ZoneOffset.UTC));
 
-    int deleted = cleanup.deleteExpiredReplays();
+        int deleted = cleanup.deleteExpiredReplays();
 
-    assertThat(deleted).isEqualTo(3);
-    verify(repository).deleteExpired(cutoff);
-  }
+        assertThat(deleted).isEqualTo(3);
+        verify(repository).deleteExpired(cutoff);
+    }
 }

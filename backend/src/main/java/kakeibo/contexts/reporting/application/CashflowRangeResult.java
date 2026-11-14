@@ -6,6 +6,6 @@ import java.util.List;
 
 public record CashflowRangeResult(String baseCurrency, List<CashflowDayResult> days) {
 
-  public record CashflowDayResult(
-      LocalDate date, BigDecimal income, BigDecimal expense, BigDecimal net) {}
+    public record CashflowDayResult(
+            LocalDate date, BigDecimal income, BigDecimal expense, BigDecimal net) {}
 }

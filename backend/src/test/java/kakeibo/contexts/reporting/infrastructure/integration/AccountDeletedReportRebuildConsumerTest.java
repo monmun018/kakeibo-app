@@ -19,54 +19,54 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class AccountDeletedReportRebuildConsumerTest {
 
-  @Mock private MonthlySnapshotCommandService snapshotCommands;
+    @Mock private MonthlySnapshotCommandService snapshotCommands;
 
-  private AccountDeletedReportRebuildConsumer consumer;
+    private AccountDeletedReportRebuildConsumer consumer;
 
-  private final UUID userId = UUID.randomUUID();
-  private final UUID accountId = UUID.randomUUID();
+    private final UUID userId = UUID.randomUUID();
+    private final UUID accountId = UUID.randomUUID();
 
-  @BeforeEach
-  void setUp() {
-    consumer = new AccountDeletedReportRebuildConsumer(snapshotCommands);
-  }
+    @BeforeEach
+    void setUp() {
+        consumer = new AccountDeletedReportRebuildConsumer(snapshotCommands);
+    }
 
-  @Test
-  void onAccountDeletedRebuildsAllAffectedMonths() {
-    Set<YearMonth> months = Set.of(YearMonth.of(2026, 7), YearMonth.of(2026, 8));
-    AccountDeletedReportRebuildEvent event =
-        new AccountDeletedReportRebuildEvent(userId, accountId, months);
+    @Test
+    void onAccountDeletedRebuildsAllAffectedMonths() {
+        Set<YearMonth> months = Set.of(YearMonth.of(2026, 7), YearMonth.of(2026, 8));
+        AccountDeletedReportRebuildEvent event =
+                new AccountDeletedReportRebuildEvent(userId, accountId, months);
 
-    consumer.onAccountDeleted(event);
+        consumer.onAccountDeleted(event);
 
-    verify(snapshotCommands).rebuildMonth(userId, YearMonth.of(2026, 7));
-    verify(snapshotCommands).rebuildMonth(userId, YearMonth.of(2026, 8));
-  }
+        verify(snapshotCommands).rebuildMonth(userId, YearMonth.of(2026, 7));
+        verify(snapshotCommands).rebuildMonth(userId, YearMonth.of(2026, 8));
+    }
 
-  @Test
-  void onAccountDeletedIgnoresEmptyMonths() {
-    AccountDeletedReportRebuildEvent event =
-        new AccountDeletedReportRebuildEvent(userId, accountId, Set.of());
+    @Test
+    void onAccountDeletedIgnoresEmptyMonths() {
+        AccountDeletedReportRebuildEvent event =
+                new AccountDeletedReportRebuildEvent(userId, accountId, Set.of());
 
-    consumer.onAccountDeleted(event);
+        consumer.onAccountDeleted(event);
 
-    verify(snapshotCommands, never()).rebuildMonth(any(UUID.class), any(YearMonth.class));
-  }
+        verify(snapshotCommands, never()).rebuildMonth(any(UUID.class), any(YearMonth.class));
+    }
 
-  @Test
-  void failedRebuildAbortsDeletionInsteadOfSilentlyLeavingStaleReports() {
-    YearMonth month1 = YearMonth.of(2026, 7);
-    YearMonth month2 = YearMonth.of(2026, 8);
-    Set<YearMonth> months = Set.of(month1, month2);
-    AccountDeletedReportRebuildEvent event =
-        new AccountDeletedReportRebuildEvent(userId, accountId, months);
+    @Test
+    void failedRebuildAbortsDeletionInsteadOfSilentlyLeavingStaleReports() {
+        YearMonth month1 = YearMonth.of(2026, 7);
+        YearMonth month2 = YearMonth.of(2026, 8);
+        Set<YearMonth> months = Set.of(month1, month2);
+        AccountDeletedReportRebuildEvent event =
+                new AccountDeletedReportRebuildEvent(userId, accountId, months);
 
-    doThrow(new RuntimeException("Simulated DB error"))
-        .when(snapshotCommands)
-        .rebuildMonth(userId, month1);
+        doThrow(new RuntimeException("Simulated DB error"))
+                .when(snapshotCommands)
+                .rebuildMonth(userId, month1);
 
-    org.assertj.core.api.Assertions.assertThatThrownBy(() -> consumer.onAccountDeleted(event))
-        .isInstanceOf(RuntimeException.class)
-        .hasMessage("Simulated DB error");
-  }
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> consumer.onAccountDeleted(event))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessage("Simulated DB error");
+    }
 }

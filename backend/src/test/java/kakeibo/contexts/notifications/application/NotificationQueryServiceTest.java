@@ -16,66 +16,66 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class NotificationQueryServiceTest {
 
-  @Mock private NotificationRepository repository;
+    @Mock private NotificationRepository repository;
 
-  private NotificationQueryService service;
+    private NotificationQueryService service;
 
-  @BeforeEach
-  void setUp() {
-    service = new NotificationQueryService(repository);
-  }
+    @BeforeEach
+    void setUp() {
+        service = new NotificationQueryService(repository);
+    }
 
-  @Test
-  void listClampsNegativePageToZeroAndOversizedPageSizeToMax() {
-    UUID userId = UUID.randomUUID();
-    NotificationPage expectedPage = new NotificationPage(List.of(), 0, 100, 0);
-    when(repository.list(userId, NotificationFilter.ALL, 0, 100)).thenReturn(expectedPage);
+    @Test
+    void listClampsNegativePageToZeroAndOversizedPageSizeToMax() {
+        UUID userId = UUID.randomUUID();
+        NotificationPage expectedPage = new NotificationPage(List.of(), 0, 100, 0);
+        when(repository.list(userId, NotificationFilter.ALL, 0, 100)).thenReturn(expectedPage);
 
-    NotificationPage result =
-        service.list(
-            new NotificationQueryService.ListNotificationsQuery(
-                userId, NotificationFilter.ALL, -5, 500));
+        NotificationPage result =
+                service.list(
+                        new NotificationQueryService.ListNotificationsQuery(
+                                userId, NotificationFilter.ALL, -5, 500));
 
-    assertThat(result).isEqualTo(expectedPage);
-    verify(repository).list(userId, NotificationFilter.ALL, 0, 100);
-  }
+        assertThat(result).isEqualTo(expectedPage);
+        verify(repository).list(userId, NotificationFilter.ALL, 0, 100);
+    }
 
-  @Test
-  void listDefaultsFilterToAllWhenNull() {
-    UUID userId = UUID.randomUUID();
-    NotificationPage expectedPage = new NotificationPage(List.of(), 0, 20, 0);
-    when(repository.list(userId, NotificationFilter.ALL, 0, 20)).thenReturn(expectedPage);
+    @Test
+    void listDefaultsFilterToAllWhenNull() {
+        UUID userId = UUID.randomUUID();
+        NotificationPage expectedPage = new NotificationPage(List.of(), 0, 20, 0);
+        when(repository.list(userId, NotificationFilter.ALL, 0, 20)).thenReturn(expectedPage);
 
-    NotificationPage result =
-        service.list(new NotificationQueryService.ListNotificationsQuery(userId, null, 0, 20));
+        NotificationPage result =
+                service.list(new NotificationQueryService.ListNotificationsQuery(userId, null, 0, 20));
 
-    assertThat(result).isEqualTo(expectedPage);
-    verify(repository).list(userId, NotificationFilter.ALL, 0, 20);
-  }
+        assertThat(result).isEqualTo(expectedPage);
+        verify(repository).list(userId, NotificationFilter.ALL, 0, 20);
+    }
 
-  @Test
-  void listDefaultsNonPositiveSizeToDefaultSize() {
-    UUID userId = UUID.randomUUID();
-    NotificationPage expectedPage = new NotificationPage(List.of(), 2, 20, 0);
-    when(repository.list(userId, NotificationFilter.UNREAD, 2, 20)).thenReturn(expectedPage);
+    @Test
+    void listDefaultsNonPositiveSizeToDefaultSize() {
+        UUID userId = UUID.randomUUID();
+        NotificationPage expectedPage = new NotificationPage(List.of(), 2, 20, 0);
+        when(repository.list(userId, NotificationFilter.UNREAD, 2, 20)).thenReturn(expectedPage);
 
-    NotificationPage result =
-        service.list(
-            new NotificationQueryService.ListNotificationsQuery(
-                userId, NotificationFilter.UNREAD, 2, 0));
+        NotificationPage result =
+                service.list(
+                        new NotificationQueryService.ListNotificationsQuery(
+                                userId, NotificationFilter.UNREAD, 2, 0));
 
-    assertThat(result).isEqualTo(expectedPage);
-    verify(repository).list(userId, NotificationFilter.UNREAD, 2, 20);
-  }
+        assertThat(result).isEqualTo(expectedPage);
+        verify(repository).list(userId, NotificationFilter.UNREAD, 2, 20);
+    }
 
-  @Test
-  void countUnreadDelegatesToRepository() {
-    UUID userId = UUID.randomUUID();
-    when(repository.countUnread(userId)).thenReturn(7L);
+    @Test
+    void countUnreadDelegatesToRepository() {
+        UUID userId = UUID.randomUUID();
+        when(repository.countUnread(userId)).thenReturn(7L);
 
-    NotificationQueryService.UnreadCount unread = service.countUnread(userId);
+        NotificationQueryService.UnreadCount unread = service.countUnread(userId);
 
-    assertThat(unread.count()).isEqualTo(7L);
-    verify(repository).countUnread(userId);
-  }
+        assertThat(unread.count()).isEqualTo(7L);
+        verify(repository).countUnread(userId);
+    }
 }

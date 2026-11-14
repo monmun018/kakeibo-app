@@ -8,16 +8,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class IdentityHealthQueryService {
 
-  private final IdentityUserRepository users;
+    private final IdentityUserRepository users;
 
-  /** Creates the health query boundary over the Identity user store. */
-  public IdentityHealthQueryService(IdentityUserRepository users) {
-    this.users = users;
-  }
+    /** Creates the health query boundary over the Identity user store. */
+    public IdentityHealthQueryService(IdentityUserRepository users) {
+        this.users = users;
+    }
 
-  /** Counts persisted users to prove database connectivity. */
-  @Transactional(readOnly = true)
-  public long countUsers() {
-    return users.countUsers();
-  }
+    /** Counts persisted users to prove database connectivity. */
+    @Transactional(readOnly = true)
+    public long countUsers() {
+        return users.countUsers();
+    }
 }

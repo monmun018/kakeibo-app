@@ -23,19 +23,19 @@ import kakeibo.contexts.notifications.domain.NotificationType;
  * @param createdAt timestamp when the event occurred
  */
 public record NotificationProjection(
-    UUID sourceEventId,
-    UUID userId,
-    NotificationType type,
-    NotificationCategory category,
-    NotificationPriority priority,
-    Map<String, Object> contentParams,
-    NotificationActionType actionType,
-    Map<String, Object> actionParams,
-    String deduplicationKey,
-    OffsetDateTime createdAt) {
+        UUID sourceEventId,
+        UUID userId,
+        NotificationType type,
+        NotificationCategory category,
+        NotificationPriority priority,
+        Map<String, Object> contentParams,
+        NotificationActionType actionType,
+        Map<String, Object> actionParams,
+        String deduplicationKey,
+        OffsetDateTime createdAt) {
 
-  public NotificationProjection {
-    contentParams = contentParams != null ? Map.copyOf(contentParams) : Map.of();
-    actionParams = actionParams != null ? Map.copyOf(actionParams) : Map.of();
-  }
+    public NotificationProjection {
+        contentParams = contentParams != null ? Map.copyOf(contentParams) : Map.of();
+        actionParams = actionParams != null ? Map.copyOf(actionParams) : Map.of();
+    }
 }

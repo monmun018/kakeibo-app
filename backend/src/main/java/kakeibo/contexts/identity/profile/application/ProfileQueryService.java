@@ -11,21 +11,21 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ProfileQueryService {
 
-  private final IdentityUserRepository users;
+    private final IdentityUserRepository users;
 
-  /** Creates the profile query boundary over Identity's internal aggregate repository. */
-  public ProfileQueryService(IdentityUserRepository users) {
-    this.users = users;
-  }
+    /** Creates the profile query boundary over Identity's internal aggregate repository. */
+    public ProfileQueryService(IdentityUserRepository users) {
+        this.users = users;
+    }
 
-  /** Returns the current profile or the existing not-found failure. */
-  @Transactional(readOnly = true)
-  public UserProfileResult me(MeQuery query) {
-    IdentityUser user =
-        users.findById(query.userId()).orElseThrow(() -> new NotFoundException("User not found"));
-    return UserProfileResult.from(user);
-  }
+    /** Returns the current profile or the existing not-found failure. */
+    @Transactional(readOnly = true)
+    public UserProfileResult me(MeQuery query) {
+        IdentityUser user =
+                users.findById(query.userId()).orElseThrow(() -> new NotFoundException("User not found"));
+        return UserProfileResult.from(user);
+    }
 
-  /** Identity of the profile requested by the authenticated caller. */
-  public record MeQuery(UUID userId) {}
+    /** Identity of the profile requested by the authenticated caller. */
+    public record MeQuery(UUID userId) {}
 }

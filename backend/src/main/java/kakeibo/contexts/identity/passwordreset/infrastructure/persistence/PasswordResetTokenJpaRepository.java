@@ -10,14 +10,14 @@ import org.springframework.data.repository.query.Param;
 
 /** Spring Data access for reset tokens and bulk expiry. */
 public interface PasswordResetTokenJpaRepository
-    extends JpaRepository<PasswordResetTokenEntity, UUID> {
+        extends JpaRepository<PasswordResetTokenEntity, UUID> {
 
-  /** Finds reset-token state by the bearer value supplied by the caller. */
-  Optional<PasswordResetTokenEntity> findByToken(String token);
+    /** Finds reset-token state by the bearer value supplied by the caller. */
+    Optional<PasswordResetTokenEntity> findByToken(String token);
 
-  /** Marks prior user tokens and all globally expired tokens as unusable. */
-  @Modifying
-  @Query(
-      "update PasswordResetTokenEntity t set t.used = true where t.user.id = :userId or t.expiresAt < :now")
-  int expireOld(@Param("userId") UUID userId, @Param("now") OffsetDateTime now);
+    /** Marks prior user tokens and all globally expired tokens as unusable. */
+    @Modifying
+    @Query(
+            "update PasswordResetTokenEntity t set t.used = true where t.user.id = :userId or t.expiresAt < :now")
+    int expireOld(@Param("userId") UUID userId, @Param("now") OffsetDateTime now);
 }

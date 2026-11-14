@@ -21,43 +21,43 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "notifications")
 public class NotificationEntity {
 
-  @Id private UUID id;
+    @Id private UUID id;
 
-  @Column(name = "user_id", nullable = false)
-  private UUID userId;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-  @Column(name = "source_event_id", nullable = false)
-  private UUID sourceEventId;
+    @Column(name = "source_event_id", nullable = false)
+    private UUID sourceEventId;
 
-  @Column(name = "notification_type", nullable = false, length = 64)
-  private String notificationType;
+    @Column(name = "notification_type", nullable = false, length = 64)
+    private String notificationType;
 
-  @Column(name = "category", nullable = false, length = 32)
-  private String category;
+    @Column(name = "category", nullable = false, length = 32)
+    private String category;
 
-  @Column(name = "priority", nullable = false, length = 16)
-  private String priority;
+    @Column(name = "priority", nullable = false, length = 16)
+    private String priority;
 
-  @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "content_params", nullable = false, columnDefinition = "jsonb")
-  private Map<String, Object> contentParams;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "content_params", nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> contentParams;
 
-  @Column(name = "action_type", length = 48)
-  private String actionType;
+    @Column(name = "action_type", length = 48)
+    private String actionType;
 
-  @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "action_params", nullable = false, columnDefinition = "jsonb")
-  private Map<String, Object> actionParams;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "action_params", nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> actionParams;
 
-  @Column(name = "deduplication_key", nullable = false, length = 255)
-  private String deduplicationKey;
+    @Column(name = "deduplication_key", nullable = false, length = 255)
+    private String deduplicationKey;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 
-  @Column(name = "read_at")
-  private OffsetDateTime readAt;
+    @Column(name = "read_at")
+    private OffsetDateTime readAt;
 
-  @Column(name = "dismissed_at")
-  private OffsetDateTime dismissedAt;
+    @Column(name = "dismissed_at")
+    private OffsetDateTime dismissedAt;
 }

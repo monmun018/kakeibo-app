@@ -6,13 +6,13 @@ import java.util.UUID;
 
 public record NetWorthResult(String baseCurrency, BigDecimal total, List<AccountBalance> accounts) {
 
-  public record AccountBalance(
-      UUID accountId,
-      String name,
-      String type,
-      String currency,
-      String icon,
-      String color,
-      BigDecimal balance,
-      BigDecimal balanceInBase) {}
+    public record AccountBalance(
+            UUID accountId,
+            String name,
+            String type,
+            String currency,
+            String icon,
+            String color,
+            BigDecimal balance,
+            BigDecimal balanceInBase) {}
 }
