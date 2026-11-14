@@ -16,21 +16,21 @@ import kakeibo.contexts.imports.mail.infrastructure.persistence.MailRunJpaReposi
 import org.junit.jupiter.api.Test;
 
 class MailImportRetryDispatcherTest {
-  @Test
-  void queuesEachDueRetryThroughTheAtomicStoreTransition() {
-    MailRunJpaRepository repository = mock(MailRunJpaRepository.class);
-    MailRunRepository store = mock(MailRunRepository.class);
-    MailImportRunEntity run = new MailImportRunEntity();
-    run.setId(UUID.randomUUID());
-    when(repository.findRetryEligibleForUpdate(any(), any())).thenReturn(List.of(run));
-    MailImportRetryDispatcher dispatcher =
-        new MailImportRetryDispatcher(
-            repository, store, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+    @Test
+    void queuesEachDueRetryThroughTheAtomicStoreTransition() {
+        MailRunJpaRepository repository = mock(MailRunJpaRepository.class);
+        MailRunRepository store = mock(MailRunRepository.class);
+        MailImportRunEntity run = new MailImportRunEntity();
+        run.setId(UUID.randomUUID());
+        when(repository.findRetryEligibleForUpdate(any(), any())).thenReturn(List.of(run));
+        MailImportRetryDispatcher dispatcher =
+                new MailImportRetryDispatcher(
+                        repository, store, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
 
-    dispatcher.dispatchDueRetries();
+        dispatcher.dispatchDueRetries();
 
-    verify(store)
-        .claimEligibleRetryAndAppendInNewTransaction(
-            org.mockito.ArgumentMatchers.eq(run.getId()), any());
-  }
+        verify(store)
+                .claimEligibleRetryAndAppendInNewTransaction(
+                        org.mockito.ArgumentMatchers.eq(run.getId()), any());
+    }
 }

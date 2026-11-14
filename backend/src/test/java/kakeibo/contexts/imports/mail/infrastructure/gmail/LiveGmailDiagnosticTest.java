@@ -16,30 +16,30 @@ import org.springframework.core.env.StandardEnvironment;
 @Tag("live-gmail")
 @SpringBootTest
 class LiveGmailDiagnosticTest {
-  @Autowired private GmailInboxAdapter inbox;
-  @Autowired private MailConnectionCommandService service;
-  @Autowired private MailImportProperties properties;
-  @Autowired private GmailMimeDecoder decoder;
-  @Autowired private MeterRegistry meters;
+    @Autowired private GmailInboxAdapter inbox;
+    @Autowired private MailConnectionCommandService service;
+    @Autowired private MailImportProperties properties;
+    @Autowired private GmailMimeDecoder decoder;
+    @Autowired private MeterRegistry meters;
 
-  @Test
-  void recordsOnlyTheSelectedDiagnosticScenario() {
-    Assumptions.assumeTrue(
-        !LiveGmailScenarioRunnerFactory.isReleaseSelector(
-            System.getenv("MAIL_IMPORT_LIVE_SCENARIO")),
-        "diagnostic runs require exactly one named MAIL_IMPORT_LIVE_SCENARIO");
+    @Test
+    void recordsOnlyTheSelectedDiagnosticScenario() {
+        Assumptions.assumeTrue(
+                !LiveGmailScenarioRunnerFactory.isReleaseSelector(
+                        System.getenv("MAIL_IMPORT_LIVE_SCENARIO")),
+                "diagnostic runs require exactly one named MAIL_IMPORT_LIVE_SCENARIO");
 
-    RedactedGmailEvidence evidence =
-        LiveGmailScenarioRunnerFactory.create(
-                new StandardEnvironment(),
-                inbox,
-                service,
-                FreshGmailInboxAdapterFactory.configured(properties, decoder, meters),
-                ConfiguredLiveOAuthGrant.refresher(properties, meters),
-                ConfiguredLiveOAuthGrant.tokenInfoInspector(),
-                java.time.Clock.systemUTC())
-            .runConfiguredDiagnostic();
+        RedactedGmailEvidence evidence =
+                LiveGmailScenarioRunnerFactory.create(
+                                new StandardEnvironment(),
+                                inbox,
+                                service,
+                                FreshGmailInboxAdapterFactory.configured(properties, decoder, meters),
+                                ConfiguredLiveOAuthGrant.refresher(properties, meters),
+                                ConfiguredLiveOAuthGrant.tokenInfoInspector(),
+                                java.time.Clock.systemUTC())
+                        .runConfiguredDiagnostic();
 
-    assertThat(evidence.status()).isEqualTo(GateStatus.PASS);
-  }
+        assertThat(evidence.status()).isEqualTo(GateStatus.PASS);
+    }
 }

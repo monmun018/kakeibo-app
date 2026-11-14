@@ -17,17 +17,17 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class MailImportRunItemEntity {
-  @Id private UUID id;
+    @Id private UUID id;
 
-  @Column(name = "run_id", nullable = false)
-  private UUID runId;
+    @Column(name = "run_id", nullable = false)
+    private UUID runId;
 
-  @Column(name = "message_fingerprint", nullable = false)
-  private String messageFingerprint;
+    @Column(name = "message_fingerprint", nullable = false)
+    private String messageFingerprint;
 
-  @Column(nullable = false)
-  private String outcome;
+    @Column(nullable = false)
+    private String outcome;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 }

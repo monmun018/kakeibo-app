@@ -6,6 +6,6 @@ package kakeibo.contexts.imports.mail.infrastructure.gmail;
 @FunctionalInterface
 interface OAuthAccessTokenRefresher {
 
-  /** Returns a newly refreshed token that callers must not retain, log, or include in evidence. */
-  String refreshAccessToken();
+    /** Returns a newly refreshed token that callers must not retain, log, or include in evidence. */
+    String refreshAccessToken();
 }

@@ -19,37 +19,37 @@ import org.hibernate.type.SqlTypes;
 @Setter
 @NoArgsConstructor
 public class MailImportMessageEntity {
-  @Id private UUID id;
+    @Id private UUID id;
 
-  @Column(name = "user_id", nullable = false)
-  private UUID userId;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-  @Column(name = "external_message_id", nullable = false)
-  private String externalMessageId;
+    @Column(name = "external_message_id", nullable = false)
+    private String externalMessageId;
 
-  @Column(name = "message_fingerprint", nullable = false)
-  private String messageFingerprint;
+    @Column(name = "message_fingerprint", nullable = false)
+    private String messageFingerprint;
 
-  @Column(name = "internal_date", nullable = false)
-  private OffsetDateTime internalDate;
+    @Column(name = "internal_date", nullable = false)
+    private OffsetDateTime internalDate;
 
-  @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "normalized_recipients_json", nullable = false)
-  private String normalizedRecipientsJson;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "normalized_recipients_json", nullable = false)
+    private String normalizedRecipientsJson;
 
-  @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "authentication_evidence_json", nullable = false)
-  private String authenticationEvidenceJson;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "authentication_evidence_json", nullable = false)
+    private String authenticationEvidenceJson;
 
-  @Column(nullable = false)
-  private String outcome;
+    @Column(nullable = false)
+    private String outcome;
 
-  @Column(name = "failure_code")
-  private String failureCode;
+    @Column(name = "failure_code")
+    private String failureCode;
 
-  @Column(name = "audit_expires_at", nullable = false)
-  private OffsetDateTime auditExpiresAt;
+    @Column(name = "audit_expires_at", nullable = false)
+    private OffsetDateTime auditExpiresAt;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 }

@@ -10,19 +10,19 @@ import org.springframework.stereotype.Component;
 /** Selects the first supporting Mail provider and processes one fetched message. */
 @Component
 public final class MailMessageProcessor {
-  private final List<MailImportProvider> providers;
+    private final List<MailImportProvider> providers;
 
-  /** Creates the independently testable provider-selection stage in configured provider order. */
-  public MailMessageProcessor(List<MailImportProvider> providers) {
-    this.providers = providers;
-  }
+    /** Creates the independently testable provider-selection stage in configured provider order. */
+    public MailMessageProcessor(List<MailImportProvider> providers) {
+        this.providers = providers;
+    }
 
-  /** Processes one message with the first provider whose probe accepts it. */
-  public ProviderProcessingResult process(ExternalEmail email) {
-    return providers.stream()
-        .filter(provider -> provider.probe(email).supported())
-        .findFirst()
-        .map(provider -> provider.process(email))
-        .orElseGet(UnsupportedMessageType::new);
-  }
+    /** Processes one message with the first provider whose probe accepts it. */
+    public ProviderProcessingResult process(ExternalEmail email) {
+        return providers.stream()
+                .filter(provider -> provider.probe(email).supported())
+                .findFirst()
+                .map(provider -> provider.process(email))
+                .orElseGet(UnsupportedMessageType::new);
+    }
 }

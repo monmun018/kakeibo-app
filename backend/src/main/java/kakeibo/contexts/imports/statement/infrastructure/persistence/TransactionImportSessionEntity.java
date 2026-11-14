@@ -19,40 +19,40 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(name = "transaction_import_sessions")
 public class TransactionImportSessionEntity {
 
-  @Id
-  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-  private UUID id;
+    @Id
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+    private UUID id;
 
-  @Column(name = "user_id", nullable = false)
-  private UUID userId;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-  @Column(name = "account_id")
-  private UUID accountId;
+    @Column(name = "account_id")
+    private UUID accountId;
 
-  @Column(name = "parser_version", nullable = false)
-  private String parserVersion;
+    @Column(name = "parser_version", nullable = false)
+    private String parserVersion;
 
-  @Column(name = "profile")
-  private String profile;
+    @Column(name = "profile")
+    private String profile;
 
-  @Column(name = "metadata_json", nullable = false, columnDefinition = "TEXT")
-  private String metadataJson;
+    @Column(name = "metadata_json", nullable = false, columnDefinition = "TEXT")
+    private String metadataJson;
 
-  @Column(name = "items_json", nullable = false, columnDefinition = "TEXT")
-  private String itemsJson;
+    @Column(name = "items_json", nullable = false, columnDefinition = "TEXT")
+    private String itemsJson;
 
-  @Column(name = "warnings_json", nullable = false, columnDefinition = "TEXT")
-  private String warningsJson;
+    @Column(name = "warnings_json", nullable = false, columnDefinition = "TEXT")
+    private String warningsJson;
 
-  @Column(name = "stats_json", nullable = false, columnDefinition = "TEXT")
-  private String statsJson;
+    @Column(name = "stats_json", nullable = false, columnDefinition = "TEXT")
+    private String statsJson;
 
-  @Column(name = "raw_sha256")
-  private String rawSha256;
+    @Column(name = "raw_sha256")
+    private String rawSha256;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 
-  @Column(name = "expires_at", nullable = false)
-  private OffsetDateTime expiresAt;
+    @Column(name = "expires_at", nullable = false)
+    private OffsetDateTime expiresAt;
 }

@@ -9,10 +9,10 @@ import org.springframework.data.repository.query.Param;
 
 public interface BankImportRuleJpaRepository extends JpaRepository<BankImportRuleEntity, UUID> {
 
-  Optional<BankImportRuleEntity> findByIdAndUserId(UUID id, UUID userId);
+    Optional<BankImportRuleEntity> findByIdAndUserId(UUID id, UUID userId);
 
-  @Query(
-      "select r from BankImportRuleEntity r where r.userId = :userId and r.providerCode = :providerCode order by r.priority desc, r.createdAt asc")
-  List<BankImportRuleEntity> findByUserIdAndProviderCodeOrderByPriorityDesc(
-      @Param("userId") UUID userId, @Param("providerCode") short providerCode);
+    @Query(
+            "select r from BankImportRuleEntity r where r.userId = :userId and r.providerCode = :providerCode order by r.priority desc, r.createdAt asc")
+    List<BankImportRuleEntity> findByUserIdAndProviderCodeOrderByPriorityDesc(
+            @Param("userId") UUID userId, @Param("providerCode") short providerCode);
 }

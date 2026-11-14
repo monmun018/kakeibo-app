@@ -31,317 +31,317 @@ import org.mockito.ArgumentMatchers;
 
 class MailConnectionCommandServiceTest {
 
-  private static final UUID USER_ID = UUID.fromString("10000000-0000-0000-0000-000000000001");
+    private static final UUID USER_ID = UUID.fromString("10000000-0000-0000-0000-000000000001");
 
-  private final MailConnectionRepository connections = mock(MailConnectionRepository.class);
-  private final MailVerificationRepository verifications = mock(MailVerificationRepository.class);
-  private final EmailInboxPort inbox = mock(EmailInboxPort.class);
-  private final GoogleVerificationClient googleVerificationClient =
-      mock(GoogleVerificationClient.class);
-  private final AccountRepository accounts = mock(AccountRepository.class);
-  private MailConnectionCommandService service;
+    private final MailConnectionRepository connections = mock(MailConnectionRepository.class);
+    private final MailVerificationRepository verifications = mock(MailVerificationRepository.class);
+    private final EmailInboxPort inbox = mock(EmailInboxPort.class);
+    private final GoogleVerificationClient googleVerificationClient =
+            mock(GoogleVerificationClient.class);
+    private final AccountRepository accounts = mock(AccountRepository.class);
+    private MailConnectionCommandService service;
 
-  @BeforeEach
-  void setUp() {
-    MailImportProperties properties = enabledProperties();
-    service =
-        new MailConnectionCommandService(
-            connections,
-            verifications,
-            inbox,
-            googleVerificationClient,
-            properties,
-            Clock.fixed(Instant.parse("2026-08-09T00:00:00Z"), ZoneOffset.UTC));
-  }
+    @BeforeEach
+    void setUp() {
+        MailImportProperties properties = enabledProperties();
+        service =
+                new MailConnectionCommandService(
+                        connections,
+                        verifications,
+                        inbox,
+                        googleVerificationClient,
+                        properties,
+                        Clock.fixed(Instant.parse("2026-08-09T00:00:00Z"), ZoneOffset.UTC));
+    }
 
-  @Test
-  void generatedAliasIsTwentyBase32CharactersAndDoesNotContainUserId() {
-    when(connections.create(
-            ArgumentMatchers.eq(USER_ID), ArgumentMatchers.anyString(), ArgumentMatchers.any()))
-        .thenAnswer(
-            invocation ->
+    @Test
+    void generatedAliasIsTwentyBase32CharactersAndDoesNotContainUserId() {
+        when(connections.create(
+                        ArgumentMatchers.eq(USER_ID), ArgumentMatchers.anyString(), ArgumentMatchers.any()))
+                .thenAnswer(
+                        invocation ->
+                                new MailConnectionRepository.Connection(
+                                        UUID.randomUUID(),
+                                        USER_ID,
+                                        invocation.getArgument(1),
+                                        ConnectionStatus.ADDRESS_ISSUED,
+                                        OffsetDateTime.parse("2026-08-09T00:00:00Z"),
+                                        null));
+        assertThat(service.createOrGet(USER_ID).forwardingAddress())
+                .matches("^mail-import\\+[A-Z2-7]{20}@example\\.invalid$")
+                .doesNotContain(USER_ID.toString());
+    }
+
+    @Test
+    void checkVerificationAutomaticallyConfirmsWithGoogleAndAdvancesToSetupReady() {
+        var connection = pendingConnection();
+        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(inbox.search(ArgumentMatchers.any()))
+                .thenReturn(
+                        new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                                List.of("gmail-id"), null));
+        when(inbox.getMetadataBatch(List.of("gmail-id")))
+                .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
+        when(inbox.getRawMessageBatch(List.of("gmail-id")))
+                .thenReturn(List.of(email(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"), true)));
+        when(googleVerificationClient.confirm(URI.create("https://mail.google.com/verification")))
+                .thenReturn(true);
+        when(verifications.recordVerificationIfCurrent(
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.any()))
+                .thenReturn(
+                        java.util.Optional.of(
+                                new MailVerificationRepository.VerificationSession(
+                                        UUID.randomUUID(),
+                                        connection.id(),
+                                        "gmail-id",
+                                        OffsetDateTime.parse("2026-08-08T23:00:00Z"),
+                                        "fingerprint",
+                                        OffsetDateTime.now().plusMinutes(10),
+                                        null)));
+
+        var result = service.checkVerification(USER_ID);
+
+        assertThat(result.found()).isTrue();
+        assertThat(result.status()).isEqualTo(ConnectionStatus.SETUP_READY);
+
+        verify(googleVerificationClient).confirm(URI.create("https://mail.google.com/verification"));
+        verify(verifications)
+                .recordVerificationIfCurrent(
+                        ArgumentMatchers.eq(connection),
+                        ArgumentMatchers.eq("gmail-id"),
+                        ArgumentMatchers.eq(OffsetDateTime.parse("2026-08-08T23:00:00Z")),
+                        ArgumentMatchers.anyString(),
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.any());
+        verify(connections)
+                .update(
+                        ArgumentMatchers.argThat(
+                                c -> c.id().equals(connection.id()) && c.status() == ConnectionStatus.SETUP_READY));
+    }
+
+    @Test
+    void checkVerificationReturnsNotFoundWhenGoogleConfirmationFails() {
+        var connection = pendingConnection();
+        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(inbox.search(ArgumentMatchers.any()))
+                .thenReturn(
+                        new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                                List.of("gmail-id"), null));
+        when(inbox.getMetadataBatch(List.of("gmail-id")))
+                .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
+        when(inbox.getRawMessageBatch(List.of("gmail-id")))
+                .thenReturn(List.of(email(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"), true)));
+        when(googleVerificationClient.confirm(URI.create("https://mail.google.com/verification")))
+                .thenReturn(false);
+
+        var result = service.checkVerification(USER_ID);
+
+        assertThat(result.found()).isFalse();
+        assertThat(result.status()).isEqualTo(ConnectionStatus.ADDRESS_ISSUED);
+        verify(connections, never()).update(ArgumentMatchers.any());
+    }
+
+    @Test
+    void checkVerificationReturnsNotFoundWhenNoMatchingEmailFound() {
+        var connection = pendingConnection();
+        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(inbox.search(ArgumentMatchers.any()))
+                .thenReturn(new kakeibo.contexts.imports.mail.application.port.EmailPage(List.of(), null));
+
+        var result = service.checkVerification(USER_ID);
+
+        assertThat(result.found()).isFalse();
+        assertThat(result.status()).isEqualTo(ConnectionStatus.ADDRESS_ISSUED);
+        verify(googleVerificationClient, never()).confirm(ArgumentMatchers.any());
+        verify(connections, never()).update(ArgumentMatchers.any());
+    }
+
+    @Test
+    void checkVerificationRejectsUntrustedSenderEvidence() {
+        var connection = pendingConnection();
+        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(inbox.search(ArgumentMatchers.any()))
+                .thenReturn(
+                        new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                                List.of("gmail-id"), null));
+        when(inbox.getMetadataBatch(List.of("gmail-id")))
+                .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
+        when(inbox.getRawMessageBatch(List.of("gmail-id")))
+                .thenReturn(List.of(email(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"), false)));
+
+        var result = service.checkVerification(USER_ID);
+
+        assertThat(result.found()).isFalse();
+        verify(googleVerificationClient, never()).confirm(ArgumentMatchers.any());
+        verify(connections, never()).update(ArgumentMatchers.any());
+    }
+
+    @Test
+    void markSetupCompleteIsIdempotentWhenAlreadySetupReady() {
+        var connection =
                 new MailConnectionRepository.Connection(
-                    UUID.randomUUID(),
-                    USER_ID,
-                    invocation.getArgument(1),
-                    ConnectionStatus.ADDRESS_ISSUED,
-                    OffsetDateTime.parse("2026-08-09T00:00:00Z"),
-                    null));
-    assertThat(service.createOrGet(USER_ID).forwardingAddress())
-        .matches("^mail-import\\+[A-Z2-7]{20}@example\\.invalid$")
-        .doesNotContain(USER_ID.toString());
-  }
+                        UUID.randomUUID(),
+                        USER_ID,
+                        "ABCDEFGHJKMNPQRSTVWZ",
+                        ConnectionStatus.SETUP_READY,
+                        OffsetDateTime.parse("2026-08-08T22:00:00Z"),
+                        null);
+        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
 
-  @Test
-  void checkVerificationAutomaticallyConfirmsWithGoogleAndAdvancesToSetupReady() {
-    var connection = pendingConnection();
-    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
-    when(inbox.search(ArgumentMatchers.any()))
-        .thenReturn(
-            new kakeibo.contexts.imports.mail.application.port.EmailPage(
-                List.of("gmail-id"), null));
-    when(inbox.getMetadataBatch(List.of("gmail-id")))
-        .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
-    when(inbox.getRawMessageBatch(List.of("gmail-id")))
-        .thenReturn(List.of(email(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"), true)));
-    when(googleVerificationClient.confirm(URI.create("https://mail.google.com/verification")))
-        .thenReturn(true);
-    when(verifications.recordVerificationIfCurrent(
-            ArgumentMatchers.any(),
-            ArgumentMatchers.any(),
-            ArgumentMatchers.any(),
-            ArgumentMatchers.any(),
-            ArgumentMatchers.any(),
-            ArgumentMatchers.any()))
-        .thenReturn(
-            java.util.Optional.of(
-                new MailVerificationRepository.VerificationSession(
-                    UUID.randomUUID(),
-                    connection.id(),
-                    "gmail-id",
-                    OffsetDateTime.parse("2026-08-08T23:00:00Z"),
-                    "fingerprint",
-                    OffsetDateTime.now().plusMinutes(10),
-                    null)));
+        service.markSetupComplete(USER_ID);
 
-    var result = service.checkVerification(USER_ID);
+        verify(connections, never()).update(ArgumentMatchers.any());
+    }
 
-    assertThat(result.found()).isTrue();
-    assertThat(result.status()).isEqualTo(ConnectionStatus.SETUP_READY);
+    @Test
+    void rotateUpdatesCurrentToRotatedAndIssuesNewAddress() {
+        var initial = pendingConnection();
+        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(initial));
+        when(connections.create(
+                        ArgumentMatchers.eq(USER_ID), ArgumentMatchers.anyString(), ArgumentMatchers.any()))
+                .thenAnswer(
+                        invocation ->
+                                new MailConnectionRepository.Connection(
+                                        UUID.randomUUID(),
+                                        USER_ID,
+                                        invocation.getArgument(1),
+                                        ConnectionStatus.ADDRESS_ISSUED,
+                                        OffsetDateTime.parse("2026-08-09T00:00:00Z"),
+                                        null));
 
-    verify(googleVerificationClient).confirm(URI.create("https://mail.google.com/verification"));
-    verify(verifications)
-        .recordVerificationIfCurrent(
-            ArgumentMatchers.eq(connection),
-            ArgumentMatchers.eq("gmail-id"),
-            ArgumentMatchers.eq(OffsetDateTime.parse("2026-08-08T23:00:00Z")),
-            ArgumentMatchers.anyString(),
-            ArgumentMatchers.any(),
-            ArgumentMatchers.any());
-    verify(connections)
-        .update(
-            ArgumentMatchers.argThat(
-                c -> c.id().equals(connection.id()) && c.status() == ConnectionStatus.SETUP_READY));
-  }
+        var rotated = service.rotate(USER_ID);
 
-  @Test
-  void checkVerificationReturnsNotFoundWhenGoogleConfirmationFails() {
-    var connection = pendingConnection();
-    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
-    when(inbox.search(ArgumentMatchers.any()))
-        .thenReturn(
-            new kakeibo.contexts.imports.mail.application.port.EmailPage(
-                List.of("gmail-id"), null));
-    when(inbox.getMetadataBatch(List.of("gmail-id")))
-        .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
-    when(inbox.getRawMessageBatch(List.of("gmail-id")))
-        .thenReturn(List.of(email(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"), true)));
-    when(googleVerificationClient.confirm(URI.create("https://mail.google.com/verification")))
-        .thenReturn(false);
+        assertThat(rotated.status()).isEqualTo(ConnectionStatus.ADDRESS_ISSUED);
+        verify(connections)
+                .update(
+                        ArgumentMatchers.argThat(
+                                c -> c.id().equals(initial.id()) && c.status() == ConnectionStatus.ROTATED));
+        verify(connections)
+                .create(ArgumentMatchers.eq(USER_ID), ArgumentMatchers.anyString(), ArgumentMatchers.any());
+    }
 
-    var result = service.checkVerification(USER_ID);
+    @Test
+    void updateDefaultAccountPersistsOwnedJpyAccount() {
+        UUID accountId = UUID.fromString("70000000-0000-0000-0000-000000000007");
+        var connection = pendingConnection();
+        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(accounts.requireOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.JPY));
 
-    assertThat(result.found()).isFalse();
-    assertThat(result.status()).isEqualTo(ConnectionStatus.ADDRESS_ISSUED);
-    verify(connections, never()).update(ArgumentMatchers.any());
-  }
+        var result = serviceWithAccounts().updateDefaultAccount(USER_ID, accountId);
 
-  @Test
-  void checkVerificationReturnsNotFoundWhenNoMatchingEmailFound() {
-    var connection = pendingConnection();
-    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
-    when(inbox.search(ArgumentMatchers.any()))
-        .thenReturn(new kakeibo.contexts.imports.mail.application.port.EmailPage(List.of(), null));
+        assertThat(result.defaultAccountId()).isEqualTo(accountId);
+        verify(connections)
+                .update(ArgumentMatchers.argThat(updated -> accountId.equals(updated.defaultAccountId())));
+    }
 
-    var result = service.checkVerification(USER_ID);
+    @Test
+    void updateDefaultAccountRejectsNonJpyAccount() {
+        UUID accountId = UUID.fromString("70000000-0000-0000-0000-000000000007");
+        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(pendingConnection()));
+        when(accounts.requireOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.VND));
 
-    assertThat(result.found()).isFalse();
-    assertThat(result.status()).isEqualTo(ConnectionStatus.ADDRESS_ISSUED);
-    verify(googleVerificationClient, never()).confirm(ArgumentMatchers.any());
-    verify(connections, never()).update(ArgumentMatchers.any());
-  }
+        assertThatThrownBy(() -> serviceWithAccounts().updateDefaultAccount(USER_ID, accountId))
+                .isInstanceOf(MailImportAccountCurrencyMismatchException.class);
+    }
 
-  @Test
-  void checkVerificationRejectsUntrustedSenderEvidence() {
-    var connection = pendingConnection();
-    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
-    when(inbox.search(ArgumentMatchers.any()))
-        .thenReturn(
-            new kakeibo.contexts.imports.mail.application.port.EmailPage(
-                List.of("gmail-id"), null));
-    when(inbox.getMetadataBatch(List.of("gmail-id")))
-        .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
-    when(inbox.getRawMessageBatch(List.of("gmail-id")))
-        .thenReturn(List.of(email(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"), false)));
-
-    var result = service.checkVerification(USER_ID);
-
-    assertThat(result.found()).isFalse();
-    verify(googleVerificationClient, never()).confirm(ArgumentMatchers.any());
-    verify(connections, never()).update(ArgumentMatchers.any());
-  }
-
-  @Test
-  void markSetupCompleteIsIdempotentWhenAlreadySetupReady() {
-    var connection =
-        new MailConnectionRepository.Connection(
-            UUID.randomUUID(),
-            USER_ID,
-            "ABCDEFGHJKMNPQRSTVWZ",
-            ConnectionStatus.SETUP_READY,
-            OffsetDateTime.parse("2026-08-08T22:00:00Z"),
-            null);
-    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
-
-    service.markSetupComplete(USER_ID);
-
-    verify(connections, never()).update(ArgumentMatchers.any());
-  }
-
-  @Test
-  void rotateUpdatesCurrentToRotatedAndIssuesNewAddress() {
-    var initial = pendingConnection();
-    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(initial));
-    when(connections.create(
-            ArgumentMatchers.eq(USER_ID), ArgumentMatchers.anyString(), ArgumentMatchers.any()))
-        .thenAnswer(
-            invocation ->
+    @Test
+    void updateDefaultAccountCanClearExistingPreference() {
+        var connection =
                 new MailConnectionRepository.Connection(
-                    UUID.randomUUID(),
-                    USER_ID,
-                    invocation.getArgument(1),
-                    ConnectionStatus.ADDRESS_ISSUED,
-                    OffsetDateTime.parse("2026-08-09T00:00:00Z"),
-                    null));
+                        UUID.randomUUID(),
+                        USER_ID,
+                        "ABCDEFGHJKMNPQRSTVWZ",
+                        ConnectionStatus.ACTIVE,
+                        OffsetDateTime.parse("2026-08-08T22:00:00Z"),
+                        null,
+                        UUID.fromString("70000000-0000-0000-0000-000000000007"));
+        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
 
-    var rotated = service.rotate(USER_ID);
+        var result = serviceWithAccounts().updateDefaultAccount(USER_ID, null);
 
-    assertThat(rotated.status()).isEqualTo(ConnectionStatus.ADDRESS_ISSUED);
-    verify(connections)
-        .update(
-            ArgumentMatchers.argThat(
-                c -> c.id().equals(initial.id()) && c.status() == ConnectionStatus.ROTATED));
-    verify(connections)
-        .create(ArgumentMatchers.eq(USER_ID), ArgumentMatchers.anyString(), ArgumentMatchers.any());
-  }
+        assertThat(result.defaultAccountId()).isNull();
+        verify(connections)
+                .update(ArgumentMatchers.argThat(updated -> updated.defaultAccountId() == null));
+    }
 
-  @Test
-  void updateDefaultAccountPersistsOwnedJpyAccount() {
-    UUID accountId = UUID.fromString("70000000-0000-0000-0000-000000000007");
-    var connection = pendingConnection();
-    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
-    when(accounts.requireOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.JPY));
+    private MailConnectionRepository.Connection pendingConnection() {
+        return new MailConnectionRepository.Connection(
+                UUID.randomUUID(),
+                USER_ID,
+                "ABCDEFGHJKMNPQRSTVWZ",
+                ConnectionStatus.ADDRESS_ISSUED,
+                OffsetDateTime.parse("2026-08-08T22:00:00Z"),
+                null);
+    }
 
-    var result = serviceWithAccounts().updateDefaultAccount(USER_ID, accountId);
+    private MailConnectionCommandService serviceWithAccounts() {
+        MailImportProperties properties = enabledProperties();
+        return new MailConnectionCommandService(
+                connections,
+                verifications,
+                inbox,
+                googleVerificationClient,
+                properties,
+                Clock.fixed(Instant.parse("2026-08-09T00:00:00Z"), ZoneOffset.UTC),
+                accounts);
+    }
 
-    assertThat(result.defaultAccountId()).isEqualTo(accountId);
-    verify(connections)
-        .update(ArgumentMatchers.argThat(updated -> accountId.equals(updated.defaultAccountId())));
-  }
+    private WalletAccount account(UUID id, Currency currency) {
+        return new WalletAccount(
+                id,
+                USER_ID,
+                "Account",
+                AccountType.BANK,
+                currency,
+                null,
+                null,
+                java.math.BigDecimal.ZERO,
+                java.time.LocalDate.parse("2026-01-01"),
+                java.math.BigDecimal.ZERO,
+                OffsetDateTime.parse("2026-01-01T00:00:00Z"),
+                OffsetDateTime.parse("2026-01-01T00:00:00Z"));
+    }
 
-  @Test
-  void updateDefaultAccountRejectsNonJpyAccount() {
-    UUID accountId = UUID.fromString("70000000-0000-0000-0000-000000000007");
-    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(pendingConnection()));
-    when(accounts.requireOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.VND));
+    private ExternalEmail email(String recipient, OffsetDateTime internalDate, boolean trusted) {
+        return new ExternalEmail(
+                "gmail-id",
+                internalDate,
+                List.of(recipient),
+                new HeaderAuthenticationEvidence(
+                        trusted ? "forwarding-noreply@google.com" : "attacker@example.test",
+                        List.of("Authentication-Results"),
+                        "google.com",
+                        trusted,
+                        trusted,
+                        trusted,
+                        !trusted),
+                "source",
+                "subject",
+                "https://mail.google.com/verification",
+                null);
+    }
 
-    assertThatThrownBy(() -> serviceWithAccounts().updateDefaultAccount(USER_ID, accountId))
-        .isInstanceOf(MailImportAccountCurrencyMismatchException.class);
-  }
+    private ExternalEmailMetadata metadata(String recipient, OffsetDateTime internalDate) {
+        return new ExternalEmailMetadata("gmail-id", internalDate, List.of(recipient), 100, null);
+    }
 
-  @Test
-  void updateDefaultAccountCanClearExistingPreference() {
-    var connection =
-        new MailConnectionRepository.Connection(
-            UUID.randomUUID(),
-            USER_ID,
-            "ABCDEFGHJKMNPQRSTVWZ",
-            ConnectionStatus.ACTIVE,
-            OffsetDateTime.parse("2026-08-08T22:00:00Z"),
-            null,
-            UUID.fromString("70000000-0000-0000-0000-000000000007"));
-    when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+    private String alias() {
+        return "mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid";
+    }
 
-    var result = serviceWithAccounts().updateDefaultAccount(USER_ID, null);
-
-    assertThat(result.defaultAccountId()).isNull();
-    verify(connections)
-        .update(ArgumentMatchers.argThat(updated -> updated.defaultAccountId() == null));
-  }
-
-  private MailConnectionRepository.Connection pendingConnection() {
-    return new MailConnectionRepository.Connection(
-        UUID.randomUUID(),
-        USER_ID,
-        "ABCDEFGHJKMNPQRSTVWZ",
-        ConnectionStatus.ADDRESS_ISSUED,
-        OffsetDateTime.parse("2026-08-08T22:00:00Z"),
-        null);
-  }
-
-  private MailConnectionCommandService serviceWithAccounts() {
-    MailImportProperties properties = enabledProperties();
-    return new MailConnectionCommandService(
-        connections,
-        verifications,
-        inbox,
-        googleVerificationClient,
-        properties,
-        Clock.fixed(Instant.parse("2026-08-09T00:00:00Z"), ZoneOffset.UTC),
-        accounts);
-  }
-
-  private WalletAccount account(UUID id, Currency currency) {
-    return new WalletAccount(
-        id,
-        USER_ID,
-        "Account",
-        AccountType.BANK,
-        currency,
-        null,
-        null,
-        java.math.BigDecimal.ZERO,
-        java.time.LocalDate.parse("2026-01-01"),
-        java.math.BigDecimal.ZERO,
-        OffsetDateTime.parse("2026-01-01T00:00:00Z"),
-        OffsetDateTime.parse("2026-01-01T00:00:00Z"));
-  }
-
-  private ExternalEmail email(String recipient, OffsetDateTime internalDate, boolean trusted) {
-    return new ExternalEmail(
-        "gmail-id",
-        internalDate,
-        List.of(recipient),
-        new HeaderAuthenticationEvidence(
-            trusted ? "forwarding-noreply@google.com" : "attacker@example.test",
-            List.of("Authentication-Results"),
-            "google.com",
-            trusted,
-            trusted,
-            trusted,
-            !trusted),
-        "source",
-        "subject",
-        "https://mail.google.com/verification",
-        null);
-  }
-
-  private ExternalEmailMetadata metadata(String recipient, OffsetDateTime internalDate) {
-    return new ExternalEmailMetadata("gmail-id", internalDate, List.of(recipient), 100, null);
-  }
-
-  private String alias() {
-    return "mail-import+ABCDEFGHJKMNPQRSTVWZ@example.invalid";
-  }
-
-  private MailImportProperties enabledProperties() {
-    MailImportProperties properties = new MailImportProperties();
-    properties.setEnabled(true);
-    properties.setMailboxAddress("mail-import@example.invalid");
-    properties.setOauthClientId("client-id");
-    properties.setOauthClientSecret("client-secret");
-    properties.setOauthRefreshToken("refresh-token");
-    properties.setVerificationAllowedHosts(List.of("mail.google.com"));
-    return properties;
-  }
+    private MailImportProperties enabledProperties() {
+        MailImportProperties properties = new MailImportProperties();
+        properties.setEnabled(true);
+        properties.setMailboxAddress("mail-import@example.invalid");
+        properties.setOauthClientId("client-id");
+        properties.setOauthClientSecret("client-secret");
+        properties.setOauthRefreshToken("refresh-token");
+        properties.setVerificationAllowedHosts(List.of("mail.google.com"));
+        return properties;
+    }
 }

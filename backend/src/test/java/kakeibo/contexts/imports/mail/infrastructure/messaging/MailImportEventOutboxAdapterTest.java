@@ -14,24 +14,24 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 class MailImportEventOutboxAdapterTest {
-  @Test
-  void appendsOnlyTheVersionedMailRunEventToTheDurableOutbox() throws Exception {
-    OutboxEventRepository repository = mock(OutboxEventRepository.class);
-    when(repository.save(any(OutboxEventEntity.class)))
-        .thenAnswer(invocation -> invocation.getArgument(0));
-    MailImportEventOutboxAdapter adapter =
-        new MailImportEventOutboxAdapter(
-            repository, new ObjectMapper(), new MailImportMessagingProperties());
-    UUID runId = UUID.randomUUID();
-    UUID userId = UUID.randomUUID();
-    OffsetDateTime occurredAt = OffsetDateTime.of(2026, 8, 9, 12, 0, 0, 0, ZoneOffset.UTC);
+    @Test
+    void appendsOnlyTheVersionedMailRunEventToTheDurableOutbox() throws Exception {
+        OutboxEventRepository repository = mock(OutboxEventRepository.class);
+        when(repository.save(any(OutboxEventEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        MailImportEventOutboxAdapter adapter =
+                new MailImportEventOutboxAdapter(
+                        repository, new ObjectMapper(), new MailImportMessagingProperties());
+        UUID runId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        OffsetDateTime occurredAt = OffsetDateTime.of(2026, 8, 9, 12, 0, 0, 0, ZoneOffset.UTC);
 
-    OutboxEventEntity event = adapter.append(new MailImportRunQueuedEvent(runId));
+        OutboxEventEntity event = adapter.append(new MailImportRunQueuedEvent(runId));
 
-    assertThat(event.getRoutingKey()).isEqualTo("mail-import.run.process");
-    assertThat(event.getAggregateId()).isEqualTo(runId);
-    assertThat(event.getPayloadJson()).contains(runId.toString());
-    assertThat(event.getEventType()).isEqualTo("MailImportRunQueued");
-    adapter.appendInitialRunQueued(runId, userId, occurredAt);
-  }
+        assertThat(event.getRoutingKey()).isEqualTo("mail-import.run.process");
+        assertThat(event.getAggregateId()).isEqualTo(runId);
+        assertThat(event.getPayloadJson()).contains(runId.toString());
+        assertThat(event.getEventType()).isEqualTo("MailImportRunQueued");
+        adapter.appendInitialRunQueued(runId, userId, occurredAt);
+    }
 }

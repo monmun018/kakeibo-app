@@ -9,14 +9,14 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class MufgConfiguration {
 
-  /**
-   * Exposes {@link MufgSourceNormalizer} as a Spring bean for dependency injection.
-   *
-   * @return a canonical normalizer instance
-   */
-  @Bean
-  @ConditionalOnMissingBean
-  public MufgSourceNormalizer mufgSourceNormalizer() {
-    return new MufgSourceNormalizer();
-  }
+    /**
+     * Exposes {@link MufgSourceNormalizer} as a Spring bean for dependency injection.
+     *
+     * @return a canonical normalizer instance
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public MufgSourceNormalizer mufgSourceNormalizer() {
+        return new MufgSourceNormalizer();
+    }
 }

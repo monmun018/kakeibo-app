@@ -22,57 +22,57 @@ import org.mockito.ArgumentCaptor;
 
 class MongoReservationReconciliationJobTest {
 
-  private BankSourceRegistryPort sourceRegistry;
-  private TransactionSourceRepository transactionSources;
-  private Clock clock;
-  private MongoReservationReconciliationJob job;
+    private BankSourceRegistryPort sourceRegistry;
+    private TransactionSourceRepository transactionSources;
+    private Clock clock;
+    private MongoReservationReconciliationJob job;
 
-  private static final Instant NOW = Instant.parse("2026-08-31T12:00:00Z");
+    private static final Instant NOW = Instant.parse("2026-08-31T12:00:00Z");
 
-  @BeforeEach
-  void setUp() {
-    sourceRegistry = mock(BankSourceRegistryPort.class);
-    transactionSources = mock(TransactionSourceRepository.class);
-    clock = Clock.fixed(NOW, ZoneOffset.UTC);
-    job = new MongoReservationReconciliationJob(sourceRegistry, transactionSources, clock);
-  }
+    @BeforeEach
+    void setUp() {
+        sourceRegistry = mock(BankSourceRegistryPort.class);
+        transactionSources = mock(TransactionSourceRepository.class);
+        clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        job = new MongoReservationReconciliationJob(sourceRegistry, transactionSources, clock);
+    }
 
-  @Test
-  void reconcileStaleReservationsInvokesRegistryWithLedgerLookup() {
-    when(sourceRegistry.reconcileStaleReservations(any(), any()))
-        .thenReturn(new StaleReconciliationResult(2, 1, 0));
+    @Test
+    void reconcileStaleReservationsInvokesRegistryWithLedgerLookup() {
+        when(sourceRegistry.reconcileStaleReservations(any(), any()))
+                .thenReturn(new StaleReconciliationResult(2, 1, 0));
 
-    job.reconcileStaleReservations();
+        job.reconcileStaleReservations();
 
-    ArgumentCaptor<Instant> cutoffCaptor = ArgumentCaptor.forClass(Instant.class);
-    ArgumentCaptor<LedgerTransactionLookup> lookupCaptor =
-        ArgumentCaptor.forClass(LedgerTransactionLookup.class);
+        ArgumentCaptor<Instant> cutoffCaptor = ArgumentCaptor.forClass(Instant.class);
+        ArgumentCaptor<LedgerTransactionLookup> lookupCaptor =
+                ArgumentCaptor.forClass(LedgerTransactionLookup.class);
 
-    verify(sourceRegistry)
-        .reconcileStaleReservations(cutoffCaptor.capture(), lookupCaptor.capture());
+        verify(sourceRegistry)
+                .reconcileStaleReservations(cutoffCaptor.capture(), lookupCaptor.capture());
 
-    assertThat(cutoffCaptor.getValue()).isEqualTo(NOW);
+        assertThat(cutoffCaptor.getValue()).isEqualTo(NOW);
 
-    LedgerTransactionLookup lookup = lookupCaptor.getValue();
+        LedgerTransactionLookup lookup = lookupCaptor.getValue();
 
-    UUID txId = UUID.randomUUID();
-    when(transactionSources.findTransactionIdBySourceDocumentRef("doc-1"))
-        .thenReturn(Optional.of(txId));
-    when(transactionSources.findTransactionIdBySourceDocumentRef("doc-2"))
-        .thenReturn(Optional.empty());
+        UUID txId = UUID.randomUUID();
+        when(transactionSources.findTransactionIdBySourceDocumentRef("doc-1"))
+                .thenReturn(Optional.of(txId));
+        when(transactionSources.findTransactionIdBySourceDocumentRef("doc-2"))
+                .thenReturn(Optional.empty());
 
-    assertThat(lookup.findTransactionIdBySourceDocRef("doc-1")).contains(txId);
-    assertThat(lookup.findTransactionIdBySourceDocRef("doc-2")).isEmpty();
-  }
+        assertThat(lookup.findTransactionIdBySourceDocRef("doc-1")).contains(txId);
+        assertThat(lookup.findTransactionIdBySourceDocRef("doc-2")).isEmpty();
+    }
 
-  @Test
-  void reconcileStaleReservationsCatchesAndSwallowsExceptions() {
-    when(sourceRegistry.reconcileStaleReservations(any(), any()))
-        .thenThrow(new RuntimeException("Mongo transient failure"));
+    @Test
+    void reconcileStaleReservationsCatchesAndSwallowsExceptions() {
+        when(sourceRegistry.reconcileStaleReservations(any(), any()))
+                .thenThrow(new RuntimeException("Mongo transient failure"));
 
-    // Should not throw
-    job.reconcileStaleReservations();
+        // Should not throw
+        job.reconcileStaleReservations();
 
-    verify(sourceRegistry).reconcileStaleReservations(eq(NOW), any());
-  }
+        verify(sourceRegistry).reconcileStaleReservations(eq(NOW), any());
+    }
 }

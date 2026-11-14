@@ -6,6 +6,6 @@ import java.util.Set;
 @FunctionalInterface
 interface OAuthScopeInspector {
 
-  /** Returns the scopes currently granted to the supplied transient token. */
-  Set<String> inspectGrantedScopes(String accessToken);
+    /** Returns the scopes currently granted to the supplied transient token. */
+    Set<String> inspectGrantedScopes(String accessToken);
 }

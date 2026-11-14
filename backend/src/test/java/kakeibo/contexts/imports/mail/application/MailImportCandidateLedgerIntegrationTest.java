@@ -84,548 +84,556 @@ import tools.jackson.databind.ObjectMapper;
 @EntityScan(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
 @EnableJpaRepositories(basePackages = {"kakeibo.contexts", "kakeibo.platform.messaging.outbox"})
 @Import({
-  JpaMailCandidateRepository.class,
-  MailImportMessagingProperties.class,
-  MailImportCandidateLedgerIntegrationTest.JsonConfiguration.class
+    JpaMailCandidateRepository.class,
+    MailImportMessagingProperties.class,
+    MailImportCandidateLedgerIntegrationTest.JsonConfiguration.class
 })
 class MailImportCandidateLedgerIntegrationTest {
-  private static final OffsetDateTime NOW =
-      OffsetDateTime.of(2026, 8, 9, 12, 0, 0, 0, ZoneOffset.UTC);
+    private static final OffsetDateTime NOW =
+            OffsetDateTime.of(2026, 8, 9, 12, 0, 0, 0, ZoneOffset.UTC);
 
-  @Container
-  private static final PostgreSQLContainer POSTGRES =
-      new PostgreSQLContainer("postgres:18-alpine")
-          .withDatabaseName("kakeibo_mail_import_task8")
-          .withUsername("kakeibo")
-          .withPassword("kakeibo");
+    @Container
+    private static final PostgreSQLContainer POSTGRES =
+            new PostgreSQLContainer("postgres:18-alpine")
+                    .withDatabaseName("kakeibo_mail_import_task8")
+                    .withUsername("kakeibo")
+                    .withPassword("kakeibo");
 
-  @DynamicPropertySource
-  static void properties(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-    registry.add("spring.datasource.username", POSTGRES::getUsername);
-    registry.add("spring.datasource.password", POSTGRES::getPassword);
-  }
-
-  @org.springframework.beans.factory.annotation.Autowired private UserJpaRepository users;
-  @org.springframework.beans.factory.annotation.Autowired private AccountJpaRepository accounts;
-  @org.springframework.beans.factory.annotation.Autowired private CategoryJpaRepository categories;
-
-  @org.springframework.beans.factory.annotation.Autowired
-  private MailCandidateJpaRepository candidates;
-
-  @org.springframework.beans.factory.annotation.Autowired
-  private TransactionJpaRepository transactions;
-
-  @org.springframework.beans.factory.annotation.Autowired
-  private TransactionCommandRepository commands;
-
-  @org.springframework.beans.factory.annotation.Autowired
-  private TransactionSourceMetadataRepository sourceMetadata;
-
-  @org.springframework.beans.factory.annotation.Autowired private OutboxEventRepository outbox;
-  @org.springframework.beans.factory.annotation.Autowired private EntityManager entityManager;
-
-  @org.springframework.beans.factory.annotation.Autowired
-  private PlatformTransactionManager transactionManager;
-
-  @org.springframework.beans.factory.annotation.Autowired private ObjectMapper json;
-
-  @org.springframework.beans.factory.annotation.Autowired
-  private MailImportMessagingProperties properties;
-
-  @Test
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void concurrentConfirmFencesTheStaleVersionAndCreatesOneCanonicalTransaction() throws Exception {
-    Fixture fixture = fixture();
-    CountDownLatch ready = new CountDownLatch(2);
-    CountDownLatch start = new CountDownLatch(1);
-    try (var executor = Executors.newFixedThreadPool(2)) {
-      List<Future<String>> results =
-          List.of(
-              executor.submit(() -> confirmAfterBarrier(fixture, ready, start)),
-              executor.submit(() -> confirmAfterBarrier(fixture, ready, start)));
-      ready.await();
-      start.countDown();
-      assertThat(results.stream().map(this::resultOf).toList())
-          .containsExactlyInAnyOrder("CONFIRMED", "VERSION_CONFLICT");
+    /**
+     * Binds the Testcontainers PostgreSQL JDBC URL, username, and password to Spring datasource
+     * test properties before the application context starts.
+     */
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
     }
-    entityManager.clear();
-    MailImportCandidateEntity candidate = candidates.findById(fixture.candidateId()).orElseThrow();
-    assertThat(candidate.getStatus()).isEqualTo("CONFIRMED");
-    assertThat(candidate.getVersion()).isEqualTo(1);
-    assertThat(candidate.getActiveTransactionId()).isNotNull();
-    assertThat(transactions.findByUserId(fixture.userId()))
-        .singleElement()
-        .satisfies(
-            transaction -> {
-              assertThat(transaction.getIdempotencyKey())
-                  .isEqualTo("mail-candidate:" + fixture.candidateId() + ":1");
-              assertThat(transaction.getType()).isEqualTo("expense");
-              assertThat(transaction.getCurrency()).isEqualTo("JPY");
-              assertThat(transaction.getAmount()).isEqualByComparingTo("1200");
-              assertThat(transaction.getCounterpartyName()).isEqualTo("Mercari");
-              assertThat(transaction.getNote()).isEqualTo("reviewed");
-              assertThat(transaction.getCategory().getId()).isEqualTo(fixture.categoryId());
-              var metadata = sourceMetadata.findByTransactionId(transaction.getId()).orElseThrow();
-              assertThat(metadata.getSourceType()).isEqualTo("mail");
-              assertThat(metadata.getProvider()).isEqualTo("mercari");
-              assertThat(metadata.getProviderTransactionId()).isEqualTo("provider-transaction");
-              assertThat(metadata.getSourceRowHash()).isEqualTo("f".repeat(64));
-            });
-  }
 
-  @Test
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void invalidLedgerTargetRollsBackTheCandidateConfirmationWithoutPartialLedgerState() {
-    Fixture fixture = fixture();
-    CandidateReviewUpdate invalid = update(UUID.randomUUID(), fixture.categoryId());
+    @org.springframework.beans.factory.annotation.Autowired private UserJpaRepository users;
+    @org.springframework.beans.factory.annotation.Autowired private AccountJpaRepository accounts;
+    @org.springframework.beans.factory.annotation.Autowired private CategoryJpaRepository categories;
 
-    assertThatThrownBy(
-            () ->
-                inTransaction(
-                    () ->
-                        fixture
-                            .candidates()
-                            .confirm(fixture.userId(), fixture.candidateId(), 0, invalid)))
-        .isInstanceOf(RuntimeException.class);
+    @org.springframework.beans.factory.annotation.Autowired
+    private MailCandidateJpaRepository candidates;
 
-    entityManager.clear();
-    assertThat(candidates.findById(fixture.candidateId()).orElseThrow().getStatus())
-        .isEqualTo("PENDING_REVIEW");
-    assertThat(transactions.findByUserId(fixture.userId())).isEmpty();
-    assertThat(
-            outbox.findAll().stream().filter(event -> event.getUserId().equals(fixture.userId())))
-        .isEmpty();
-  }
+    @org.springframework.beans.factory.annotation.Autowired
+    private TransactionJpaRepository transactions;
 
-  @Test
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void invalidReviewTargetsDoNotPersistAnyPatchFields() {
-    Fixture fixture = fixture();
-    AccountEntity usdAccount = createAccount(fixture.userId(), "USD", new BigDecimal("10000"));
-    CategoryEntity incomeCategory = createCategory(fixture.userId(), "INCOME");
+    @org.springframework.beans.factory.annotation.Autowired
+    private TransactionCommandRepository commands;
 
-    assertThatThrownBy(
-            () ->
-                inTransaction(
-                    () ->
-                        fixture
-                            .candidates()
-                            .update(
-                                fixture.userId(),
-                                fixture.candidateId(),
-                                0,
-                                update(usdAccount.getId(), fixture.categoryId()))))
-        .isInstanceOf(MailImportAccountCurrencyMismatchException.class);
-    assertCandidateReviewIsUnchanged(fixture.candidateId());
+    @org.springframework.beans.factory.annotation.Autowired
+    private TransactionSourceMetadataRepository sourceMetadata;
 
-    assertThatThrownBy(
-            () ->
-                inTransaction(
-                    () ->
-                        fixture
-                            .candidates()
-                            .update(
-                                fixture.userId(),
-                                fixture.candidateId(),
-                                0,
-                                update(fixture.accountId(), incomeCategory.getId()))))
-        .isInstanceOf(MailImportInvalidCandidateReviewException.class);
-    assertCandidateReviewIsUnchanged(fixture.candidateId());
-  }
+    @org.springframework.beans.factory.annotation.Autowired private OutboxEventRepository outbox;
+    @org.springframework.beans.factory.annotation.Autowired private EntityManager entityManager;
 
-  @Test
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void bulkConfirmCommitsTheValidItemWhenTheNextItemHasAStaleVersion() {
-    Fixture fixture = fixture();
-    MailCandidateCommandService.BulkCandidateAction valid =
-        new MailCandidateCommandService.BulkCandidateAction(fixture.candidateId(), 0);
-    MailCandidateCommandService.BulkCandidateAction stale =
-        new MailCandidateCommandService.BulkCandidateAction(fixture.candidateId(), 0);
+    @org.springframework.beans.factory.annotation.Autowired
+    private PlatformTransactionManager transactionManager;
 
-    MailCandidateCommandService.BulkCandidateActionResult result =
-        fixture
-            .candidates()
-            .bulkConfirm(
-                fixture.userId(),
-                List.of(valid, stale),
-                update(fixture.accountId(), fixture.categoryId()));
+    @org.springframework.beans.factory.annotation.Autowired private ObjectMapper json;
 
-    assertThat(result.outcomes())
-        .extracting(MailCandidateCommandService.BulkCandidateOutcome::status)
-        .containsExactly("SUCCEEDED", "VERSION_CONFLICT");
-    assertThat(transactions.findByUserId(fixture.userId())).hasSize(1);
-    assertThat(candidates.findById(fixture.candidateId()).orElseThrow().getStatus())
-        .isEqualTo("CONFIRMED");
-  }
+    @org.springframework.beans.factory.annotation.Autowired
+    private MailImportMessagingProperties properties;
 
-  @Test
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void deleteCommitsSoftDeleteBalanceCommandAndOutboxTogetherAndPublisherSendsOnce() {
-    Fixture fixture = fixture();
-    UUID transactionId =
-        inTransaction(
-            () -> fixture.ledger().recordImportedTransaction(transactionCommand(fixture)));
-    entityManager.clear();
-    assertThat(accounts.findById(fixture.accountId()).orElseThrow().getCurrentBalance())
-        .isEqualByComparingTo("8800");
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void concurrentConfirmFencesTheStaleVersionAndCreatesOneCanonicalTransaction() throws Exception {
+        Fixture fixture = fixture();
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            List<Future<String>> results =
+                    List.of(
+                            executor.submit(() -> confirmAfterBarrier(fixture, ready, start)),
+                            executor.submit(() -> confirmAfterBarrier(fixture, ready, start)));
+            ready.await();
+            start.countDown();
+            assertThat(results.stream().map(this::resultOf).toList())
+                    .containsExactlyInAnyOrder("CONFIRMED", "VERSION_CONFLICT");
+        }
+        entityManager.clear();
+        MailImportCandidateEntity candidate = candidates.findById(fixture.candidateId()).orElseThrow();
+        assertThat(candidate.getStatus()).isEqualTo("CONFIRMED");
+        assertThat(candidate.getVersion()).isEqualTo(1);
+        assertThat(candidate.getActiveTransactionId()).isNotNull();
+        assertThat(transactions.findByUserId(fixture.userId()))
+                .singleElement()
+                .satisfies(
+                        transaction -> {
+                            assertThat(transaction.getIdempotencyKey())
+                                    .isEqualTo("mail-candidate:" + fixture.candidateId() + ":1");
+                            assertThat(transaction.getType()).isEqualTo("expense");
+                            assertThat(transaction.getCurrency()).isEqualTo("JPY");
+                            assertThat(transaction.getAmount()).isEqualByComparingTo("1200");
+                            assertThat(transaction.getCounterpartyName()).isEqualTo("Mercari");
+                            assertThat(transaction.getNote()).isEqualTo("reviewed");
+                            assertThat(transaction.getCategory().getId()).isEqualTo(fixture.categoryId());
+                            var metadata = sourceMetadata.findByTransactionId(transaction.getId()).orElseThrow();
+                            assertThat(metadata.getSourceType()).isEqualTo("mail");
+                            assertThat(metadata.getProvider()).isEqualTo("mercari");
+                            assertThat(metadata.getProviderTransactionId()).isEqualTo("provider-transaction");
+                            assertThat(metadata.getSourceRowHash()).isEqualTo("f".repeat(64));
+                        });
+    }
 
-    inTransaction(
-        () -> {
-          fixture
-              .ledger()
-              .deleteEntry(new DeleteEntryCommand(fixture.userId(), "delete-task8", transactionId));
-          return null;
-        });
-    entityManager.clear();
-    assertThat(transactions.findById(transactionId).orElseThrow().getDeletedAt()).isNotNull();
-    assertThat(accounts.findById(fixture.accountId()).orElseThrow().getCurrentBalance())
-        .isEqualByComparingTo("10000");
-    assertThat(
-            commands.findAll().stream()
-                .filter(command -> "delete-task8".equals(command.getCommandKey())))
-        .hasSize(1);
-    assertThat(
-            outbox.findAll().stream()
-                .filter(event -> transactionId.equals(event.getAggregateId()))
-                .filter(event -> "ledger.transaction.deleted.v1".equals(event.getRoutingKey())))
-        .singleElement()
-        .satisfies(
-            event -> {
-              assertThat(event.getRoutingKey()).isEqualTo("ledger.transaction.deleted.v1");
-              assertThat(event.getStatus()).isEqualTo("PENDING");
-            });
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void invalidLedgerTargetRollsBackTheCandidateConfirmationWithoutPartialLedgerState() {
+        Fixture fixture = fixture();
+        CandidateReviewUpdate invalid = update(UUID.randomUUID(), fixture.categoryId());
 
-    RabbitTemplate rabbit = mock(RabbitTemplate.class);
-    MailImportOutboxPublisherJob publisher =
-        new MailImportOutboxPublisherJob(outbox, rabbit, properties);
-    inTransaction(
-        () -> {
-          publisher.publishPendingEvents();
-          return null;
-        });
-    inTransaction(
-        () -> {
-          publisher.publishPendingEvents();
-          return null;
-        });
-    verify(rabbit, times(1))
-        .convertAndSend(
-            eq(properties.getExchange()), eq("ledger.transaction.deleted.v1"), anyString());
-    assertThat(
-            outbox.findAll().stream()
-                .filter(event -> transactionId.equals(event.getAggregateId()))
-                .filter(event -> "ledger.transaction.deleted.v1".equals(event.getRoutingKey())))
-        .singleElement()
-        .satisfies(event -> assertThat(event.getStatus()).isEqualTo("PUBLISHED"));
-  }
+        assertThatThrownBy(
+                        () ->
+                                inTransaction(
+                                        () ->
+                                                fixture
+                                                        .candidates()
+                                                        .confirm(fixture.userId(), fixture.candidateId(), 0, invalid)))
+                .isInstanceOf(RuntimeException.class);
 
-  @Test
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void deletionOutboxFailureRollsBackTheSoftDeleteBalanceAndCommand() {
-    Fixture fixture = fixture();
-    UUID transactionId =
-        inTransaction(
-            () -> fixture.ledger().recordImportedTransaction(transactionCommand(fixture)));
-    inTransaction(
-        () -> {
-          outbox.deleteAll();
-          return null;
-        });
-    TransactionEvents throwingOutbox =
-        new TransactionEvents() {
-          @Override
-          public void append(TransactionDeletedV1 event) {
-            throw new IllegalStateException("outbox unavailable");
-          }
+        entityManager.clear();
+        assertThat(candidates.findById(fixture.candidateId()).orElseThrow().getStatus())
+                .isEqualTo("PENDING_REVIEW");
+        assertThat(transactions.findByUserId(fixture.userId())).isEmpty();
+        assertThat(
+                        outbox.findAll().stream().filter(event -> event.getUserId().equals(fixture.userId())))
+                .isEmpty();
+    }
 
-          @Override
-          public void append(TransactionBudgetImpactChangedV1 event) {
-            throw new IllegalStateException("outbox unavailable");
-          }
-        };
-    TransactionCommandService failingLedger = canonicalService(throwingOutbox);
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void invalidReviewTargetsDoNotPersistAnyPatchFields() {
+        Fixture fixture = fixture();
+        AccountEntity usdAccount = createAccount(fixture.userId(), "USD", new BigDecimal("10000"));
+        CategoryEntity incomeCategory = createCategory(fixture.userId(), "INCOME");
 
-    assertThatThrownBy(
-            () ->
-                inTransaction(
-                    () -> {
-                      failingLedger.deleteEntry(
-                          new DeleteEntryCommand(
-                              fixture.userId(), "delete-fails-task8", transactionId));
-                      return null;
-                    }))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessage("outbox unavailable");
+        assertThatThrownBy(
+                        () ->
+                                inTransaction(
+                                        () ->
+                                                fixture
+                                                        .candidates()
+                                                        .update(
+                                                                fixture.userId(),
+                                                                fixture.candidateId(),
+                                                                0,
+                                                                update(usdAccount.getId(), fixture.categoryId()))))
+                .isInstanceOf(MailImportAccountCurrencyMismatchException.class);
+        assertCandidateReviewIsUnchanged(fixture.candidateId());
 
-    entityManager.clear();
-    assertThat(transactions.findById(transactionId).orElseThrow().getDeletedAt()).isNull();
-    assertThat(accounts.findById(fixture.accountId()).orElseThrow().getCurrentBalance())
-        .isEqualByComparingTo("8800");
-    assertThat(commands.findAll().stream().map(command -> command.getCommandKey()))
-        .doesNotContain("delete-fails-task8");
-    assertThat(outbox.findAll()).isEmpty();
-  }
+        assertThatThrownBy(
+                        () ->
+                                inTransaction(
+                                        () ->
+                                                fixture
+                                                        .candidates()
+                                                        .update(
+                                                                fixture.userId(),
+                                                                fixture.candidateId(),
+                                                                0,
+                                                                update(fixture.accountId(), incomeCategory.getId()))))
+                .isInstanceOf(MailImportInvalidCandidateReviewException.class);
+        assertCandidateReviewIsUnchanged(fixture.candidateId());
+    }
 
-  @Test
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void deletionDeliveryDefersOnlyTheMatchingConfirmationOnceAndReconfirmUsesGenerationTwo() {
-    Fixture fixture = fixture();
-    UUID first =
-        inTransaction(
-            () ->
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void bulkConfirmCommitsTheValidItemWhenTheNextItemHasAStaleVersion() {
+        Fixture fixture = fixture();
+        MailCandidateCommandService.BulkCandidateAction valid =
+                new MailCandidateCommandService.BulkCandidateAction(fixture.candidateId(), 0);
+        MailCandidateCommandService.BulkCandidateAction stale =
+                new MailCandidateCommandService.BulkCandidateAction(fixture.candidateId(), 0);
+
+        MailCandidateCommandService.BulkCandidateActionResult result =
                 fixture
-                    .candidates()
-                    .confirm(
-                        fixture.userId(),
-                        fixture.candidateId(),
-                        0,
-                        update(fixture.accountId(), fixture.categoryId()))
-                    .candidateId());
-    UUID transactionId =
-        candidates.findById(fixture.candidateId()).orElseThrow().getActiveTransactionId();
-    assertThat(first).isEqualTo(fixture.candidateId());
+                        .candidates()
+                        .bulkConfirm(
+                                fixture.userId(),
+                                List.of(valid, stale),
+                                update(fixture.accountId(), fixture.categoryId()));
 
-    inTransaction(
-        () -> {
-          fixture
-              .candidates()
-              .onTransactionDeleted(
-                  new kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1(
-                      UUID.randomUUID(), UUID.randomUUID(), fixture.userId(), NOW));
-          return null;
-        });
-    entityManager.clear();
-    assertThat(candidates.findById(fixture.candidateId()).orElseThrow().getStatus())
-        .isEqualTo("CONFIRMED");
-
-    inTransaction(
-        () -> {
-          fixture
-              .candidates()
-              .onTransactionDeleted(
-                  new kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1(
-                      UUID.randomUUID(), transactionId, fixture.userId(), NOW));
-          return null;
-        });
-    inTransaction(
-        () -> {
-          fixture
-              .candidates()
-              .onTransactionDeleted(
-                  new kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1(
-                      UUID.randomUUID(), transactionId, fixture.userId(), NOW));
-          return null;
-        });
-    entityManager.clear();
-    MailImportCandidateEntity deferred = candidates.findById(fixture.candidateId()).orElseThrow();
-    assertThat(deferred.getStatus()).isEqualTo("DEFERRED");
-    assertThat(deferred.getActiveTransactionId()).isNull();
-    assertThat(deferred.getLastConfirmedTransactionId()).isEqualTo(transactionId);
-    assertThat(deferred.getConfirmationGeneration()).isEqualTo(2);
-    assertThat(deferred.getVersion()).isEqualTo(2);
-
-    inTransaction(
-        () ->
-            fixture
-                .candidates()
-                .confirm(
-                    fixture.userId(),
-                    fixture.candidateId(),
-                    2,
-                    update(fixture.accountId(), fixture.categoryId())));
-    assertThat(transactions.findByUserId(fixture.userId()))
-        .extracting(TransactionEntity::getIdempotencyKey)
-        .contains("mail-candidate:" + fixture.candidateId() + ":2");
-
-    TransactionDeletedConsumer consumer =
-        new TransactionDeletedConsumer(json, fixture.candidates());
-    assertThatThrownBy(() -> consumer.onMessage("not-json"))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessage("Invalid transaction deletion payload");
-  }
-
-  private String confirmAfterBarrier(Fixture fixture, CountDownLatch ready, CountDownLatch start)
-      throws Exception {
-    ready.countDown();
-    start.await();
-    return inTransaction(
-        () ->
-            fixture
-                .candidates()
-                .confirm(
-                    fixture.userId(),
-                    fixture.candidateId(),
-                    0,
-                    update(fixture.accountId(), fixture.categoryId()))
-                .status());
-  }
-
-  private String resultOf(Future<String> future) {
-    try {
-      return future.get();
-    } catch (Exception exception) {
-      Throwable cause = exception.getCause();
-      return cause instanceof MailImportCandidateVersionConflictException
-          ? "VERSION_CONFLICT"
-          : "FAILED";
+        assertThat(result.outcomes())
+                .extracting(MailCandidateCommandService.BulkCandidateOutcome::status)
+                .containsExactly("SUCCEEDED", "VERSION_CONFLICT");
+        assertThat(transactions.findByUserId(fixture.userId())).hasSize(1);
+        assertThat(candidates.findById(fixture.candidateId()).orElseThrow().getStatus())
+                .isEqualTo("CONFIRMED");
     }
-  }
 
-  private Fixture fixture() {
-    UUID userId = createUser();
-    AccountEntity account = createAccount(userId, "JPY", new BigDecimal("10000"));
-    CategoryEntity category = createCategory(userId, "EXPENSE");
-    MailImportCandidateEntity candidate = createCandidate(userId);
-    TransactionCommandService ledger = canonicalService(new OutboxTransactionEvents(outbox, json));
-    MailCandidateCommandService candidateService =
-        new MailCandidateCommandService(
-            new JpaMailCandidateRepository(entityManager, candidates),
-            ledger,
-            ledger,
-            transactionManager);
-    return new Fixture(
-        userId, account.getId(), category.getId(), candidate.getId(), candidateService, ledger);
-  }
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void deleteCommitsSoftDeleteBalanceCommandAndOutboxTogetherAndPublisherSendsOnce() {
+        Fixture fixture = fixture();
+        UUID transactionId =
+                inTransaction(
+                        () -> fixture.ledger().recordImportedTransaction(transactionCommand(fixture)));
+        entityManager.clear();
+        assertThat(accounts.findById(fixture.accountId()).orElseThrow().getCurrentBalance())
+                .isEqualByComparingTo("8800");
 
-  private TransactionCommandService canonicalService(TransactionEvents deletionOutbox) {
-    JpaTransactionRepository canonicalPort =
-        new JpaTransactionRepository(entityManager, transactions, accounts, categories);
-    return new TransactionCommandService(
-        new JpaAccountRepository(entityManager, accounts),
-        new JpaCategoryRepository(categories),
-        new JpaTransactionWriteFactRepository(entityManager),
-        canonicalPort,
-        new JpaTransactionSourceRepository(transactions, sourceMetadata),
-        new JpaAccountBalanceUpdater(accounts),
-        new JpaTransactionCommandLog(commands),
-        deletionOutbox,
-        java.time.Clock.systemUTC(),
-        new UuidGenerator());
-  }
+        inTransaction(
+                () -> {
+                    fixture
+                            .ledger()
+                            .deleteEntry(new DeleteEntryCommand(fixture.userId(), "delete-task8", transactionId));
+                    return null;
+                });
+        entityManager.clear();
+        assertThat(transactions.findById(transactionId).orElseThrow().getDeletedAt()).isNotNull();
+        assertThat(accounts.findById(fixture.accountId()).orElseThrow().getCurrentBalance())
+                .isEqualByComparingTo("10000");
+        assertThat(
+                        commands.findAll().stream()
+                                .filter(command -> "delete-task8".equals(command.getCommandKey())))
+                .hasSize(1);
+        assertThat(
+                        outbox.findAll().stream()
+                                .filter(event -> transactionId.equals(event.getAggregateId()))
+                                .filter(event -> "ledger.transaction.deleted.v1".equals(event.getRoutingKey())))
+                .singleElement()
+                .satisfies(
+                        event -> {
+                            assertThat(event.getRoutingKey()).isEqualTo("ledger.transaction.deleted.v1");
+                            assertThat(event.getStatus()).isEqualTo("PENDING");
+                        });
 
-  private UUID createUser() {
-    UserEntity user = new UserEntity();
-    user.setEmail(UUID.randomUUID() + "@example.com");
-    user.setName("Task 8");
-    user.setPasswordHash("hash");
-    user.setRole("USER");
-    user.setBaseCurrency("JPY");
-    user.setCreatedAt(NOW);
-    user.setUpdatedAt(NOW);
-    return users.saveAndFlush(user).getId();
-  }
-
-  private AccountEntity createAccount(UUID userId, String currency, BigDecimal balance) {
-    AccountEntity account = new AccountEntity();
-    account.setUserId(userId);
-    account.setName("Wallet");
-    account.setType("cash");
-    account.setCurrency(currency);
-    account.setStartingBalance(balance);
-    account.setCurrentBalance(balance);
-    account.setCreatedAt(NOW);
-    account.setUpdatedAt(NOW);
-    return accounts.saveAndFlush(account);
-  }
-
-  private CategoryEntity createCategory(UUID userId, String type) {
-    CategoryEntity category = new CategoryEntity();
-    category.setUserId(userId);
-    category.setName("Shopping");
-    category.setType(type);
-    category.setSortOrder(1);
-    category.setCreatedAt(NOW);
-    category.setUpdatedAt(NOW);
-    return categories.saveAndFlush(category);
-  }
-
-  private MailImportCandidateEntity createCandidate(UUID userId) {
-    MailImportCandidateEntity candidate = new MailImportCandidateEntity();
-    candidate.setId(UUID.randomUUID());
-    candidate.setUserId(userId);
-    candidate.setSourceMessageFingerprint("f".repeat(64));
-    candidate.setProvider("MERCARI");
-    candidate.setProviderMessageType("PURCHASE");
-    candidate.setProviderTransactionId("provider-transaction");
-    candidate.setAmount(new BigDecimal("1200"));
-    candidate.setCurrency("JPY");
-    candidate.setOccurredAt(NOW);
-    candidate.setTransactionDate(LocalDate.of(2026, 8, 9));
-    candidate.setMerchant("Mercari");
-    candidate.setFundingBreakdownJson("{}");
-    candidate.setPostingStatus("posted");
-    candidate.setStatus("PENDING_REVIEW");
-    candidate.setConfirmationGeneration(1);
-    candidate.setCreatedAt(NOW);
-    candidate.setUpdatedAt(NOW);
-    return candidates.saveAndFlush(candidate);
-  }
-
-  private CandidateReviewUpdate update(UUID accountId, UUID categoryId) {
-    return new CandidateReviewUpdate(
-        new BigDecimal("1200"),
-        LocalDate.of(2026, 8, 9),
-        "Mercari",
-        accountId,
-        categoryId,
-        "reviewed");
-  }
-
-  private void assertCandidateReviewIsUnchanged(UUID candidateId) {
-    entityManager.clear();
-    MailImportCandidateEntity candidate = candidates.findById(candidateId).orElseThrow();
-    assertThat(candidate.getVersion()).isZero();
-    assertThat(candidate.getAccountId()).isNull();
-    assertThat(candidate.getCategoryId()).isNull();
-    assertThat(candidate.getNote()).isNull();
-    assertThat(candidate.getAmount()).isEqualByComparingTo("1200");
-  }
-
-  private RecordImportedTransactionCommand transactionCommand(Fixture fixture) {
-    return new RecordImportedTransactionCommand(
-        fixture.userId(),
-        fixture.accountId(),
-        fixture.categoryId(),
-        TransactionType.EXPENSE,
-        new Money(new BigDecimal("1200"), kakeibo.sharedkernel.domain.Currency.JPY),
-        LocalDate.of(2026, 8, 9),
-        "Mercari",
-        "reviewed",
-        PostingStatus.POSTED,
-        true,
-        "manual-task8",
-        NOW,
-        null);
-  }
-
-  private <T> T inTransaction(java.util.concurrent.Callable<T> work) {
-    return new TransactionTemplate(transactionManager)
-        .execute(
-            status -> {
-              try {
-                return work.call();
-              } catch (RuntimeException exception) {
-                throw exception;
-              } catch (Exception exception) {
-                throw new RuntimeException(exception);
-              }
-            });
-  }
-
-  private record Fixture(
-      UUID userId,
-      UUID accountId,
-      UUID categoryId,
-      UUID candidateId,
-      MailCandidateCommandService candidates,
-      TransactionCommandService ledger) {}
-
-  @TestConfiguration
-  static class JsonConfiguration {
-    @Bean
-    ObjectMapper objectMapper() {
-      return new ObjectMapper();
+        RabbitTemplate rabbit = mock(RabbitTemplate.class);
+        MailImportOutboxPublisherJob publisher =
+                new MailImportOutboxPublisherJob(outbox, rabbit, properties);
+        inTransaction(
+                () -> {
+                    publisher.publishPendingEvents();
+                    return null;
+                });
+        inTransaction(
+                () -> {
+                    publisher.publishPendingEvents();
+                    return null;
+                });
+        verify(rabbit, times(1))
+                .convertAndSend(
+                        eq(properties.getExchange()), eq("ledger.transaction.deleted.v1"), anyString());
+        assertThat(
+                        outbox.findAll().stream()
+                                .filter(event -> transactionId.equals(event.getAggregateId()))
+                                .filter(event -> "ledger.transaction.deleted.v1".equals(event.getRoutingKey())))
+                .singleElement()
+                .satisfies(event -> assertThat(event.getStatus()).isEqualTo("PUBLISHED"));
     }
-  }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void deletionOutboxFailureRollsBackTheSoftDeleteBalanceAndCommand() {
+        Fixture fixture = fixture();
+        UUID transactionId =
+                inTransaction(
+                        () -> fixture.ledger().recordImportedTransaction(transactionCommand(fixture)));
+        inTransaction(
+                () -> {
+                    outbox.deleteAll();
+                    return null;
+                });
+        TransactionEvents throwingOutbox =
+                new TransactionEvents() {
+                    @Override
+                    public void append(TransactionDeletedV1 event) {
+                        throw new IllegalStateException("outbox unavailable");
+                    }
+
+                    @Override
+                    public void append(TransactionBudgetImpactChangedV1 event) {
+                        throw new IllegalStateException("outbox unavailable");
+                    }
+                };
+        TransactionCommandService failingLedger = canonicalService(throwingOutbox);
+
+        assertThatThrownBy(
+                        () ->
+                                inTransaction(
+                                        () -> {
+                                            failingLedger.deleteEntry(
+                                                    new DeleteEntryCommand(
+                                                            fixture.userId(), "delete-fails-task8", transactionId));
+                                            return null;
+                                        }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("outbox unavailable");
+
+        entityManager.clear();
+        assertThat(transactions.findById(transactionId).orElseThrow().getDeletedAt()).isNull();
+        assertThat(accounts.findById(fixture.accountId()).orElseThrow().getCurrentBalance())
+                .isEqualByComparingTo("8800");
+        assertThat(commands.findAll().stream().map(command -> command.getCommandKey()))
+                .doesNotContain("delete-fails-task8");
+        assertThat(outbox.findAll()).isEmpty();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void deletionDeliveryDefersOnlyTheMatchingConfirmationOnceAndReconfirmUsesGenerationTwo() {
+        Fixture fixture = fixture();
+        UUID first =
+                inTransaction(
+                        () ->
+                                fixture
+                                        .candidates()
+                                        .confirm(
+                                                fixture.userId(),
+                                                fixture.candidateId(),
+                                                0,
+                                                update(fixture.accountId(), fixture.categoryId()))
+                                        .candidateId());
+        UUID transactionId =
+                candidates.findById(fixture.candidateId()).orElseThrow().getActiveTransactionId();
+        assertThat(first).isEqualTo(fixture.candidateId());
+
+        inTransaction(
+                () -> {
+                    fixture
+                            .candidates()
+                            .onTransactionDeleted(
+                                    new kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1(
+                                            UUID.randomUUID(), UUID.randomUUID(), fixture.userId(), NOW));
+                    return null;
+                });
+        entityManager.clear();
+        assertThat(candidates.findById(fixture.candidateId()).orElseThrow().getStatus())
+                .isEqualTo("CONFIRMED");
+
+        inTransaction(
+                () -> {
+                    fixture
+                            .candidates()
+                            .onTransactionDeleted(
+                                    new kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1(
+                                            UUID.randomUUID(), transactionId, fixture.userId(), NOW));
+                    return null;
+                });
+        inTransaction(
+                () -> {
+                    fixture
+                            .candidates()
+                            .onTransactionDeleted(
+                                    new kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1(
+                                            UUID.randomUUID(), transactionId, fixture.userId(), NOW));
+                    return null;
+                });
+        entityManager.clear();
+        MailImportCandidateEntity deferred = candidates.findById(fixture.candidateId()).orElseThrow();
+        assertThat(deferred.getStatus()).isEqualTo("DEFERRED");
+        assertThat(deferred.getActiveTransactionId()).isNull();
+        assertThat(deferred.getLastConfirmedTransactionId()).isEqualTo(transactionId);
+        assertThat(deferred.getConfirmationGeneration()).isEqualTo(2);
+        assertThat(deferred.getVersion()).isEqualTo(2);
+
+        inTransaction(
+                () ->
+                        fixture
+                                .candidates()
+                                .confirm(
+                                        fixture.userId(),
+                                        fixture.candidateId(),
+                                        2,
+                                        update(fixture.accountId(), fixture.categoryId())));
+        assertThat(transactions.findByUserId(fixture.userId()))
+                .extracting(TransactionEntity::getIdempotencyKey)
+                .contains("mail-candidate:" + fixture.candidateId() + ":2");
+
+        TransactionDeletedConsumer consumer =
+                new TransactionDeletedConsumer(json, fixture.candidates());
+        assertThatThrownBy(() -> consumer.onMessage("not-json"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid transaction deletion payload");
+    }
+
+    private String confirmAfterBarrier(Fixture fixture, CountDownLatch ready, CountDownLatch start)
+            throws Exception {
+        ready.countDown();
+        start.await();
+        return inTransaction(
+                () ->
+                        fixture
+                                .candidates()
+                                .confirm(
+                                        fixture.userId(),
+                                        fixture.candidateId(),
+                                        0,
+                                        update(fixture.accountId(), fixture.categoryId()))
+                                .status());
+    }
+
+    private String resultOf(Future<String> future) {
+        try {
+            return future.get();
+        } catch (Exception exception) {
+            Throwable cause = exception.getCause();
+            return cause instanceof MailImportCandidateVersionConflictException
+                    ? "VERSION_CONFLICT"
+                    : "FAILED";
+        }
+    }
+
+    private Fixture fixture() {
+        UUID userId = createUser();
+        AccountEntity account = createAccount(userId, "JPY", new BigDecimal("10000"));
+        CategoryEntity category = createCategory(userId, "EXPENSE");
+        MailImportCandidateEntity candidate = createCandidate(userId);
+        TransactionCommandService ledger = canonicalService(new OutboxTransactionEvents(outbox, json));
+        MailCandidateCommandService candidateService =
+                new MailCandidateCommandService(
+                        new JpaMailCandidateRepository(entityManager, candidates),
+                        ledger,
+                        ledger,
+                        transactionManager);
+        return new Fixture(
+                userId, account.getId(), category.getId(), candidate.getId(), candidateService, ledger);
+    }
+
+    private TransactionCommandService canonicalService(TransactionEvents deletionOutbox) {
+        JpaTransactionRepository canonicalPort =
+                new JpaTransactionRepository(entityManager, transactions, accounts, categories);
+        return new TransactionCommandService(
+                new JpaAccountRepository(entityManager, accounts),
+                new JpaCategoryRepository(categories),
+                new JpaTransactionWriteFactRepository(entityManager),
+                canonicalPort,
+                new JpaTransactionSourceRepository(transactions, sourceMetadata),
+                new JpaAccountBalanceUpdater(accounts),
+                new JpaTransactionCommandLog(commands),
+                deletionOutbox,
+                java.time.Clock.systemUTC(),
+                new UuidGenerator());
+    }
+
+    private UUID createUser() {
+        UserEntity user = new UserEntity();
+        user.setEmail(UUID.randomUUID() + "@example.com");
+        user.setName("Task 8");
+        user.setPasswordHash("hash");
+        user.setRole("USER");
+        user.setBaseCurrency("JPY");
+        user.setCreatedAt(NOW);
+        user.setUpdatedAt(NOW);
+        return users.saveAndFlush(user).getId();
+    }
+
+    private AccountEntity createAccount(UUID userId, String currency, BigDecimal balance) {
+        AccountEntity account = new AccountEntity();
+        account.setUserId(userId);
+        account.setName("Wallet");
+        account.setType("cash");
+        account.setCurrency(currency);
+        account.setStartingBalance(balance);
+        account.setCurrentBalance(balance);
+        account.setCreatedAt(NOW);
+        account.setUpdatedAt(NOW);
+        return accounts.saveAndFlush(account);
+    }
+
+    private CategoryEntity createCategory(UUID userId, String type) {
+        CategoryEntity category = new CategoryEntity();
+        category.setUserId(userId);
+        category.setName("Shopping");
+        category.setType(type);
+        category.setSortOrder(1);
+        category.setCreatedAt(NOW);
+        category.setUpdatedAt(NOW);
+        return categories.saveAndFlush(category);
+    }
+
+    private MailImportCandidateEntity createCandidate(UUID userId) {
+        MailImportCandidateEntity candidate = new MailImportCandidateEntity();
+        candidate.setId(UUID.randomUUID());
+        candidate.setUserId(userId);
+        candidate.setSourceMessageFingerprint("f".repeat(64));
+        candidate.setProvider("MERCARI");
+        candidate.setProviderMessageType("PURCHASE");
+        candidate.setProviderTransactionId("provider-transaction");
+        candidate.setAmount(new BigDecimal("1200"));
+        candidate.setCurrency("JPY");
+        candidate.setOccurredAt(NOW);
+        candidate.setTransactionDate(LocalDate.of(2026, 8, 9));
+        candidate.setMerchant("Mercari");
+        candidate.setFundingBreakdownJson("{}");
+        candidate.setPostingStatus("posted");
+        candidate.setStatus("PENDING_REVIEW");
+        candidate.setConfirmationGeneration(1);
+        candidate.setCreatedAt(NOW);
+        candidate.setUpdatedAt(NOW);
+        return candidates.saveAndFlush(candidate);
+    }
+
+    private CandidateReviewUpdate update(UUID accountId, UUID categoryId) {
+        return new CandidateReviewUpdate(
+                new BigDecimal("1200"),
+                LocalDate.of(2026, 8, 9),
+                "Mercari",
+                accountId,
+                categoryId,
+                "reviewed");
+    }
+
+    private void assertCandidateReviewIsUnchanged(UUID candidateId) {
+        entityManager.clear();
+        MailImportCandidateEntity candidate = candidates.findById(candidateId).orElseThrow();
+        assertThat(candidate.getVersion()).isZero();
+        assertThat(candidate.getAccountId()).isNull();
+        assertThat(candidate.getCategoryId()).isNull();
+        assertThat(candidate.getNote()).isNull();
+        assertThat(candidate.getAmount()).isEqualByComparingTo("1200");
+    }
+
+    private RecordImportedTransactionCommand transactionCommand(Fixture fixture) {
+        return new RecordImportedTransactionCommand(
+                fixture.userId(),
+                fixture.accountId(),
+                fixture.categoryId(),
+                TransactionType.EXPENSE,
+                new Money(new BigDecimal("1200"), kakeibo.sharedkernel.domain.Currency.JPY),
+                LocalDate.of(2026, 8, 9),
+                "Mercari",
+                "reviewed",
+                PostingStatus.POSTED,
+                true,
+                "manual-task8",
+                NOW,
+                null);
+    }
+
+    /**
+     * Runs {@code work} inside a {@link TransactionTemplate} transaction, propagating runtime
+     * exceptions unchanged and wrapping checked exceptions in {@link RuntimeException}.
+     */
+    private <T> T inTransaction(java.util.concurrent.Callable<T> work) {
+        return new TransactionTemplate(transactionManager)
+                .execute(
+                        status -> {
+                            try {
+                                return work.call();
+                            } catch (RuntimeException exception) {
+                                throw exception;
+                            } catch (Exception exception) {
+                                throw new RuntimeException(exception);
+                            }
+                        });
+    }
+
+    private record Fixture(
+            UUID userId,
+            UUID accountId,
+            UUID categoryId,
+            UUID candidateId,
+            MailCandidateCommandService candidates,
+            TransactionCommandService ledger) {}
+
+    @TestConfiguration
+    static class JsonConfiguration {
+        @Bean
+        ObjectMapper objectMapper() {
+            return new ObjectMapper();
+        }
+    }
 }
