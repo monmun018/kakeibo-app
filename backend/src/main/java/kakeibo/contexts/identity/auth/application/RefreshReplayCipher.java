@@ -103,6 +103,7 @@ public final class RefreshReplayCipher {
         return buffer.array();
     }
 
+    /** Encodes a UUID as two big-endian 64-bit components in the stable AAD byte layout. */
     private static void putUuid(ByteBuffer buffer, UUID value) {
         buffer.putLong(value.getMostSignificantBits());
         buffer.putLong(value.getLeastSignificantBits());

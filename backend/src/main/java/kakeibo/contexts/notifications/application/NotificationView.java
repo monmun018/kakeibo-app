@@ -32,6 +32,10 @@ public record NotificationView(
         OffsetDateTime createdAt,
         OffsetDateTime readAt) {
 
+    /**
+     * Normalizes {@code null} parameter maps to empty maps and defensively copies supplied maps to
+     * immutable maps.
+     */
     public NotificationView {
         contentParams = contentParams != null ? Map.copyOf(contentParams) : Map.of();
         actionParams = actionParams != null ? Map.copyOf(actionParams) : Map.of();

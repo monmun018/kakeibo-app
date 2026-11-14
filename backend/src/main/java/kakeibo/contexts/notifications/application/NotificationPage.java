@@ -12,6 +12,7 @@ import java.util.List;
  */
 public record NotificationPage(List<NotificationView> items, int page, int size, long total) {
 
+    /** Normalizes {@code null} items to an empty list and defensively copies non-null lists. */
     public NotificationPage {
         items = items != null ? List.copyOf(items) : List.of();
     }

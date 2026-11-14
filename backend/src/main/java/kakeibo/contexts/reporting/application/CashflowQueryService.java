@@ -64,23 +64,23 @@ public class CashflowQueryService {
         List<TransactionQueryRepository.ReadTransactionRow> rows =
                 transactionReadPort.findForCalendar(userId, from, to, null, null, null);
 
-        Map<LocalDate, BigDecimal[]> perDay = new HashMap<>();
+        Map<LocalDate, DailyCashflowTotals> perDay = new HashMap<>();
         for (TransactionQueryRepository.ReadTransactionRow row : rows) {
             if ("account_deletion_transfer".equalsIgnoreCase(row.originKind())) {
                 continue;
             }
             LocalDate date = row.txnDate();
 
-            BigDecimal[] slot =
-                    perDay.computeIfAbsent(date, k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
+            DailyCashflowTotals totals =
+                    perDay.computeIfAbsent(date, k -> new DailyCashflowTotals());
             BigDecimal amountInBase =
                     fxConversionService.convert(
                             row.amount() != null ? row.amount().abs() : BigDecimal.ZERO,
                             row.currency() != null ? row.currency().code() : baseCurrency,
                             baseCurrency);
             switch (row.type()) {
-                case INCOME -> slot[0] = slot[0].add(amountInBase);
-                case EXPENSE -> slot[1] = slot[1].add(amountInBase);
+                case INCOME -> totals.addIncome(amountInBase);
+                case EXPENSE -> totals.addExpense(amountInBase);
                 default -> {
                     // transfers are not money leaving/entering the ledger across both sides
                 }
@@ -90,15 +90,28 @@ public class CashflowQueryService {
         List<CashflowRangeResult.CashflowDayResult> days = new ArrayList<>();
         LocalDate cursor = from;
         while (!cursor.isAfter(to)) {
-            BigDecimal[] slot =
-                    perDay.getOrDefault(cursor, new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
-            BigDecimal income = slot[0];
-            BigDecimal expense = slot[1];
+            DailyCashflowTotals totals = perDay.getOrDefault(cursor, DailyCashflowTotals.ZERO);
+            BigDecimal income = totals.income;
+            BigDecimal expense = totals.expense;
             days.add(
                     new CashflowRangeResult.CashflowDayResult(
                             cursor, income, expense, income.subtract(expense)));
             cursor = cursor.plusDays(1);
         }
         return new CashflowRangeResult(baseCurrency, days);
+    }
+
+    private static final class DailyCashflowTotals {
+        private static final DailyCashflowTotals ZERO = new DailyCashflowTotals();
+        private BigDecimal income = BigDecimal.ZERO;
+        private BigDecimal expense = BigDecimal.ZERO;
+
+        private void addIncome(BigDecimal amount) {
+            income = income.add(amount);
+        }
+
+        private void addExpense(BigDecimal amount) {
+            expense = expense.add(amount);
+        }
     }
 }

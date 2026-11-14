@@ -65,7 +65,8 @@ public class JpaRefreshTokenRepository implements RefreshTokenRepository {
                         .orElseThrow(() -> new NotFoundException("User not found"));
         entity.setUser(user);
         if (entity.getFamily() == null) {
-            OffsetDateTime idleExpiresAt = token.createdAt().plusHours(24);
+            final long legacyTokenIdleHours = 24L;
+            OffsetDateTime idleExpiresAt = token.createdAt().plusHours(legacyTokenIdleHours);
             if (idleExpiresAt.isAfter(token.expiresAt())) {
                 idleExpiresAt = token.expiresAt();
             }

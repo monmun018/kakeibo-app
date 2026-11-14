@@ -57,8 +57,10 @@ public class ProfileCommandService {
     @Transactional
     public void changePassword(ChangePasswordCommand command) {
         IdentityUser user = findUser(command.userId());
-        if (command.newPassword().length() < 6) {
-            throw new IllegalArgumentException("New password must be at least 6 characters");
+        final int minPasswordLength = 6;
+        if (command.newPassword().length() < minPasswordLength) {
+            throw new IllegalArgumentException(
+                    "New password must be at least " + minPasswordLength + " characters");
         }
         if (user.passwordHash() != null
                 && (command.currentPassword() == null

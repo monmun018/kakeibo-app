@@ -4,7 +4,7 @@ import kakeibo.contexts.identity.auth.application.PasswordHasher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-/** BCrypt-backed password hasher isolated behind Identity's security boundary. */
+/** Spring Security {@link PasswordEncoder}-backed password hasher isolated behind Identity's boundary. */
 @Component
 public class SpringSecurityPasswordHasher implements PasswordHasher {
 

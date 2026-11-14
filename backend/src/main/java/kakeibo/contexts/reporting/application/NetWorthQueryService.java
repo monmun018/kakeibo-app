@@ -24,6 +24,7 @@ public class NetWorthQueryService {
     private final IdentityUserDirectory identityUserDirectory;
     private final FxConversionService fxConversionService;
 
+    /** Creates the service with account, identity, and FX conversion collaborators. */
     public NetWorthQueryService(
             AccountQueryService accountQueries,
             IdentityUserDirectory identityUserDirectory,

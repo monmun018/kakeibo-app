@@ -19,19 +19,31 @@ public class FxConversionService {
 
     private final FxConfig config;
 
+    /** Creates the service using the configured FX rate table in {@code config}. */
     public FxConversionService(FxConfig config) {
         this.config = config;
     }
 
+    /** Returns the normalized uppercase base currency code. */
     public String baseCurrency() {
         return normalize(config.getBase());
     }
 
+    /**
+     * Converts {@code amount} from {@code fromCurrency} to {@code toCurrency} via the configured
+     * base currency using 6-decimal {@link RoundingMode#HALF_UP} division, returning {@link
+     * BigDecimal#ZERO} for {@code null} amounts and throwing {@link IllegalStateException} when a
+     * required rate is missing or zero.
+     */
     public BigDecimal convert(BigDecimal amount, String fromCurrency, String toCurrency) {
-        if (amount == null) return BigDecimal.ZERO;
+        if (amount == null) {
+            return BigDecimal.ZERO;
+        }
         String from = normalize(fromCurrency);
         String to = normalize(toCurrency);
-        if (from.equals(to)) return amount;
+        if (from.equals(to)) {
+            return amount;
+        }
 
         Map<String, BigDecimal> rates = normalizeRates(config.getRates());
         String base = baseCurrency();
@@ -39,7 +51,9 @@ public class FxConversionService {
         BigDecimal amountInBase =
                 from.equals(base) ? amount : amount.multiply(requireRate(rates, from));
 
-        if (to.equals(base)) return amountInBase;
+        if (to.equals(base)) {
+            return amountInBase;
+        }
         BigDecimal toRate = requireRate(rates, to);
         if (toRate.signum() == 0) {
             throw new IllegalStateException("FX rate for '" + to + "' cannot be zero");
@@ -47,6 +61,10 @@ public class FxConversionService {
         return amountInBase.divide(toRate, 6, RoundingMode.HALF_UP);
     }
 
+    /**
+     * Converts {@code amount} from {@code fromCurrency} into the configured base currency,
+     * inheriting the null, missing-rate, and rounding contract of {@link #convert}.
+     */
     public BigDecimal convertToBase(BigDecimal amount, String fromCurrency) {
         return convert(amount, fromCurrency, baseCurrency());
     }

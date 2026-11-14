@@ -13,6 +13,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.UuidGenerator;
 
+/** JPA entity storing one pre-aggregated monthly category snapshot row. */
 @Getter
 @Setter
 @NoArgsConstructor

@@ -6,6 +6,10 @@ import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+/**
+ * Configuration properties bound under {@code kakeibo.fx}, defining the base currency and static
+ * exchange rates expressed as base-currency units per one unit of each currency.
+ */
 @Component
 @ConfigurationProperties(prefix = "kakeibo.fx")
 public class FxConfig {

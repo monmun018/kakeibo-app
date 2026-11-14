@@ -36,6 +36,7 @@ public class MonthlySummaryQueryService {
     private final FxConversionService fxConversionService;
     private final IdentityUserDirectory identityUserDirectory;
 
+    /** Creates the service with snapshot, read-model, category, FX, and identity collaborators. */
     public MonthlySummaryQueryService(
             MonthlySnapshotCommandService monthlySnapshotCommandService,
             ReportingQueryRepository reportingQueryRepository,
@@ -178,6 +179,7 @@ public class MonthlySummaryQueryService {
                 summaries, baseCurrency, totalIncome, totalExpense, categoryRankingInBase);
     }
 
+    /** Groups pre-aggregated currency and category snapshots into per-currency monthly summaries. */
     private List<CurrencySummaryResult> monthlySummaryFromSnapshots(
             UUID userId, YearMonth month, List<CurrencySnapshot> currencySnapshots) {
         List<CategorySnapshot> categorySnapshots =
@@ -210,6 +212,7 @@ public class MonthlySummaryQueryService {
                 .toList();
     }
 
+    /** Computes the monthly summary directly from transaction read-model rows when snapshots are absent. */
     private List<CurrencySummaryResult> monthlySummaryFromReadModel(UUID userId, YearMonth month) {
         LocalDate from = month.atDay(1);
         LocalDate to = month.atEndOfMonth();

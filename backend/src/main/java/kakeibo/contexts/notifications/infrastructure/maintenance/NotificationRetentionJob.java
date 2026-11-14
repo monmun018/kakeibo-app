@@ -23,7 +23,11 @@ public class NotificationRetentionJob {
         this.retentionService = retentionService;
     }
 
-    /** Scheduled execution hook triggered by the configured cron expression. */
+    /**
+     * Scheduled retention job that purges expired notifications via {@link
+     * NotificationRetentionService}, logging any cleanup failure without propagating exceptions out
+     * of the scheduler invocation.
+     */
     @Scheduled(cron = "${app.notifications.cleanup-cron:0 15 3 * * *}")
     public void purgeExpiredNotifications() {
         try {

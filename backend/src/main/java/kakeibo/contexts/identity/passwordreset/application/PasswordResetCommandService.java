@@ -65,10 +65,7 @@ public class PasswordResetCommandService {
     /** Consumes a live reset token, replaces the password hash, and marks the token used. */
     @Transactional
     public void resetPassword(ResetPasswordCommand command) {
-        PasswordResetTokenRecord token =
-                tokens
-                        .findByToken(command.token())
-                        .orElseThrow(() -> new IllegalArgumentException("Invalid reset token"));
+        PasswordResetTokenRecord token = findRequiredToken(command.token());
         OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         if (token.used() || token.expiresAt().isBefore(now)) {
             throw new IllegalArgumentException("Reset token expired or used");
@@ -91,6 +88,12 @@ public class PasswordResetCommandService {
         tokens.save(
                 new PasswordResetTokenRecord(
                         token.id(), token.userId(), token.token(), token.expiresAt(), true, token.createdAt()));
+    }
+
+    private PasswordResetTokenRecord findRequiredToken(String rawToken) {
+        return tokens
+                .findByToken(rawToken)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid reset token"));
     }
 
     /** Email submitted to the enumeration-safe forgot-password workflow. */

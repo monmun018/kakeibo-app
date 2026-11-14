@@ -22,7 +22,8 @@ import lombok.Setter;
 @Table(name = "refresh_token_families")
 public class RefreshTokenFamilyEntity {
 
-    @Id private UUID id;
+    @Id
+    private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)

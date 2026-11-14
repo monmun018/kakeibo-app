@@ -71,13 +71,8 @@ public class NotificationProjectionConsumer {
      * @throws IllegalArgumentException if the routing key is unsupported or payload is malformed
      */
     public void consume(String routingKey, String payloadJson) {
-        // Step 1: Map and validate the incoming domain event into a structured NotificationProjection
         NotificationProjection projection = eventMapper.map(routingKey, payloadJson);
-
-        // Step 2: Idempotently project the notification via the application projection service
         ProjectionResult result = projectionService.project(projection);
-
-        // Step 3: Log the projection outcome without exposing sensitive user content
         log.info(
                 "Projected notification event: sourceEventId={}, type={}, result={}",
                 projection.sourceEventId(),

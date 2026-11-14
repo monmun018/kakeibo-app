@@ -219,6 +219,7 @@ public class MonthlySnapshotCommandService {
         private final NavigableMap<UUID, NavigableSet<YearMonth>> monthsByUser = new TreeMap<>();
         private final NavigableSet<UUID> purgeAllUsers = new TreeSet<>();
 
+        /** Adds non-null months to the user's deduplicated pending rebuild set. */
         void addMonths(UUID userId, Collection<YearMonth> months) {
             if (userId == null || months == null) {
                 return;
@@ -232,6 +233,10 @@ public class MonthlySnapshotCommandService {
             }
         }
 
+        /**
+         * Marks a full purge that supersedes previously scheduled month rebuilds for {@code userId}
+         * and retains only the supplied non-null months.
+         */
         void markPurgeAllAndAddMonths(UUID userId, Collection<YearMonth> months) {
             if (userId == null) {
                 return;
@@ -270,6 +275,7 @@ public class MonthlySnapshotCommandService {
             monthsByUser.remove(userId);
         }
 
+        /** Atomically pops {@code userId}'s pending work and runs either full purge or month rebuilds. */
         void flushForUser(UUID userId, MonthlySnapshotRepository repository) {
             boolean purgeAll = purgeAllUsers.remove(userId);
             NavigableSet<YearMonth> months = monthsByUser.remove(userId);
@@ -282,6 +288,7 @@ public class MonthlySnapshotCommandService {
             }
         }
 
+        /** Flushes pending rebuilds across all users in deterministic UUID order. */
         void flushAll(MonthlySnapshotRepository repository) {
             // Step 1: Collect all users with pending work in deterministic UUID order
             NavigableSet<UUID> users = new TreeSet<>(monthsByUser.keySet());

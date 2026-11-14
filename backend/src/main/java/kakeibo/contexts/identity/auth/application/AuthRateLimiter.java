@@ -115,10 +115,13 @@ public class AuthRateLimiter {
         return bucket != null && bucket.attemptCount() >= limit;
     }
 
-    /** Computes a positive, whole-second retry delay through the bucket's window boundary. */
+    /** Computes a positive, whole-second retry delay rounded up to the next second. */
     private long retryAfterSeconds(Bucket bucket, Instant now) {
+        final long millisPerSecond = 1_000L;
+        final long ceilingOffsetMillis = millisPerSecond - 1L;
+        final long minRetryAfterSeconds = 1L;
         long remainingMillis = Duration.between(now, bucket.windowStartedAt().plus(WINDOW)).toMillis();
-        return Math.max(1, (remainingMillis + 999) / 1_000);
+        return Math.max(minRetryAfterSeconds, (remainingMillis + ceilingOffsetMillis) / millisPerSecond);
     }
 
     /** Removes buckets whose fixed window has ended before admitting another attempt. */
