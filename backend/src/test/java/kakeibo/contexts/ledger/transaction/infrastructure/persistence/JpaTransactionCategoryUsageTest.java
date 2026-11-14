@@ -9,26 +9,26 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class JpaTransactionCategoryUsageTest {
-  private final TransactionJpaRepository transactions = mock(TransactionJpaRepository.class);
-  private final JpaTransactionCategoryUsage usage = new JpaTransactionCategoryUsage(transactions);
+    private final TransactionJpaRepository transactions = mock(TransactionJpaRepository.class);
+    private final JpaTransactionCategoryUsage usage = new JpaTransactionCategoryUsage(transactions);
 
-  @Test
-  void purgeDelegatesToTransactionOwner() {
-    UUID userId = UUID.randomUUID();
-    UUID categoryId = UUID.randomUUID();
+    @Test
+    void purgeDelegatesToTransactionOwner() {
+        UUID userId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
 
-    usage.purgeSoftDeletedForCategory(userId, categoryId);
+        usage.purgeSoftDeletedForCategory(userId, categoryId);
 
-    verify(transactions).deleteSoftDeletedByUserIdAndCategoryId(userId, categoryId);
-  }
+        verify(transactions).deleteSoftDeletedByUserIdAndCategoryId(userId, categoryId);
+    }
 
-  @Test
-  void activeUsageIsResolvedByTransactionOwner() {
-    UUID userId = UUID.randomUUID();
-    UUID categoryId = UUID.randomUUID();
-    when(transactions.existsActiveByUserIdAndCategoryId(userId, categoryId)).thenReturn(true);
+    @Test
+    void activeUsageIsResolvedByTransactionOwner() {
+        UUID userId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        when(transactions.existsActiveByUserIdAndCategoryId(userId, categoryId)).thenReturn(true);
 
-    assertThat(usage.hasActiveTransactionsForCategory(userId, categoryId)).isTrue();
-    verify(transactions).existsActiveByUserIdAndCategoryId(userId, categoryId);
-  }
+        assertThat(usage.hasActiveTransactionsForCategory(userId, categoryId)).isTrue();
+        verify(transactions).existsActiveByUserIdAndCategoryId(userId, categoryId);
+    }
 }

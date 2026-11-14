@@ -17,6 +17,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.UuidGenerator;
 
+/** JPA entity persisting monthly category budget targets in the {@code budgets} table. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -24,32 +25,32 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(name = "budgets")
 public class BudgetEntity {
 
-  @Id
-  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-  private UUID id;
+    @Id
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+    private UUID id;
 
-  @Column(name = "user_id", nullable = false)
-  private UUID userId;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "category_id", nullable = false)
-  private CategoryEntity category;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id", nullable = false)
+    private CategoryEntity category;
 
-  @Column(nullable = false)
-  private BigDecimal amount;
+    @Column(nullable = false)
+    private BigDecimal amount;
 
-  @Column(nullable = false)
-  private String period; // MONTHLY
+    @Column(nullable = false)
+    private String period; // MONTHLY
 
-  @Column(name = "start_date", nullable = false)
-  private LocalDate startDate; // First day of month
+    @Column(name = "start_date", nullable = false)
+    private LocalDate startDate; // First day of month
 
-  @Column(name = "end_date", nullable = false)
-  private LocalDate endDate; // Last day of month
+    @Column(name = "end_date", nullable = false)
+    private LocalDate endDate; // Last day of month
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 
-  @Column(name = "updated_at", nullable = false)
-  private OffsetDateTime updatedAt;
+    @Column(name = "updated_at", nullable = false)
+    private OffsetDateTime updatedAt;
 }

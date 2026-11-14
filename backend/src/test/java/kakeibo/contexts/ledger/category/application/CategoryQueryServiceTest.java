@@ -18,34 +18,33 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class CategoryQueryServiceTest {
-  @Mock private CategoryRepository categories;
-  @InjectMocks private CategoryQueryService queries;
+    @Mock private CategoryRepository categories;
+    @InjectMocks private CategoryQueryService queries;
 
-  @Test
-  void exposesListByUserQueryEntryPoint() throws NoSuchMethodException {
-    assertThat(
-            CategoryQueryService.class.getDeclaredMethod("listByUser", ListCategoriesQuery.class))
-        .isNotNull();
-  }
+    @Test
+    void exposesListByUserQueryEntryPoint() throws NoSuchMethodException {
+        var method = CategoryQueryService.class.getDeclaredMethod("listByUser", ListCategoriesQuery.class);
+        assertThat(method).isNotNull();
+    }
 
-  @Test
-  void listByUserPreservesCategoryResponseShape() {
-    UUID id = UUID.randomUUID();
-    UUID userId = UUID.randomUUID();
-    OffsetDateTime now = OffsetDateTime.parse("2026-08-12T00:00:00Z");
-    when(categories.findByUserId(userId))
-        .thenReturn(
-            List.of(
-                new Category(
-                    id, userId, "Food", CategoryType.EXPENSE, null, 1, null, null, now, now)));
+    @Test
+    void listByUserPreservesCategoryResponseShape() {
+        UUID id = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        OffsetDateTime now = OffsetDateTime.parse("2026-08-12T00:00:00Z");
+        when(categories.findByUserId(userId))
+                .thenReturn(
+                        List.of(
+                                new Category(
+                                        id, userId, "Food", CategoryType.EXPENSE, null, 1, null, null, now, now)));
 
-    assertThat(queries.listByUser(new ListCategoriesQuery(userId)))
-        .singleElement()
-        .satisfies(
-            result -> {
-              assertThat(result.id()).isEqualTo(id);
-              assertThat(result.icon()).isEqualTo("dots");
-              assertThat(result.color()).isEqualTo("#9ca3af");
-            });
-  }
+        assertThat(queries.listByUser(new ListCategoriesQuery(userId)))
+                .singleElement()
+                .satisfies(
+                        result -> {
+                            assertThat(result.id()).isEqualTo(id);
+                            assertThat(result.icon()).isEqualTo("dots");
+                            assertThat(result.color()).isEqualTo("#9ca3af");
+                        });
+    }
 }

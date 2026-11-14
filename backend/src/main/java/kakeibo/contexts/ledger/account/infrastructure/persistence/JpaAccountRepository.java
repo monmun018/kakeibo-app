@@ -14,117 +14,120 @@ import org.springframework.transaction.annotation.Transactional;
 /** Implements account aggregate persistence with JPA and Ledger ownership filters. */
 @Repository
 public class JpaAccountRepository implements AccountRepository {
-  private final EntityManager entityManager;
-  private final AccountJpaRepository accounts;
+    private final EntityManager entityManager;
+    private final AccountJpaRepository accounts;
 
-  /** Creates the JPA-backed account repository. */
-  public JpaAccountRepository(EntityManager entityManager, AccountJpaRepository accounts) {
-    this.entityManager = entityManager;
-    this.accounts = accounts;
-  }
-
-  @Override
-  @Transactional
-  public WalletAccount create(WalletAccount account) {
-    AccountEntity entity = new AccountEntity();
-    copyAll(account, entity);
-    entityManager.persist(entity);
-    return WalletAccountMapper.toDomain(entity);
-  }
-
-  @Override
-  @Transactional(readOnly = true)
-  public WalletAccount requireOwned(UUID userId, UUID accountId) {
-    AccountEntity entity = requireEntity(accountId);
-    if (!entity.getUserId().equals(userId)) {
-      throw new NotFoundException("Account not found");
+    /** Creates the JPA-backed account repository. */
+    public JpaAccountRepository(EntityManager entityManager, AccountJpaRepository accounts) {
+        this.entityManager = entityManager;
+        this.accounts = accounts;
     }
-    return WalletAccountMapper.toDomain(entity);
-  }
 
-  @Override
-  @Transactional(readOnly = true)
-  public java.util.Optional<WalletAccount> findOwned(UUID userId, UUID accountId) {
-    return accounts.findByIdAndUserId(accountId, userId).map(WalletAccountMapper::toDomain);
-  }
-
-  @Override
-  @Transactional(readOnly = true)
-  public WalletAccount requireById(UUID accountId) {
-    return WalletAccountMapper.toDomain(requireEntity(accountId));
-  }
-
-  @Override
-  @Transactional(readOnly = true)
-  public List<WalletAccount> findByUserId(UUID userId) {
-    return accounts.findByUserId(userId).stream().map(WalletAccountMapper::toDomain).toList();
-  }
-
-  @Override
-  @Transactional(readOnly = true)
-  public List<WalletAccount> findByUserIdAndStatus(UUID userId, String status) {
-    List<AccountEntity> entities;
-    if ("active".equalsIgnoreCase(status)) {
-      entities = accounts.findByUserIdAndArchivedAtIsNull(userId);
-    } else if ("archived".equalsIgnoreCase(status)) {
-      entities = accounts.findByUserIdAndArchivedAtIsNotNull(userId);
-    } else {
-      entities = accounts.findByUserId(userId);
+    @Override
+    @Transactional
+    public WalletAccount create(WalletAccount account) {
+        AccountEntity entity = new AccountEntity();
+        copyAll(account, entity);
+        entityManager.persist(entity);
+        return WalletAccountMapper.toDomain(entity);
     }
-    return entities.stream().map(WalletAccountMapper::toDomain).toList();
-  }
 
-  @Override
-  @Transactional
-  public WalletAccount save(WalletAccount account) {
-    AccountEntity entity = requireEntity(account.id());
-    WalletAccountMapper.copyToEntity(account, entity);
-    return WalletAccountMapper.toDomain(accounts.save(entity));
-  }
-
-  @Override
-  @Transactional
-  public void lockAccountsForUpdate(UUID userId, List<UUID> accountIds) {
-    if (accountIds == null || accountIds.isEmpty()) {
-      return;
+    @Override
+    @Transactional(readOnly = true)
+    public WalletAccount requireOwned(UUID userId, UUID accountId) {
+        AccountEntity entity = requireEntity(accountId);
+        if (!entity.getUserId().equals(userId)) {
+            throw new NotFoundException("Account not found");
+        }
+        return WalletAccountMapper.toDomain(entity);
     }
-    List<UUID> sortedIds = accountIds.stream().sorted().distinct().toList();
-    List<?> lockedIds =
-        entityManager
-            .createNativeQuery(
-                "SELECT id FROM accounts WHERE user_id = :userId AND id IN (:ids) ORDER BY id FOR UPDATE")
-            .setParameter("userId", userId)
-            .setParameter("ids", sortedIds)
-            .getResultList();
-    for (Object rawId : lockedIds) {
-      AccountEntity entity = entityManager.find(AccountEntity.class, rawId);
-      if (entity != null) {
-        entityManager.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
-      }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<WalletAccount> findOwned(UUID userId, UUID accountId) {
+        return accounts.findByIdAndUserId(accountId, userId).map(WalletAccountMapper::toDomain);
     }
-  }
 
-  @Override
-  @Transactional
-  public void deleteOwned(UUID userId, UUID accountId) {
-    AccountEntity entity = requireEntity(accountId);
-    if (!entity.getUserId().equals(userId)) {
-      throw new NotFoundException("Account not found");
+    @Override
+    @Transactional(readOnly = true)
+    public WalletAccount requireById(UUID accountId) {
+        return WalletAccountMapper.toDomain(requireEntity(accountId));
     }
-    accounts.delete(entity);
-  }
 
-  /** Resolves the persistence row or raises the stable account-not-found contract. */
-  private AccountEntity requireEntity(UUID accountId) {
-    return accounts
-        .findById(accountId)
-        .orElseThrow(() -> new NotFoundException("Account not found"));
-  }
+    @Override
+    @Transactional(readOnly = true)
+    public List<WalletAccount> findByUserId(UUID userId) {
+        return accounts.findByUserId(userId).stream().map(WalletAccountMapper::toDomain).toList();
+    }
 
-  /** Copies every account field when inserting a new aggregate. */
-  private void copyAll(WalletAccount account, AccountEntity entity) {
-    entity.setUserId(account.userId());
-    entity.setCreatedAt(account.createdAt());
-    WalletAccountMapper.copyToEntity(account, entity);
-  }
+    private static final String STATUS_ACTIVE = "active";
+    private static final String STATUS_ARCHIVED = "archived";
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<WalletAccount> findByUserIdAndStatus(UUID userId, String status) {
+        List<AccountEntity> entities;
+        if (STATUS_ACTIVE.equalsIgnoreCase(status)) {
+            entities = accounts.findByUserIdAndArchivedAtIsNull(userId);
+        } else if (STATUS_ARCHIVED.equalsIgnoreCase(status)) {
+            entities = accounts.findByUserIdAndArchivedAtIsNotNull(userId);
+        } else {
+            entities = accounts.findByUserId(userId);
+        }
+        return entities.stream().map(WalletAccountMapper::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
+    public WalletAccount save(WalletAccount account) {
+        AccountEntity entity = requireEntity(account.id());
+        WalletAccountMapper.copyToEntity(account, entity);
+        return WalletAccountMapper.toDomain(accounts.save(entity));
+    }
+
+    @Override
+    @Transactional
+    public void lockAccountsForUpdate(UUID userId, List<UUID> accountIds) {
+        if (accountIds == null || accountIds.isEmpty()) {
+            return;
+        }
+        List<UUID> sortedIds = accountIds.stream().sorted().distinct().toList();
+        List<?> lockedIds =
+                entityManager
+                        .createNativeQuery(
+                                "SELECT id FROM accounts WHERE user_id = :userId AND id IN (:ids) ORDER BY id FOR UPDATE")
+                        .setParameter("userId", userId)
+                        .setParameter("ids", sortedIds)
+                        .getResultList();
+        for (Object rawId : lockedIds) {
+            AccountEntity entity = entityManager.find(AccountEntity.class, rawId);
+            if (entity != null) {
+                entityManager.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
+            }
+        }
+    }
+
+    @Override
+    @Transactional
+    public void deleteOwned(UUID userId, UUID accountId) {
+        AccountEntity entity = requireEntity(accountId);
+        if (!entity.getUserId().equals(userId)) {
+            throw new NotFoundException("Account not found");
+        }
+        accounts.delete(entity);
+    }
+
+    /** Resolves the persistence row or raises the stable account-not-found contract. */
+    private AccountEntity requireEntity(UUID accountId) {
+        return accounts
+                .findById(accountId)
+                .orElseThrow(() -> new NotFoundException("Account not found"));
+    }
+
+    /** Copies every account field when inserting a new aggregate. */
+    private void copyAll(WalletAccount account, AccountEntity entity) {
+        entity.setUserId(account.userId());
+        entity.setCreatedAt(account.createdAt());
+        WalletAccountMapper.copyToEntity(account, entity);
+    }
 }
