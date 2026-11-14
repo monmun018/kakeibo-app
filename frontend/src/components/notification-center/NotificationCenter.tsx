@@ -18,21 +18,19 @@ import Link from "next/link";
 import React, { useCallback, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "../i18n-provider";
-import { resolveNotificationPresentation } from "../../features/notifications/presentation";
-import type {
-  Notification,
-  NotificationCategory,
-  NotificationFilter,
-  NotificationType,
-} from "../../features/notifications/model";
 import {
   notificationKeys,
+  resolveNotificationPresentation,
   useDismissAllNotificationsMutation,
   useDismissNotificationMutation,
   useMarkAllNotificationsAsReadMutation,
   useMarkNotificationAsReadMutation,
   useNotifications,
-} from "../../features/notifications/queries";
+  type Notification,
+  type NotificationCategory,
+  type NotificationFilter,
+  type NotificationType,
+} from "../../features/notifications";
 import { useNotificationCenter } from "./notification-center-provider";
 
 function formatRelativeTime(

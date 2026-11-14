@@ -132,6 +132,43 @@ function importsFeature(fromRelPath: string, specifier: string): boolean {
   return false;
 }
 
+function resolveFeatureImportTarget(fromRelPath: string, specifier: string): string | null {
+  if (specifier.startsWith("@/features/")) {
+    return specifier.slice(2);
+  }
+  if (specifier.startsWith(".")) {
+    const fromDir = path.dirname(fromRelPath);
+    const resolvedRel = slash(path.normalize(path.join(fromDir, specifier)));
+    if (resolvedRel.startsWith("features/")) {
+      return resolvedRel;
+    }
+  }
+  return null;
+}
+
+function isDeepCrossFeatureImport(fromRelPath: string, specifier: string): boolean {
+  const target = resolveFeatureImportTarget(fromRelPath, specifier);
+  if (!target) {
+    return false;
+  }
+  const targetParts = target.split("/");
+  const targetFeature = targetParts[1];
+  if (!targetFeature || targetParts.length <= 2) {
+    return false;
+  }
+  if (
+    targetParts.length === 3 &&
+    (targetParts[2] === "index" || targetParts[2] === "index.ts" || targetParts[2] === "index.tsx")
+  ) {
+    return false;
+  }
+  const fromParts = fromRelPath.split("/");
+  if (fromParts[0] === "features" && fromParts[1] === targetFeature) {
+    return false;
+  }
+  return true;
+}
+
 describe("frontend source boundaries", () => {
   const allProductionSourceFiles = walk(SRC);
 
@@ -219,6 +256,37 @@ describe("frontend source boundaries", () => {
       for (const spec of specifiers) {
         if (importsFeature(relPath, spec)) {
           violations.push(`${relPath} imports ${spec}`);
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("enforces feature barrel entry points (features/<feature>/index.ts) for imports outside a feature", () => {
+    const featuresDir = path.join(SRC, "features");
+    const featureFolders = fs
+      .readdirSync(featuresDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+
+    for (const feature of featureFolders) {
+      const barrelPath = path.join(featuresDir, feature, "index.ts");
+      expect(fs.existsSync(barrelPath), `missing barrel entry point: features/${feature}/index.ts`).toBe(
+        true,
+      );
+    }
+
+    const violations: string[] = [];
+
+    for (const absolutePath of allProductionSourceFiles) {
+      const relPath = relative(absolutePath);
+      const parsed = sourceFile(absolutePath);
+      const specifiers = moduleSpecifiersFromSource(parsed);
+
+      for (const spec of specifiers) {
+        if (isDeepCrossFeatureImport(relPath, spec)) {
+          violations.push(`${relPath} deep-imports ${spec}`);
         }
       }
     }

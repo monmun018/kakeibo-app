@@ -22,7 +22,7 @@ import { MoneyText } from "../../../components/ui/money-text";
 import { getCategoryIcon } from "../../../lib/category-icons";
 import { cn } from "../../../lib/cn";
 import { generateUuid } from "../../../lib/uuid";
-import { createBackupJob, downloadBackupZip, getBackupJob } from "../../backup/api";
+import { createBackupJob, downloadBackupZip, getBackupJob } from "../../backup";
 import { useAccountDeletionPreview, useDeleteAccountMutation } from "../queries";
 import type { Account, AccountTransferPolicy, DeleteAccountInput } from "../model";
 

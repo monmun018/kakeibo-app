@@ -20,11 +20,12 @@ describe("Phase 3 shared UI adoption", () => {
 
   it("uses canonical primitives in Transactions and Calendar", () => {
     const transactions = source("src/features/transactions/TransactionsScreen.tsx");
+    const transactionsFeedList = source("src/features/transactions/components/TransactionsFeedList.tsx");
     const calendar = source("src/features/calendar/CalendarScreen.tsx");
     const dayDetail = source("src/features/calendar/components/DayDetailPanel.tsx");
 
     expect(transactions).toContain("hooks/use-page-header");
-    expect(transactions).toContain("components/ui/transaction-row");
+    expect(transactionsFeedList).toContain("components/ui/transaction-row");
     expect(transactions).toContain("components/ui/empty-state");
     expect(calendar).toContain("hooks/use-page-header");
     expect(dayDetail).toContain("ui/transaction-row");

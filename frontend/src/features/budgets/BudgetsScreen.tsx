@@ -21,7 +21,7 @@ import { extractErrorMessage } from "../../lib/api-error";
 import { monthKey } from "../../lib/date-utils";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { useBudgets, useSaveBudgetMutation } from "./queries";
-import { useUserSettings } from "../settings/queries";
+import { useUserSettings } from "../settings";
 import {
   useCategories,
   useCreateCategoryMutation,

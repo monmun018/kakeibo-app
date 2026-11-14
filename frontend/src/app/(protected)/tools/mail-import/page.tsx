@@ -6,9 +6,11 @@ import { Breadcrumb } from "../../../../components/breadcrumb";
 import { useI18n } from "../../../../components/i18n-provider";
 import { SegmentedTabs } from "../../../../components/ui/segmented-tabs";
 import { usePageHeader } from "../../../../hooks/use-page-header";
-import { MailCandidateQueue } from "../../../../features/mail-import/MailCandidateQueue";
-import { MailImportHistoryScreen } from "../../../../features/mail-import/MailImportHistoryScreen";
-import { MailImportOnboarding } from "../../../../features/mail-import/MailImportOnboarding";
+import {
+  MailCandidateQueue,
+  MailImportHistoryScreen,
+  MailImportOnboarding,
+} from "../../../../features/mail-import";
 
 export default function MailImportPage() {
   const { t } = useI18n();

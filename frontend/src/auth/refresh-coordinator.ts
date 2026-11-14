@@ -122,13 +122,12 @@ export class RefreshCoordinator {
     refresh: (latest: WebSession, signal: AbortSignal) => Promise<WebSession>,
   ): Promise<WebSession> {
     const controller = new AbortController();
-    let timer: ReturnType<typeof setInterval> | undefined;
     let rejectExtension!: (error: unknown) => void;
     const extensionFailure = new Promise<never>((_, reject) => {
       rejectExtension = reject;
     });
     let extending = false;
-    timer = setInterval(
+    const timer = setInterval(
       () => {
         if (extending) return;
         extending = true;

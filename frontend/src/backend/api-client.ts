@@ -62,7 +62,9 @@ export function createBackendFetch(deps: Dependencies) {
       return { response, snapshot };
     };
     try {
-      let { response, snapshot } = await call({});
+      const firstAttempt = await call({});
+      let { response } = firstAttempt;
+      const { snapshot } = firstAttempt;
       if (response.status === 502 || response.status === 503) return unavailable();
       if (response.status !== 401) return response;
       ({ response } = await call({ forceRefresh: true, observedVersion: snapshot.tokenVersion }));
