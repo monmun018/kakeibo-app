@@ -22,7 +22,7 @@ import kakeibo.contexts.receipt.application.ReceiptQueryService.BoundingBoxResul
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDraftResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptEvidenceResult;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
-import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
+import kakeibo.contexts.receipt.domain.ReceiptConfirmCommand;
 import kakeibo.platform.security.UserPrincipal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -4,7 +4,7 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.contexts.receipt.domain.ReceiptState;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;

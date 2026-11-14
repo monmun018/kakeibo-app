@@ -8,7 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptUploadIntentStatus;
+import kakeibo.contexts.receipt.domain.ReceiptUploadIntentStatus;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;

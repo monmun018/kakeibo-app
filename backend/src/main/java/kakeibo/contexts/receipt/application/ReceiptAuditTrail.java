@@ -6,9 +6,9 @@ import java.util.Objects;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.OcrAuditMetadata;
 import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParserAuditMetadata;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
-import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.domain.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.ReceiptSession;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 

@@ -3,7 +3,7 @@ package kakeibo.contexts.receipt.infrastructure.messaging;
 import java.time.OffsetDateTime;
 import java.util.List;
 import kakeibo.contexts.receipt.application.ReceiptEventRepository;
-import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
+import kakeibo.contexts.receipt.domain.ReceiptEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;

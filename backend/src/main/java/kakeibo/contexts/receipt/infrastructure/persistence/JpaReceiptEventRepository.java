@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptEventRepository;
-import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
+import kakeibo.contexts.receipt.domain.ReceiptEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;

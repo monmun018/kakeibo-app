@@ -4,7 +4,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.domain.ReceiptSession;
+import kakeibo.contexts.receipt.domain.ReceiptSessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -12,8 +13,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class JpaReceiptSessionRepository
-        implements kakeibo.contexts.receipt.application.ReceiptSessionRepository {
-    private final ReceiptSessionRepository repository;
+        implements ReceiptSessionRepository {
+    private final ReceiptSessionJpaRepository repository;
     private final ReceiptPersistenceMapper mapper;
 
     @Override

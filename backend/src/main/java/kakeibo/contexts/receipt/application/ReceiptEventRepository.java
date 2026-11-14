@@ -3,7 +3,7 @@ package kakeibo.contexts.receipt.application;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
+import kakeibo.contexts.receipt.domain.ReceiptEvent;
 
 /** Port interface for persisting and loading {@link ReceiptEvent} outbox stream records. */
 public interface ReceiptEventRepository {

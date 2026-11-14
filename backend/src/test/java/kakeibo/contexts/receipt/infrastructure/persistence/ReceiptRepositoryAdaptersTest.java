@@ -9,17 +9,17 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraftCorrection;
-import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
-import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.domain.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.ReceiptDraftCorrection;
+import kakeibo.contexts.receipt.domain.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.ReceiptSession;
 import org.junit.jupiter.api.Test;
 
 class ReceiptRepositoryAdaptersTest {
 
     @Test
     void sessionRepositoryReturnsDatabaseGeneratedIdentity() {
-        ReceiptSessionRepository repository = mock(ReceiptSessionRepository.class);
+        ReceiptSessionJpaRepository repository = mock(ReceiptSessionJpaRepository.class);
         ReceiptPersistenceMapper mapper = new ReceiptPersistenceMapper();
         UUID generatedId = UUID.fromString("51000000-0000-0000-0000-000000000001");
         when(repository.save(any(ReceiptSessionEntity.class)))
@@ -46,8 +46,8 @@ class ReceiptRepositoryAdaptersTest {
 
     @Test
     void jobRepositoryMapsLockedJobToFrameworkFreeState() {
-        ReceiptProcessingJobRepository jobs = mock(ReceiptProcessingJobRepository.class);
-        ReceiptSessionRepository sessions = mock(ReceiptSessionRepository.class);
+        ReceiptProcessingJobJpaRepository jobs = mock(ReceiptProcessingJobJpaRepository.class);
+        ReceiptSessionJpaRepository sessions = mock(ReceiptSessionJpaRepository.class);
         ReceiptPersistenceMapper mapper = new ReceiptPersistenceMapper();
         UUID jobId = UUID.fromString("52000000-0000-0000-0000-000000000001");
         UUID receiptId = UUID.fromString("52000000-0000-0000-0000-000000000002");
@@ -73,9 +73,9 @@ class ReceiptRepositoryAdaptersTest {
 
     @Test
     void draftCorrectionRepositoryPersistsOnlyCorrectionHistory() {
-        ReceiptDraftCorrectionRepository corrections = mock(ReceiptDraftCorrectionRepository.class);
+        ReceiptDraftCorrectionJpaRepository corrections = mock(ReceiptDraftCorrectionJpaRepository.class);
         ReceiptDraftJpaRepository drafts = mock(ReceiptDraftJpaRepository.class);
-        ReceiptSessionRepository sessions = mock(ReceiptSessionRepository.class);
+        ReceiptSessionJpaRepository sessions = mock(ReceiptSessionJpaRepository.class);
         ReceiptPersistenceMapper mapper = new ReceiptPersistenceMapper();
         UUID correctionId = UUID.fromString("53000000-0000-0000-0000-000000000001");
         UUID draftId = UUID.fromString("53000000-0000-0000-0000-000000000002");

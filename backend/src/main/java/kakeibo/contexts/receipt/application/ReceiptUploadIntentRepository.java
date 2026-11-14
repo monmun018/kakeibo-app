@@ -3,7 +3,7 @@ package kakeibo.contexts.receipt.application;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptUploadIntent;
+import kakeibo.contexts.receipt.domain.ReceiptUploadIntent;
 
 /** Port interface for persisting and loading {@link ReceiptUploadIntent} records. */
 public interface ReceiptUploadIntentRepository {

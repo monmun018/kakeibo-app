@@ -20,9 +20,9 @@ import kakeibo.contexts.receipt.application.ReceiptCommandService.DraftItemPatch
 import kakeibo.contexts.receipt.application.ReceiptCommandService.IdempotencyConflictException;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.ReceiptConflictException;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftPatchCommand;
-import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.contexts.receipt.domain.ReceiptConfirmCommand;
+import kakeibo.contexts.receipt.domain.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.ReceiptState;
 import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptJpaRepository;
 import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptPostingJpaRepository;
 import org.junit.jupiter.api.AfterEach;

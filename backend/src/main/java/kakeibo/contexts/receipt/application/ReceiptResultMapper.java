@@ -18,16 +18,16 @@ import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDraftResu
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptEvidenceResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptListItemResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.WarningResult;
-import kakeibo.contexts.receipt.domain.model.Receipt;
-import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraftItem;
-import kakeibo.contexts.receipt.domain.model.ReceiptEvidence;
-import kakeibo.contexts.receipt.domain.model.ReceiptPage;
-import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
-import kakeibo.contexts.receipt.domain.model.ReceiptRun;
-import kakeibo.contexts.receipt.domain.model.ReceiptSession;
-import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.contexts.receipt.domain.Receipt;
+import kakeibo.contexts.receipt.domain.ReceiptAsset;
+import kakeibo.contexts.receipt.domain.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.ReceiptDraftItem;
+import kakeibo.contexts.receipt.domain.ReceiptEvidence;
+import kakeibo.contexts.receipt.domain.ReceiptPage;
+import kakeibo.contexts.receipt.domain.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.ReceiptRun;
+import kakeibo.contexts.receipt.domain.ReceiptSession;
+import kakeibo.contexts.receipt.domain.ReceiptState;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 

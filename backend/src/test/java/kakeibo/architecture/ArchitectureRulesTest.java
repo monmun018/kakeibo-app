@@ -217,6 +217,10 @@ class ArchitectureRulesTest {
             noClasses().should().resideInAPackage("kakeibo.contexts.receipt.workflow..");
 
     @ArchTest
+    static final ArchRule no_legacy_receipt_domain_model_package =
+            noClasses().should().resideInAPackage("kakeibo.contexts.receipt.domain.model..");
+
+    @ArchTest
     static final ArchRule no_legacy_imports_layer_first_packages =
             noClasses()
                     .should()

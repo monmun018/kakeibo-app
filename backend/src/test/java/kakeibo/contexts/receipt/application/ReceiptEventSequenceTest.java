@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
+import kakeibo.contexts.receipt.domain.ReceiptEvent;
 import kakeibo.contexts.receipt.infrastructure.messaging.ReceiptEventOutboxPublisher;
 import kakeibo.contexts.receipt.infrastructure.messaging.ReceiptOcrRabbitConfig;
 import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptEventRepository;

@@ -4,7 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.ReceiptProcessingJob;
 
 /** Persists and claims Receipt processing attempts. */
 public interface ReceiptJobRepository {

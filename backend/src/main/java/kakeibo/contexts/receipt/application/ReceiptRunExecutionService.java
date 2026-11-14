@@ -24,10 +24,12 @@ import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.OcrProcessingRes
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.StoredReceiptFile;
 import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort;
 import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedReceiptResult;
-import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
-import kakeibo.contexts.receipt.domain.model.ReceiptPage;
-import kakeibo.contexts.receipt.domain.model.ReceiptRun;
-import kakeibo.contexts.receipt.domain.model.ReceiptRunStage;
+import kakeibo.contexts.receipt.domain.ReceiptAsset;
+import kakeibo.contexts.receipt.domain.ReceiptAssetRepository;
+import kakeibo.contexts.receipt.domain.ReceiptPage;
+import kakeibo.contexts.receipt.domain.ReceiptPageRepository;
+import kakeibo.contexts.receipt.domain.ReceiptRun;
+import kakeibo.contexts.receipt.domain.ReceiptRunStage;
 import kakeibo.platform.id.UuidGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
