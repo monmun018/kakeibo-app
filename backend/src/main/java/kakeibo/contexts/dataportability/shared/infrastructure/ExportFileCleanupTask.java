@@ -17,108 +17,108 @@ import org.springframework.stereotype.Component;
 @Component
 public class ExportFileCleanupTask {
 
-  private static final Logger log = LoggerFactory.getLogger(ExportFileCleanupTask.class);
-  private static final int CLEANUP_BATCH_SIZE = 50;
+    private static final Logger log = LoggerFactory.getLogger(ExportFileCleanupTask.class);
+    private static final int CLEANUP_BATCH_SIZE = 50;
 
-  private final ExportJobRepository exportJobs;
-  private final CsvImportSessionRepository importSessions;
-  private final RestoreSessionRepository restoreSessions;
-  private final ExportFileStorage fileStorage;
+    private final ExportJobRepository exportJobs;
+    private final CsvImportSessionRepository importSessions;
+    private final RestoreSessionRepository restoreSessions;
+    private final ExportFileStorage fileStorage;
 
-  /** Constructs the cleanup task with repositories and file storage. */
-  public ExportFileCleanupTask(
-      ExportJobRepository exportJobs,
-      CsvImportSessionRepository importSessions,
-      RestoreSessionRepository restoreSessions,
-      ExportFileStorage fileStorage) {
-    this.exportJobs = exportJobs;
-    this.importSessions = importSessions;
-    this.restoreSessions = restoreSessions;
-    this.fileStorage = fileStorage;
-  }
-
-  /** Hourly scheduled job to purge expired export and import files. */
-  @Scheduled(cron = "${kakeibo.export.cleanup-cron:0 0 * * * *}")
-  public void purgeExpiredFiles() {
-    purgeExpiredExports();
-    purgeExpiredImportSessions();
-    purgeExpiredRestoreSessions();
-  }
-
-  /** Purges expired export jobs and their generated files. */
-  public void purgeExpiredExports() {
-    OffsetDateTime now = OffsetDateTime.now();
-    List<ExportJob> expiredJobs = exportJobs.findExpiredJobs(now, CLEANUP_BATCH_SIZE);
-
-    if (expiredJobs.isEmpty()) {
-      return;
+    /** Constructs the cleanup task with repositories and file storage. */
+    public ExportFileCleanupTask(
+            ExportJobRepository exportJobs,
+            CsvImportSessionRepository importSessions,
+            RestoreSessionRepository restoreSessions,
+            ExportFileStorage fileStorage) {
+        this.exportJobs = exportJobs;
+        this.importSessions = importSessions;
+        this.restoreSessions = restoreSessions;
+        this.fileStorage = fileStorage;
     }
 
-    log.info("Found {} expired export jobs for cleanup", expiredJobs.size());
-    for (ExportJob job : expiredJobs) {
-      try {
-        if (job.filePath() != null) {
-          fileStorage.deleteIfExists(job.filePath());
+    /** Hourly scheduled job to purge expired export and import files. */
+    @Scheduled(cron = "${kakeibo.export.cleanup-cron:0 0 * * * *}")
+    public void purgeExpiredFiles() {
+        purgeExpiredExports();
+        purgeExpiredImportSessions();
+        purgeExpiredRestoreSessions();
+    }
+
+    /** Purges expired export jobs and their generated files. */
+    public void purgeExpiredExports() {
+        OffsetDateTime now = OffsetDateTime.now();
+        List<ExportJob> expiredJobs = exportJobs.findExpiredJobs(now, CLEANUP_BATCH_SIZE);
+
+        if (expiredJobs.isEmpty()) {
+            return;
         }
-        ExportJob updated = job.markExpired();
-        exportJobs.save(updated);
-      } catch (Exception ex) {
-        log.warn("Failed to clean up expired export job [id={}]", job.id(), ex);
-      }
-    }
-  }
 
-  /** Purges expired CSV import sessions and their uploaded payloads and error reports. */
-  public void purgeExpiredImportSessions() {
-    OffsetDateTime now = OffsetDateTime.now();
-    List<CsvImportSession> expiredSessions =
-        importSessions.findExpiredSessions(now, CLEANUP_BATCH_SIZE);
-
-    if (expiredSessions.isEmpty()) {
-      return;
-    }
-
-    log.info("Found {} expired CSV import sessions for cleanup", expiredSessions.size());
-    for (CsvImportSession session : expiredSessions) {
-      try {
-        // Step 1: Remove persisted raw payload file if present
-        if (session.rawPayloadPath() != null) {
-          fileStorage.deleteIfExists(session.rawPayloadPath());
+        log.info("Found {} expired export jobs for cleanup", expiredJobs.size());
+        for (ExportJob job : expiredJobs) {
+            try {
+                if (job.filePath() != null) {
+                    fileStorage.deleteIfExists(job.filePath());
+                }
+                ExportJob updated = job.markExpired();
+                exportJobs.save(updated);
+            } catch (Exception ex) {
+                log.warn("Failed to clean up expired export job [id={}]", job.id(), ex);
+            }
         }
-        // Step 2: Remove generated error report file if present
-        if (session.errorReportPath() != null) {
-          fileStorage.deleteIfExists(session.errorReportPath());
+    }
+
+    /** Purges expired CSV import sessions and their uploaded payloads and error reports. */
+    public void purgeExpiredImportSessions() {
+        OffsetDateTime now = OffsetDateTime.now();
+        List<CsvImportSession> expiredSessions =
+                importSessions.findExpiredSessions(now, CLEANUP_BATCH_SIZE);
+
+        if (expiredSessions.isEmpty()) {
+            return;
         }
-        // Step 3: Transition session status to EXPIRED and clear file paths
-        CsvImportSession updated = session.markExpired();
-        importSessions.save(updated);
-      } catch (Exception ex) {
-        log.warn("Failed to clean up expired CSV import session [id={}]", session.id(), ex);
-      }
-    }
-  }
 
-  /** Purges expired restore sessions and their temporary uploaded ZIP files. */
-  public void purgeExpiredRestoreSessions() {
-    OffsetDateTime now = OffsetDateTime.now();
-    List<RestoreSession> expiredSessions =
-        restoreSessions.findExpiredSessions(now, CLEANUP_BATCH_SIZE);
-
-    if (expiredSessions.isEmpty()) {
-      return;
-    }
-
-    log.info("Found {} expired restore sessions for cleanup", expiredSessions.size());
-    for (RestoreSession session : expiredSessions) {
-      try {
-        if (session.filePath() != null) {
-          fileStorage.deleteIfExists(session.filePath());
+        log.info("Found {} expired CSV import sessions for cleanup", expiredSessions.size());
+        for (CsvImportSession session : expiredSessions) {
+            try {
+                // Step 1: Remove persisted raw payload file if present
+                if (session.rawPayloadPath() != null) {
+                    fileStorage.deleteIfExists(session.rawPayloadPath());
+                }
+                // Step 2: Remove generated error report file if present
+                if (session.errorReportPath() != null) {
+                    fileStorage.deleteIfExists(session.errorReportPath());
+                }
+                // Step 3: Transition session status to EXPIRED and clear file paths
+                CsvImportSession updated = session.markExpired();
+                importSessions.save(updated);
+            } catch (Exception ex) {
+                log.warn("Failed to clean up expired CSV import session [id={}]", session.id(), ex);
+            }
         }
-        RestoreSession updated = session.markExpired();
-        restoreSessions.save(updated);
-      } catch (Exception ex) {
-        log.warn("Failed to clean up expired restore session [id={}]", session.id(), ex);
-      }
     }
-  }
+
+    /** Purges expired restore sessions and their temporary uploaded ZIP files. */
+    public void purgeExpiredRestoreSessions() {
+        OffsetDateTime now = OffsetDateTime.now();
+        List<RestoreSession> expiredSessions =
+                restoreSessions.findExpiredSessions(now, CLEANUP_BATCH_SIZE);
+
+        if (expiredSessions.isEmpty()) {
+            return;
+        }
+
+        log.info("Found {} expired restore sessions for cleanup", expiredSessions.size());
+        for (RestoreSession session : expiredSessions) {
+            try {
+                if (session.filePath() != null) {
+                    fileStorage.deleteIfExists(session.filePath());
+                }
+                RestoreSession updated = session.markExpired();
+                restoreSessions.save(updated);
+            } catch (Exception ex) {
+                log.warn("Failed to clean up expired restore session [id={}]", session.id(), ex);
+            }
+        }
+    }
 }

@@ -16,44 +16,44 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class BackupExportService {
 
-  private static final int DEFAULT_TTL_HOURS = 24;
+    private static final int DEFAULT_TTL_HOURS = 24;
 
-  private final ExportJobRepository exportJobs;
+    private final ExportJobRepository exportJobs;
 
-  /** Constructs the backup export service. */
-  public BackupExportService(ExportJobRepository exportJobs) {
-    this.exportJobs = exportJobs;
-  }
+    /** Constructs the backup export service. */
+    public BackupExportService(ExportJobRepository exportJobs) {
+        this.exportJobs = exportJobs;
+    }
 
-  /**
-   * Enqueues an asynchronous full backup export job.
-   *
-   * @param userId the user requesting the backup
-   * @return the created queued ExportJob
-   */
-  @Transactional
-  public ExportJob queueBackup(UUID userId) {
-    OffsetDateTime now = OffsetDateTime.now();
-    OffsetDateTime expiresAt = now.plusHours(DEFAULT_TTL_HOURS);
+    /**
+     * Enqueues an asynchronous full backup export job.
+     *
+     * @param userId the user requesting the backup
+     * @return the created queued ExportJob
+     */
+    @Transactional
+    public ExportJob queueBackup(UUID userId) {
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime expiresAt = now.plusHours(DEFAULT_TTL_HOURS);
 
-    ExportJob job =
-        new ExportJob(
-            UuidGenerator.nextUuid(),
-            userId,
-            ExportType.BACKUP,
-            ExportFormat.JSON_ZIP,
-            ExportScope.ALL,
-            "{}",
-            ExportStatus.QUEUED,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            expiresAt,
-            now);
+        ExportJob job =
+                new ExportJob(
+                        UuidGenerator.nextUuid(),
+                        userId,
+                        ExportType.BACKUP,
+                        ExportFormat.JSON_ZIP,
+                        ExportScope.ALL,
+                        "{}",
+                        ExportStatus.QUEUED,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        expiresAt,
+                        now);
 
-    return exportJobs.save(job);
-  }
+        return exportJobs.save(job);
+    }
 }

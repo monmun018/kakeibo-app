@@ -11,48 +11,6 @@
     and verify with ./gradlew checkstyleMain checkstyleTest.
 -->
 <suppressions>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]BackupExportService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]RestoreCommandService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]RestoreQueryService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]domain[\\/]BackupManifest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]domain[\\/]RestoreSession\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]domain[\\/]RestoreSessionRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]BackupAccountDeletionVerifier\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]BackupRestoreExecutor\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]JsonBackupReader\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]JsonBackupWriter\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]RestoreSourceCleanupTask\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]persistence[\\/]JpaRestoreSessionRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]persistence[\\/]RestoreSessionEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]persistence[\\/]RestoreSessionJpaRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]application[\\/]CsvExportService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]application[\\/]CsvImportCommandService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]application[\\/]CsvImportQueryService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]domain[\\/]CsvColumnMapping\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]domain[\\/]CsvImportSession\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]domain[\\/]CsvImportSessionRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]ColumnAutoDetector\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]CsvTransactionReader\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]CsvTransactionWriter\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]ErrorReportCsvWriter\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]XlsxTransactionWriter\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]persistence[\\/]CsvImportSessionEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]persistence[\\/]CsvImportSessionJpaRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]persistence[\\/]JpaCsvImportSessionRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]application[\\/]ExportJobCompletedV1\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]application[\\/]ExportJobCompletionService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]application[\\/]ExportJobEvents\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]application[\\/]ExportJobFailedV1\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]domain[\\/]ExportFormat\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]domain[\\/]ExportJob\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]domain[\\/]ExportJobRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]ExportFileCleanupTask\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]ExportFileStorage\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]ExportJobWorker\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]messaging[\\/]OutboxExportJobEvents\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]persistence[\\/]ExportJobEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]persistence[\\/]ExportJobJpaRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]persistence[\\/]JpaExportJobRepository\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]application[\\/]mufg[\\/]MufgCommitResult\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]application[\\/]mufg[\\/]MufgImportService\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]application[\\/]port[\\/]BankSourceRegistryPort\.java$"/>
@@ -412,24 +370,6 @@
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]infrastructure[\\/]persistence[\\/]ReceiptUploadIntentEntity\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]infrastructure[\\/]persistence[\\/]ReceiptUploadIntentJpaRepository\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]infrastructure[\\/]storage[\\/]S3ReceiptStorageAdapter\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]BackupExportServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]RestoreCommandServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]BackupAccountDeletionVerifierTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]BackupRestoreExecutorTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]JsonBackupReaderTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]JsonBackupWriterTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]RestoreSourceCleanupTaskTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]RestoreSourceCleanupTransactionIntegrationTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]application[\\/]CsvExportServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]application[\\/]CsvImportCommandServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]ColumnAutoDetectorTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]CsvTransactionReaderTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]CsvTransactionWriterTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]csv[\\/]infrastructure[\\/]XlsxTransactionWriterTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]application[\\/]ExportJobCompletionServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]ExportFileCleanupTaskTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]ExportJobWorkerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]messaging[\\/]OutboxExportJobEventsTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]application[\\/]mufg[\\/]MufgImportServiceTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]application[\\/]rules[\\/]BankImportRuleServiceTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]domain[\\/]mufg[\\/]MufgSourceNormalizerTest\.java$"/>
