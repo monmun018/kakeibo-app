@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import kakeibo.contexts.imports.application.port.BankSourceRegistry;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.AccountSourceCleanupRequested;
 import kakeibo.contexts.ledger.account.domain.AccountSourceCleanup;
 import kakeibo.contexts.ledger.account.domain.AccountSourceCleanupRepository;
@@ -24,14 +24,14 @@ import org.mockito.ArgumentCaptor;
 class AccountSourceCleanupTaskTest {
 
     private AccountSourceCleanupRepository sourceCleanups;
-    private BankSourceRegistryPort sourceRegistry;
+    private BankSourceRegistry sourceRegistry;
     private AccountSourceCleanupTask cleanupTask;
     private TransactionSourceRepository transactionSources;
 
     @BeforeEach
     void setUp() {
         sourceCleanups = mock(AccountSourceCleanupRepository.class);
-        sourceRegistry = mock(BankSourceRegistryPort.class);
+        sourceRegistry = mock(BankSourceRegistry.class);
         transactionSources = mock(TransactionSourceRepository.class);
         cleanupTask = new AccountSourceCleanupTask(sourceCleanups, sourceRegistry, transactionSources);
     }

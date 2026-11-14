@@ -7,7 +7,7 @@ import java.util.UUID;
 import kakeibo.api.contract.accounts.AccountDtos.AccountResponse;
 import kakeibo.api.contract.imports.BankImportRuleDtos.BankImportRuleResponse;
 import kakeibo.api.contract.imports.BankImportRuleDtos.BankImportRuleTemplateResponse;
-import kakeibo.contexts.imports.domain.mufg.MufgCsvPreviewItem;
+import kakeibo.contexts.imports.mufg.domain.MufgCsvPreviewItem;
 
 public class MufgImportDtos {
 

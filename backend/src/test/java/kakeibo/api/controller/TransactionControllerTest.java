@@ -10,7 +10,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 import kakeibo.api.contract.transactions.TransactionDtos.TransactionReadResponse;
 import kakeibo.api.contract.transactions.TransactionTypeDto;
-import kakeibo.contexts.imports.application.mufg.MufgImportService;
+import kakeibo.contexts.imports.mufg.application.MufgImportService;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
 import kakeibo.contexts.ledger.transaction.application.TransactionQueryService;
 import kakeibo.contexts.ledger.transaction.application.TransactionReadItem;

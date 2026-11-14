@@ -2,7 +2,7 @@ package kakeibo.contexts.imports.infrastructure.mongo;
 
 import java.time.Clock;
 import java.time.Instant;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import kakeibo.contexts.imports.application.port.BankSourceRegistry;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,18 +18,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class MongoReservationReconciliationJob {
 
-    private final BankSourceRegistryPort sourceRegistry;
+    private final BankSourceRegistry sourceRegistry;
     private final TransactionSourceRepository transactionSources;
     private final Clock clock;
 
     public MongoReservationReconciliationJob(
-            BankSourceRegistryPort sourceRegistry, TransactionSourceRepository transactionSources) {
+            BankSourceRegistry sourceRegistry, TransactionSourceRepository transactionSources) {
         this(sourceRegistry, transactionSources, Clock.systemUTC());
     }
 
     @Autowired
     MongoReservationReconciliationJob(
-            BankSourceRegistryPort sourceRegistry,
+            BankSourceRegistry sourceRegistry,
             TransactionSourceRepository transactionSources,
             Clock clock) {
         this.sourceRegistry = sourceRegistry;
@@ -41,7 +41,7 @@ public class MongoReservationReconciliationJob {
     public void reconcileStaleReservations() {
         try {
             Instant cutoff = clock.instant();
-            BankSourceRegistryPort.StaleReconciliationResult result =
+            BankSourceRegistry.StaleReconciliationResult result =
                     sourceRegistry.reconcileStaleReservations(
                             cutoff, transactionSources::findTransactionIdBySourceDocumentRef);
             if (result.recoveredCount() > 0 || result.releasedCount() > 0) {

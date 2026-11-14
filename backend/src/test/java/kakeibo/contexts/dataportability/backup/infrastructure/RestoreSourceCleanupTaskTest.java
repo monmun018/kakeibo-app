@@ -18,7 +18,7 @@ import kakeibo.contexts.dataportability.backup.domain.RestoreSession;
 import kakeibo.contexts.dataportability.backup.domain.RestoreSessionRepository;
 import kakeibo.contexts.dataportability.backup.domain.RestoreStatus;
 import kakeibo.contexts.dataportability.backup.domain.RestoreStrategy;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import kakeibo.contexts.imports.application.port.BankSourceRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -28,13 +28,13 @@ class RestoreSourceCleanupTaskTest {
     private static final int CLEANUP_RETRY_BATCH_SIZE = 50;
 
     private RestoreSessionRepository restoreSessions;
-    private BankSourceRegistryPort sourceRegistry;
+    private BankSourceRegistry sourceRegistry;
     private RestoreSourceCleanupTask cleanupTask;
 
     @BeforeEach
     void setUp() {
         restoreSessions = mock(RestoreSessionRepository.class);
-        sourceRegistry = mock(BankSourceRegistryPort.class);
+        sourceRegistry = mock(BankSourceRegistry.class);
         cleanupTask = new RestoreSourceCleanupTask(restoreSessions, sourceRegistry);
     }
 

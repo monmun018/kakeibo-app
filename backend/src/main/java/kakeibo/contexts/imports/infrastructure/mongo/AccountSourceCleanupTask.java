@@ -1,10 +1,11 @@
 package kakeibo.contexts.imports.infrastructure.mongo;
 
 import java.time.OffsetDateTime;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import kakeibo.contexts.imports.application.port.BankSourceRegistry;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.AccountSourceCleanupRequested;
 import kakeibo.contexts.ledger.account.domain.AccountSourceCleanup;
 import kakeibo.contexts.ledger.account.domain.AccountSourceCleanupRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -25,15 +26,14 @@ public class AccountSourceCleanupTask {
     private static final int CLEANUP_BATCH_SIZE = 50;
 
     private final AccountSourceCleanupRepository sourceCleanups;
-    private final BankSourceRegistryPort sourceRegistry;
-    private final kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository
-            transactionSources;
+    private final BankSourceRegistry sourceRegistry;
+    private final TransactionSourceRepository transactionSources;
 
-    /** Constructs the cleanup task with domain cleanup storage and MongoDB registry port. */
+    /** Constructs the cleanup task with domain cleanup storage and MongoDB source registry. */
     public AccountSourceCleanupTask(
             AccountSourceCleanupRepository sourceCleanups,
-            BankSourceRegistryPort sourceRegistry,
-            kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository transactionSources) {
+            BankSourceRegistry sourceRegistry,
+            TransactionSourceRepository transactionSources) {
         this.sourceCleanups = sourceCleanups;
         this.sourceRegistry = sourceRegistry;
         this.transactionSources = transactionSources;

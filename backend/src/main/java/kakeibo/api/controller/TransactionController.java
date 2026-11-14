@@ -12,6 +12,7 @@ import kakeibo.api.contract.transactions.TransactionDtos.TransactionReadResponse
 import kakeibo.api.contract.transactions.TransactionDtos.TransactionSourceSummaryDto;
 import kakeibo.api.contract.transactions.TransactionTypeDto;
 import kakeibo.api.mapper.CurrencyMapper;
+import kakeibo.contexts.imports.mufg.application.MufgImportService;
 import kakeibo.contexts.ledger.transaction.application.DeleteEntryCommand;
 import kakeibo.contexts.ledger.transaction.application.ListTransactionsQuery;
 import kakeibo.contexts.ledger.transaction.application.PageResult;
@@ -22,6 +23,8 @@ import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
 import kakeibo.contexts.ledger.transaction.application.TransactionQueryService;
 import kakeibo.contexts.ledger.transaction.application.TransactionReadItem;
 import kakeibo.contexts.ledger.transaction.application.UpdateEntryCommand;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.http.ResponseEntity;
@@ -41,14 +44,14 @@ public class TransactionController {
 
     private final TransactionCommands transactionCommands;
     private final TransactionQueryService transactionQueries;
-    private final kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository sources;
-    private final kakeibo.contexts.imports.application.mufg.MufgImportService mufgImportService;
+    private final TransactionSourceRepository sources;
+    private final MufgImportService mufgImportService;
 
     public TransactionController(
             TransactionCommands transactionCommands,
             TransactionQueryService transactionQueries,
-            kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository sources,
-            kakeibo.contexts.imports.application.mufg.MufgImportService mufgImportService) {
+            TransactionSourceRepository sources,
+            MufgImportService mufgImportService) {
         this.transactionCommands = transactionCommands;
         this.transactionQueries = transactionQueries;
         this.sources = sources;
@@ -60,7 +63,7 @@ public class TransactionController {
     public ResponseEntity<TransactionReadResponse> resetFromSource(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable("transactionId") UUID transactionId) {
-        kakeibo.contexts.ledger.transaction.domain.TransactionSource source =
+        TransactionSource source =
                 sources
                         .find(transactionId)
                         .orElseThrow(

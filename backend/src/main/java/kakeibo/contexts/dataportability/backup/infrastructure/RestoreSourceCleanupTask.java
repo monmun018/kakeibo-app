@@ -5,7 +5,7 @@ import kakeibo.contexts.dataportability.backup.application.RestoreCommandService
 import kakeibo.contexts.dataportability.backup.domain.RestoreSession;
 import kakeibo.contexts.dataportability.backup.domain.RestoreSessionRepository;
 import kakeibo.contexts.dataportability.backup.domain.RestoreStatus;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import kakeibo.contexts.imports.application.port.BankSourceRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,11 +23,11 @@ public class RestoreSourceCleanupTask {
     private static final int CLEANUP_BATCH_SIZE = 50;
 
     private final RestoreSessionRepository restoreSessions;
-    private final BankSourceRegistryPort sourceRegistry;
+    private final BankSourceRegistry sourceRegistry;
 
     /** Constructs the cleanup task with restore state and source registry ports. */
     public RestoreSourceCleanupTask(
-            RestoreSessionRepository restoreSessions, BankSourceRegistryPort sourceRegistry) {
+            RestoreSessionRepository restoreSessions, BankSourceRegistry sourceRegistry) {
         this.restoreSessions = restoreSessions;
         this.sourceRegistry = sourceRegistry;
     }
