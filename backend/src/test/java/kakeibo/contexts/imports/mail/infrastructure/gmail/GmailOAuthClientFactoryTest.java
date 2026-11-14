@@ -14,110 +14,110 @@ import org.junit.jupiter.api.Test;
 
 class GmailOAuthClientFactoryTest {
 
-  @Test
-  void readonlyScopingPreservesTimedCredentialSubtype() {
-    var credential =
-        new GmailOAuthClientFactory.TimedGoogleCredential(
-            new GoogleCredential.Builder()
-                .setTransport(new NetHttpTransport())
-                .setJsonFactory(GsonFactory.getDefaultInstance())
-                .setClientSecrets("id", "secret"),
-            new SimpleMeterRegistry());
+    @Test
+    void readonlyScopingPreservesTimedCredentialSubtype() {
+        var credential =
+                new GmailOAuthClientFactory.TimedGoogleCredential(
+                        new GoogleCredential.Builder()
+                                .setTransport(new NetHttpTransport())
+                                .setJsonFactory(GsonFactory.getDefaultInstance())
+                                .setClientSecrets("id", "secret"),
+                        new SimpleMeterRegistry());
 
-    assertThat(credential.createScoped(java.util.List.of(GmailScopes.GMAIL_READONLY)))
-        .isInstanceOf(GmailOAuthClientFactory.TimedGoogleCredential.class);
-  }
-
-  @Test
-  void factoryUsesOnlyTheExplicitReadonlyGmailScope() {
-    assertThat(GmailOAuthClientFactory.READONLY_SCOPE).containsExactly(GmailScopes.GMAIL_READONLY);
-  }
-
-  @Test
-  void boundedRequestInitializerSetsFiveSecondConnectAndThirtySecondReadTimeouts()
-      throws Exception {
-    var request =
-        new NetHttpTransport()
-            .createRequestFactory()
-            .buildGetRequest(new com.google.api.client.http.GenericUrl("http://localhost"));
-
-    GmailOAuthClientFactory.boundedRequests(ignored -> {}).initialize(request);
-
-    assertThat(request.getConnectTimeout()).isEqualTo(5_000);
-    assertThat(request.getReadTimeout()).isEqualTo(30_000);
-  }
-
-  @Test
-  void refreshOperationRecordsSuccessAndFailureAroundTheActualTokenRequest() throws Exception {
-    SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    try (TokenServer success =
-        new TokenServer(200, "{\"access_token\":\"access\",\"expires_in\":3600}")) {
-      assertThat(credential(success.url(), registry).executeRefreshToken().getAccessToken())
-          .isEqualTo("access");
-    }
-    try (TokenServer failure = new TokenServer(500, "{\"error\":\"unavailable\"}")) {
-      assertThatThrownBy(() -> credential(failure.url(), registry).executeRefreshToken())
-          .isInstanceOf(java.io.IOException.class);
-    }
-    assertThat(
-            registry
-                .get("kakeibo_mail_import_gmail_requests_total")
-                .tags("operation", "refresh", "outcome", "success")
-                .counter()
-                .count())
-        .isEqualTo(1);
-    assertThat(
-            registry
-                .get("kakeibo_mail_import_gmail_requests_total")
-                .tags("operation", "refresh", "outcome", "failure")
-                .counter()
-                .count())
-        .isEqualTo(1);
-    assertThat(
-            registry
-                .get("kakeibo_mail_import_gmail_duration_seconds")
-                .tag("operation", "refresh")
-                .timer()
-                .count())
-        .isEqualTo(2);
-  }
-
-  private GmailOAuthClientFactory.TimedGoogleCredential credential(
-      String tokenUrl, SimpleMeterRegistry registry) {
-    var builder =
-        new GoogleCredential.Builder()
-            .setTransport(new NetHttpTransport())
-            .setJsonFactory(GsonFactory.getDefaultInstance())
-            .setClientSecrets("id", "secret")
-            .setTokenServerEncodedUrl(tokenUrl);
-    var credential = new GmailOAuthClientFactory.TimedGoogleCredential(builder, registry);
-    credential.setRefreshToken("refresh");
-    return credential;
-  }
-
-  private static final class TokenServer implements AutoCloseable {
-    private final HttpServer server;
-
-    TokenServer(int status, String response) throws java.io.IOException {
-      server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-      server.createContext(
-          "/token",
-          exchange -> {
-            byte[] body = response.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(status, body.length);
-            exchange.getResponseBody().write(body);
-            exchange.close();
-          });
-      server.start();
+        assertThat(credential.createScoped(java.util.List.of(GmailScopes.GMAIL_READONLY)))
+                .isInstanceOf(GmailOAuthClientFactory.TimedGoogleCredential.class);
     }
 
-    String url() {
-      return "http://127.0.0.1:" + server.getAddress().getPort() + "/token";
+    @Test
+    void factoryUsesOnlyTheExplicitReadonlyGmailScope() {
+        assertThat(GmailOAuthClientFactory.READONLY_SCOPE).containsExactly(GmailScopes.GMAIL_READONLY);
     }
 
-    @Override
-    public void close() {
-      server.stop(0);
+    @Test
+    void boundedRequestInitializerSetsFiveSecondConnectAndThirtySecondReadTimeouts()
+            throws Exception {
+        var request =
+                new NetHttpTransport()
+                        .createRequestFactory()
+                        .buildGetRequest(new com.google.api.client.http.GenericUrl("http://localhost"));
+
+        GmailOAuthClientFactory.boundedRequests(ignored -> {}).initialize(request);
+
+        assertThat(request.getConnectTimeout()).isEqualTo(5_000);
+        assertThat(request.getReadTimeout()).isEqualTo(30_000);
     }
-  }
+
+    @Test
+    void refreshOperationRecordsSuccessAndFailureAroundTheActualTokenRequest() throws Exception {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        try (TokenServer success =
+                new TokenServer(200, "{\"access_token\":\"access\",\"expires_in\":3600}")) {
+            assertThat(credential(success.url(), registry).executeRefreshToken().getAccessToken())
+                    .isEqualTo("access");
+        }
+        try (TokenServer failure = new TokenServer(500, "{\"error\":\"unavailable\"}")) {
+            assertThatThrownBy(() -> credential(failure.url(), registry).executeRefreshToken())
+                    .isInstanceOf(java.io.IOException.class);
+        }
+        assertThat(
+                        registry
+                                .get("kakeibo_mail_import_gmail_requests_total")
+                                .tags("operation", "refresh", "outcome", "success")
+                                .counter()
+                                .count())
+                .isEqualTo(1);
+        assertThat(
+                        registry
+                                .get("kakeibo_mail_import_gmail_requests_total")
+                                .tags("operation", "refresh", "outcome", "failure")
+                                .counter()
+                                .count())
+                .isEqualTo(1);
+        assertThat(
+                        registry
+                                .get("kakeibo_mail_import_gmail_duration_seconds")
+                                .tag("operation", "refresh")
+                                .timer()
+                                .count())
+                .isEqualTo(2);
+    }
+
+    private GmailOAuthClientFactory.TimedGoogleCredential credential(
+            String tokenUrl, SimpleMeterRegistry registry) {
+        var builder =
+                new GoogleCredential.Builder()
+                        .setTransport(new NetHttpTransport())
+                        .setJsonFactory(GsonFactory.getDefaultInstance())
+                        .setClientSecrets("id", "secret")
+                        .setTokenServerEncodedUrl(tokenUrl);
+        var credential = new GmailOAuthClientFactory.TimedGoogleCredential(builder, registry);
+        credential.setRefreshToken("refresh");
+        return credential;
+    }
+
+    private static final class TokenServer implements AutoCloseable {
+        private final HttpServer server;
+
+        TokenServer(int status, String response) throws java.io.IOException {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext(
+                    "/token",
+                    exchange -> {
+                        byte[] body = response.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                        exchange.sendResponseHeaders(status, body.length);
+                        exchange.getResponseBody().write(body);
+                        exchange.close();
+                    });
+            server.start();
+        }
+
+        String url() {
+            return "http://127.0.0.1:" + server.getAddress().getPort() + "/token";
+        }
+
+        @Override
+        public void close() {
+            server.stop(0);
+        }
+    }
 }

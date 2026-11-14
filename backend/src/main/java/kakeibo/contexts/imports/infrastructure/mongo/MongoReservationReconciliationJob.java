@@ -18,41 +18,41 @@ import org.springframework.stereotype.Component;
 @Component
 public class MongoReservationReconciliationJob {
 
-  private final BankSourceRegistryPort sourceRegistry;
-  private final TransactionSourceRepository transactionSources;
-  private final Clock clock;
+    private final BankSourceRegistryPort sourceRegistry;
+    private final TransactionSourceRepository transactionSources;
+    private final Clock clock;
 
-  public MongoReservationReconciliationJob(
-      BankSourceRegistryPort sourceRegistry, TransactionSourceRepository transactionSources) {
-    this(sourceRegistry, transactionSources, Clock.systemUTC());
-  }
-
-  @Autowired
-  MongoReservationReconciliationJob(
-      BankSourceRegistryPort sourceRegistry,
-      TransactionSourceRepository transactionSources,
-      Clock clock) {
-    this.sourceRegistry = sourceRegistry;
-    this.transactionSources = transactionSources;
-    this.clock = clock;
-  }
-
-  @Scheduled(fixedDelayString = "${app.bank-imports.mongo.reconciliation-delay-ms:60000}")
-  public void reconcileStaleReservations() {
-    try {
-      Instant cutoff = clock.instant();
-      BankSourceRegistryPort.StaleReconciliationResult result =
-          sourceRegistry.reconcileStaleReservations(
-              cutoff, transactionSources::findTransactionIdBySourceDocumentRef);
-      if (result.recoveredCount() > 0 || result.releasedCount() > 0) {
-        log.info(
-            "Reconciled stale Mongo reservations: recovered={}, released={}, mismatch={}",
-            result.recoveredCount(),
-            result.releasedCount(),
-            result.mismatchCount());
-      }
-    } catch (Exception e) {
-      log.error("Failed to reconcile stale Mongo reservations", e);
+    public MongoReservationReconciliationJob(
+            BankSourceRegistryPort sourceRegistry, TransactionSourceRepository transactionSources) {
+        this(sourceRegistry, transactionSources, Clock.systemUTC());
     }
-  }
+
+    @Autowired
+    MongoReservationReconciliationJob(
+            BankSourceRegistryPort sourceRegistry,
+            TransactionSourceRepository transactionSources,
+            Clock clock) {
+        this.sourceRegistry = sourceRegistry;
+        this.transactionSources = transactionSources;
+        this.clock = clock;
+    }
+
+    @Scheduled(fixedDelayString = "${app.bank-imports.mongo.reconciliation-delay-ms:60000}")
+    public void reconcileStaleReservations() {
+        try {
+            Instant cutoff = clock.instant();
+            BankSourceRegistryPort.StaleReconciliationResult result =
+                    sourceRegistry.reconcileStaleReservations(
+                            cutoff, transactionSources::findTransactionIdBySourceDocumentRef);
+            if (result.recoveredCount() > 0 || result.releasedCount() > 0) {
+                log.info(
+                        "Reconciled stale Mongo reservations: recovered={}, released={}, mismatch={}",
+                        result.recoveredCount(),
+                        result.releasedCount(),
+                        result.mismatchCount());
+            }
+        } catch (Exception e) {
+            log.error("Failed to reconcile stale Mongo reservations", e);
+        }
+    }
 }

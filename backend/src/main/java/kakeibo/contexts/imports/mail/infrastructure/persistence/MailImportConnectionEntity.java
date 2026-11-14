@@ -17,26 +17,26 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class MailImportConnectionEntity {
-  @Id private UUID id;
+    @Id private UUID id;
 
-  @Column(name = "user_id", nullable = false)
-  private UUID userId;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-  @Column(name = "import_id", nullable = false)
-  private String importId;
+    @Column(name = "import_id", nullable = false)
+    private String importId;
 
-  @Column(nullable = false)
-  private String status;
+    @Column(nullable = false)
+    private String status;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 
-  @Column(name = "rotated_at")
-  private OffsetDateTime rotatedAt;
+    @Column(name = "rotated_at")
+    private OffsetDateTime rotatedAt;
 
-  @Column(name = "disabled_at")
-  private OffsetDateTime disabledAt;
+    @Column(name = "disabled_at")
+    private OffsetDateTime disabledAt;
 
-  @Column(name = "default_account_id")
-  private UUID defaultAccountId;
+    @Column(name = "default_account_id")
+    private UUID defaultAccountId;
 }

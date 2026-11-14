@@ -9,17 +9,17 @@ import org.junit.jupiter.api.Test;
 
 class GmailMimeFixtureContractTest {
 
-  @Test
-  void fixtureContainsNoOauthTokenOrVerificationUrl() throws IOException {
-    String fixture = load("mail-import/gmail/forwarded-id.eml");
+    @Test
+    void fixtureContainsNoOauthTokenOrVerificationUrl() throws IOException {
+        String fixture = load("mail-import/gmail/forwarded-id.eml");
 
-    assertThat(fixture).doesNotContain("ya29.").doesNotContain("accounts.google.com");
-  }
-
-  private String load(String resourcePath) throws IOException {
-    try (InputStream inputStream =
-        GmailMimeFixtureContractTest.class.getClassLoader().getResourceAsStream(resourcePath)) {
-      return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(fixture).doesNotContain("ya29.").doesNotContain("accounts.google.com");
     }
-  }
+
+    private String load(String resourcePath) throws IOException {
+        try (InputStream inputStream =
+                GmailMimeFixtureContractTest.class.getClassLoader().getResourceAsStream(resourcePath)) {
+            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
 }

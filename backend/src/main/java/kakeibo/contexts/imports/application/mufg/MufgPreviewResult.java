@@ -5,6 +5,10 @@ import java.util.UUID;
 import kakeibo.contexts.imports.domain.mufg.MufgCsvPreviewItem;
 import kakeibo.contexts.imports.domain.source.BankSourceMode;
 
+/**
+ * Non-mutating preview of a parsed MUFG CSV upload, carrying row classification counts, proposed
+ * items, file warnings, and the signed {@code previewToken} required to authorize commit.
+ */
 public record MufgPreviewResult(
     String previewId,
     String previewToken,

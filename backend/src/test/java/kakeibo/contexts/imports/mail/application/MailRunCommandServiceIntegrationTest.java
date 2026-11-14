@@ -19,73 +19,73 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 
 class MailRunCommandServiceIntegrationTest {
-  @Test
-  void springCreatesRunServiceUsingItsProductionConstructor() {
-    try (var context = new AnnotationConfigApplicationContext(RunServiceConfiguration.class)) {
-      assertThat(context.getBean(MailRunCommandService.class)).isNotNull();
-    }
-  }
-
-  @Test
-  void doubleClickReusesActiveRunWithoutASecondOutboxEvent() {
-    MailRunRepository store = mock(MailRunRepository.class);
-    MailImportOutboxPort outbox = mock(MailImportOutboxPort.class);
-    UUID userId = UUID.randomUUID();
-    UUID runId = UUID.randomUUID();
-    when(store.findActiveRunId(userId)).thenReturn(java.util.Optional.of(runId));
-    MailRunCommandService service =
-        new MailRunCommandService(store, outbox, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
-
-    MailRunCommandService.CreateRunResult result =
-        service.createOrReuseRun(userId, MailImportRange.TWO_WEEKS);
-
-    assertThat(result.runId()).isEqualTo(runId);
-    assertThat(result.reused()).isTrue();
-    verifyNoInteractions(outbox);
-  }
-
-  @Test
-  void createsRunsOnlyAfterTheConnectionStoreAcceptsTheSetupState() {
-    MailRunRepository store = mock(MailRunRepository.class);
-    MailImportOutboxPort outbox = mock(MailImportOutboxPort.class);
-    UUID userId = UUID.randomUUID();
-    when(store.findActiveRunId(userId)).thenReturn(java.util.Optional.empty());
-    when(store.createQueuedRun(
-            userId,
-            MailImportRange.TWO_WEEKS,
-            java.time.OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC)))
-        .thenThrow(new MailImportConnectionNotReadyException());
-    MailRunCommandService service =
-        new MailRunCommandService(store, outbox, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
-
-    org.assertj.core.api.Assertions.assertThatThrownBy(
-            () -> service.createOrReuseRun(userId, MailImportRange.TWO_WEEKS))
-        .isInstanceOf(MailImportConnectionNotReadyException.class);
-    verifyNoInteractions(outbox);
-  }
-
-  @Configuration(proxyBeanMethods = false)
-  @ComponentScan(
-      basePackageClasses = MailRunCommandService.class,
-      useDefaultFilters = false,
-      includeFilters =
-          @ComponentScan.Filter(
-              type = FilterType.ASSIGNABLE_TYPE,
-              classes = MailRunCommandService.class))
-  static class RunServiceConfiguration {
-    @Bean
-    Clock clock() {
-      return Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+    @Test
+    void springCreatesRunServiceUsingItsProductionConstructor() {
+        try (var context = new AnnotationConfigApplicationContext(RunServiceConfiguration.class)) {
+            assertThat(context.getBean(MailRunCommandService.class)).isNotNull();
+        }
     }
 
-    @Bean
-    MailRunRepository store() {
-      return mock(MailRunRepository.class);
+    @Test
+    void doubleClickReusesActiveRunWithoutASecondOutboxEvent() {
+        MailRunRepository store = mock(MailRunRepository.class);
+        MailImportOutboxPort outbox = mock(MailImportOutboxPort.class);
+        UUID userId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        when(store.findActiveRunId(userId)).thenReturn(java.util.Optional.of(runId));
+        MailRunCommandService service =
+                new MailRunCommandService(store, outbox, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+
+        MailRunCommandService.CreateRunResult result =
+                service.createOrReuseRun(userId, MailImportRange.TWO_WEEKS);
+
+        assertThat(result.runId()).isEqualTo(runId);
+        assertThat(result.reused()).isTrue();
+        verifyNoInteractions(outbox);
     }
 
-    @Bean
-    MailImportOutboxPort outbox() {
-      return mock(MailImportOutboxPort.class);
+    @Test
+    void createsRunsOnlyAfterTheConnectionStoreAcceptsTheSetupState() {
+        MailRunRepository store = mock(MailRunRepository.class);
+        MailImportOutboxPort outbox = mock(MailImportOutboxPort.class);
+        UUID userId = UUID.randomUUID();
+        when(store.findActiveRunId(userId)).thenReturn(java.util.Optional.empty());
+        when(store.createQueuedRun(
+                        userId,
+                        MailImportRange.TWO_WEEKS,
+                        java.time.OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC)))
+                .thenThrow(new MailImportConnectionNotReadyException());
+        MailRunCommandService service =
+                new MailRunCommandService(store, outbox, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.createOrReuseRun(userId, MailImportRange.TWO_WEEKS))
+                .isInstanceOf(MailImportConnectionNotReadyException.class);
+        verifyNoInteractions(outbox);
     }
-  }
+
+    @Configuration(proxyBeanMethods = false)
+    @ComponentScan(
+            basePackageClasses = MailRunCommandService.class,
+            useDefaultFilters = false,
+            includeFilters =
+                    @ComponentScan.Filter(
+                            type = FilterType.ASSIGNABLE_TYPE,
+                            classes = MailRunCommandService.class))
+    static class RunServiceConfiguration {
+        @Bean
+        Clock clock() {
+            return Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+        }
+
+        @Bean
+        MailRunRepository store() {
+            return mock(MailRunRepository.class);
+        }
+
+        @Bean
+        MailImportOutboxPort outbox() {
+            return mock(MailImportOutboxPort.class);
+        }
+    }
 }

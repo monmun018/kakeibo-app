@@ -8,23 +8,23 @@ import kakeibo.contexts.imports.domain.source.BankSourceMode;
 
 /** Represents one parsed CSV item projected for user review in import preview. */
 public record MufgCsvPreviewItem(
-    String rowId,
-    String sourceRowHash,
-    BankSourceMode sourceMode,
-    BankFields bankFields,
-    Proposal proposal,
-    List<String> matchedRules,
-    String duplicateStatus,
-    List<String> warnings) {
+        String rowId,
+        String sourceRowHash,
+        BankSourceMode sourceMode,
+        BankFields bankFields,
+        Proposal proposal,
+        List<String> matchedRules,
+        String duplicateStatus,
+        List<String> warnings) {
 
-  public record BankFields(
-      LocalDate txnDate,
-      String summary,
-      String details,
-      String counterpartyName,
-      BigDecimal amount,
-      String direction,
-      BigDecimal runningBalance) {}
+    public record BankFields(
+            LocalDate txnDate,
+            String summary,
+            String details,
+            String counterpartyName,
+            BigDecimal amount,
+            String direction,
+            BigDecimal runningBalance) {}
 
-  public record Proposal(String type, UUID categoryId, UUID targetAccountId) {}
+    public record Proposal(String type, UUID categoryId, UUID targetAccountId) {}
 }

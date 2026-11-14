@@ -12,30 +12,30 @@ import org.springframework.stereotype.Component;
 /** Atomically requeues due retryable runs; consumers never claim them directly. */
 @Component
 public class MailImportRetryDispatcher {
-  private final MailRunJpaRepository repository;
-  private final MailRunRepository store;
-  private final Clock clock;
+    private final MailRunJpaRepository repository;
+    private final MailRunRepository store;
+    private final Clock clock;
 
-  public MailImportRetryDispatcher(MailRunJpaRepository repository, MailRunRepository store) {
-    this(repository, store, Clock.systemUTC());
-  }
+    public MailImportRetryDispatcher(MailRunJpaRepository repository, MailRunRepository store) {
+        this(repository, store, Clock.systemUTC());
+    }
 
-  @Autowired
-  MailImportRetryDispatcher(MailRunJpaRepository repository, MailRunRepository store, Clock clock) {
-    this.repository = repository;
-    this.store = store;
-    this.clock = clock;
-  }
+    @Autowired
+    MailImportRetryDispatcher(MailRunJpaRepository repository, MailRunRepository store, Clock clock) {
+        this.repository = repository;
+        this.store = store;
+        this.clock = clock;
+    }
 
-  /**
-   * Claims a bounded due page, where each individual state/event transition is independently
-   * atomic.
-   */
-  @Scheduled(fixedDelayString = "${mail-import.messaging.retry-dispatch-ms:1000}")
-  public void dispatchDueRetries() {
-    OffsetDateTime now = OffsetDateTime.now(clock);
-    repository
-        .findRetryEligibleForUpdate(now, PageRequest.of(0, 100))
-        .forEach(run -> store.claimEligibleRetryAndAppendInNewTransaction(run.getId(), now));
-  }
+    /**
+     * Claims a bounded due page, where each individual state/event transition is independently
+     * atomic.
+     */
+    @Scheduled(fixedDelayString = "${mail-import.messaging.retry-dispatch-ms:1000}")
+    public void dispatchDueRetries() {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        repository
+                .findRetryEligibleForUpdate(now, PageRequest.of(0, 100))
+                .forEach(run -> store.claimEligibleRetryAndAppendInNewTransaction(run.getId(), now));
+    }
 }

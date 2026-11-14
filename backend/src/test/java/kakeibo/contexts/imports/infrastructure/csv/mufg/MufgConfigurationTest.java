@@ -7,11 +7,11 @@ import org.junit.jupiter.api.Test;
 
 class MufgConfigurationTest {
 
-  @Test
-  void exposesMufgSourceNormalizerBean() {
-    MufgConfiguration configuration = new MufgConfiguration();
-    MufgSourceNormalizer normalizer = configuration.mufgSourceNormalizer();
+    @Test
+    void exposesMufgSourceNormalizerBean() {
+        MufgConfiguration configuration = new MufgConfiguration();
+        MufgSourceNormalizer normalizer = configuration.mufgSourceNormalizer();
 
-    assertThat(normalizer).isNotNull();
-  }
+        assertThat(normalizer).isNotNull();
+    }
 }

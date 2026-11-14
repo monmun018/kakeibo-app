@@ -22,46 +22,46 @@ import org.springframework.context.annotation.FilterType;
  */
 class MailImportMaintenanceWiringTest {
 
-  @Test
-  void springCreatesEveryMaintenanceComponent() {
-    try (var context = new AnnotationConfigApplicationContext(MaintenanceConfiguration.class)) {
-      assertThat(context.getBean(MailImportRetentionJob.class)).isNotNull();
-      assertThat(context.getBean(MailImportRunWatchdog.class)).isNotNull();
-      assertThat(context.getBean(MailImportRetryDispatcher.class)).isNotNull();
-    }
-  }
-
-  @Configuration(proxyBeanMethods = false)
-  @ComponentScan(
-      basePackageClasses = MailImportRetentionJob.class,
-      useDefaultFilters = false,
-      includeFilters =
-          @ComponentScan.Filter(
-              type = FilterType.ASSIGNABLE_TYPE,
-              classes = {
-                MailImportRetentionJob.class,
-                MailImportRunWatchdog.class,
-                MailImportRetryDispatcher.class
-              }))
-  static class MaintenanceConfiguration {
-    @Bean
-    Clock clock() {
-      return Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+    @Test
+    void springCreatesEveryMaintenanceComponent() {
+        try (var context = new AnnotationConfigApplicationContext(MaintenanceConfiguration.class)) {
+            assertThat(context.getBean(MailImportRetentionJob.class)).isNotNull();
+            assertThat(context.getBean(MailImportRunWatchdog.class)).isNotNull();
+            assertThat(context.getBean(MailImportRetryDispatcher.class)).isNotNull();
+        }
     }
 
-    @Bean
-    JpaMailCandidateRepository candidateStore() {
-      return mock(JpaMailCandidateRepository.class);
-    }
+    @Configuration(proxyBeanMethods = false)
+    @ComponentScan(
+            basePackageClasses = MailImportRetentionJob.class,
+            useDefaultFilters = false,
+            includeFilters =
+                    @ComponentScan.Filter(
+                            type = FilterType.ASSIGNABLE_TYPE,
+                            classes = {
+                                MailImportRetentionJob.class,
+                                MailImportRunWatchdog.class,
+                                MailImportRetryDispatcher.class
+                            }))
+    static class MaintenanceConfiguration {
+        @Bean
+        Clock clock() {
+            return Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+        }
 
-    @Bean
-    MailRunJpaRepository runRepository() {
-      return mock(MailRunJpaRepository.class);
-    }
+        @Bean
+        JpaMailCandidateRepository candidateStore() {
+            return mock(JpaMailCandidateRepository.class);
+        }
 
-    @Bean
-    MailRunRepository runStore() {
-      return mock(MailRunRepository.class);
+        @Bean
+        MailRunJpaRepository runRepository() {
+            return mock(MailRunJpaRepository.class);
+        }
+
+        @Bean
+        MailRunRepository runStore() {
+            return mock(MailRunRepository.class);
+        }
     }
-  }
 }

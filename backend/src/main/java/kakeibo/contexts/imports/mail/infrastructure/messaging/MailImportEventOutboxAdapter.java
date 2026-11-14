@@ -16,47 +16,47 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @RequiredArgsConstructor
 public class MailImportEventOutboxAdapter implements MailImportOutboxPort {
-  private final OutboxEventRepository repository;
-  private final ObjectMapper objectMapper;
-  private final MailImportMessagingProperties properties;
+    private final OutboxEventRepository repository;
+    private final ObjectMapper objectMapper;
+    private final MailImportMessagingProperties properties;
 
-  @Override
-  public void appendInitialRunQueued(UUID runId, UUID userId, OffsetDateTime occurredAt) {
-    append(runId, userId, occurredAt);
-  }
-
-  @Override
-  public boolean appendContinuationQueued(ClaimedRunSlice slice, OffsetDateTime occurredAt) {
-    append(slice.runId(), slice.userId(), occurredAt);
-    return true;
-  }
-
-  /** Creates the sole versioned payload accepted by the Mail Import run consumer. */
-  OutboxEventEntity append(MailImportRunQueuedEvent event) {
-    return append(event.runId(), UuidGenerator.nextUuid(), OffsetDateTime.now());
-  }
-
-  private OutboxEventEntity append(UUID runId, UUID userId, OffsetDateTime occurredAt) {
-    OutboxEventEntity row = new OutboxEventEntity();
-    row.setEventId(UuidGenerator.nextUuid());
-    row.setEventType("MailImportRunQueued");
-    row.setEventVersion(1);
-    row.setRoutingKey(properties.getRunRoutingKey());
-    row.setAggregateId(runId);
-    row.setUserId(userId);
-    row.setPayloadJson(json(new MailImportRunQueuedEvent(runId)));
-    row.setStatus("PENDING");
-    row.setRetryCount(0);
-    row.setCreatedAt(occurredAt);
-    row.setUpdatedAt(occurredAt);
-    return repository.save(row);
-  }
-
-  private String json(Object value) {
-    try {
-      return objectMapper.writeValueAsString(value);
-    } catch (JacksonException exception) {
-      throw new IllegalStateException("Failed to serialize mail import outbox event", exception);
+    @Override
+    public void appendInitialRunQueued(UUID runId, UUID userId, OffsetDateTime occurredAt) {
+        append(runId, userId, occurredAt);
     }
-  }
+
+    @Override
+    public boolean appendContinuationQueued(ClaimedRunSlice slice, OffsetDateTime occurredAt) {
+        append(slice.runId(), slice.userId(), occurredAt);
+        return true;
+    }
+
+    /** Creates the sole versioned payload accepted by the Mail Import run consumer. */
+    OutboxEventEntity append(MailImportRunQueuedEvent event) {
+        return append(event.runId(), UuidGenerator.nextUuid(), OffsetDateTime.now());
+    }
+
+    private OutboxEventEntity append(UUID runId, UUID userId, OffsetDateTime occurredAt) {
+        OutboxEventEntity row = new OutboxEventEntity();
+        row.setEventId(UuidGenerator.nextUuid());
+        row.setEventType("MailImportRunQueued");
+        row.setEventVersion(1);
+        row.setRoutingKey(properties.getRunRoutingKey());
+        row.setAggregateId(runId);
+        row.setUserId(userId);
+        row.setPayloadJson(json(new MailImportRunQueuedEvent(runId)));
+        row.setStatus("PENDING");
+        row.setRetryCount(0);
+        row.setCreatedAt(occurredAt);
+        row.setUpdatedAt(occurredAt);
+        return repository.save(row);
+    }
+
+    private String json(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JacksonException exception) {
+            throw new IllegalStateException("Failed to serialize mail import outbox event", exception);
+        }
+    }
 }

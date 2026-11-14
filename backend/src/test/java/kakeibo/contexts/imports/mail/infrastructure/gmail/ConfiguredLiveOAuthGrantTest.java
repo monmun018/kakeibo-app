@@ -12,36 +12,36 @@ import java.io.IOException;
 import org.junit.jupiter.api.Test;
 
 class ConfiguredLiveOAuthGrantTest {
-  @Test
-  void tokenInfoRequestsUseTheSameBoundedTimeoutsAsGmailRequests() throws IOException {
-    HttpRequest request =
-        new MockHttpTransport()
-            .createRequestFactory(ConfiguredLiveOAuthGrant.tokenInfoRequestInitializer())
-            .buildGetRequest(new GenericUrl("https://oauth2.googleapis.com/tokeninfo"));
+    @Test
+    void tokenInfoRequestsUseTheSameBoundedTimeoutsAsGmailRequests() throws IOException {
+        HttpRequest request =
+                new MockHttpTransport()
+                        .createRequestFactory(ConfiguredLiveOAuthGrant.tokenInfoRequestInitializer())
+                        .buildGetRequest(new GenericUrl("https://oauth2.googleapis.com/tokeninfo"));
 
-    assertThat(request.getConnectTimeout()).isEqualTo(5_000);
-    assertThat(request.getReadTimeout()).isEqualTo(30_000);
-  }
+        assertThat(request.getConnectTimeout()).isEqualTo(5_000);
+        assertThat(request.getReadTimeout()).isEqualTo(30_000);
+    }
 
-  @Test
-  void tokenInfoInspectionUsesOneRedactedFailureMessageForTransportErrors() {
-    String transientToken = "transient-token-not-evidence";
-    MockLowLevelHttpRequest failure =
-        new MockLowLevelHttpRequest() {
-          @Override
-          public MockLowLevelHttpResponse execute() throws IOException {
-            throw new IOException("network unavailable: " + transientToken);
-          }
-        };
-    MockHttpTransport transport =
-        new MockHttpTransport.Builder().setLowLevelHttpRequest(failure).build();
+    @Test
+    void tokenInfoInspectionUsesOneRedactedFailureMessageForTransportErrors() {
+        String transientToken = "transient-token-not-evidence";
+        MockLowLevelHttpRequest failure =
+                new MockLowLevelHttpRequest() {
+                    @Override
+                    public MockLowLevelHttpResponse execute() throws IOException {
+                        throw new IOException("network unavailable: " + transientToken);
+                    }
+                };
+        MockHttpTransport transport =
+                new MockHttpTransport.Builder().setLowLevelHttpRequest(failure).build();
 
-    assertThatThrownBy(
-            () ->
-                ConfiguredLiveOAuthGrant.tokenInfoInspector(transport)
-                    .inspectGrantedScopes(transientToken))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessage("Live Gmail gate could not inspect actual OAuth grant")
-        .hasMessageNotContaining(transientToken);
-  }
+        assertThatThrownBy(
+                        () ->
+                                ConfiguredLiveOAuthGrant.tokenInfoInspector(transport)
+                                        .inspectGrantedScopes(transientToken))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Live Gmail gate could not inspect actual OAuth grant")
+                .hasMessageNotContaining(transientToken);
+    }
 }

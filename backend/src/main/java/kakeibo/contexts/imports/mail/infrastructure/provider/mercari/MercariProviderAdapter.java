@@ -13,30 +13,30 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public final class MercariProviderAdapter implements MailImportProvider {
-  private final MercariAuthenticityPolicy authenticityPolicy;
-  private final MercariMessageParser parser;
+    private final MercariAuthenticityPolicy authenticityPolicy;
+    private final MercariMessageParser parser;
 
-  /** Creates the strict Mercari adapter with its fixed trust policy and notification parser. */
-  public MercariProviderAdapter() {
-    this(new MercariAuthenticityPolicy(), new MercariMessageParser());
-  }
+    /** Creates the strict Mercari adapter with its fixed trust policy and notification parser. */
+    public MercariProviderAdapter() {
+        this(new MercariAuthenticityPolicy(), new MercariMessageParser());
+    }
 
-  MercariProviderAdapter(
-      MercariAuthenticityPolicy authenticityPolicy, MercariMessageParser parser) {
-    this.authenticityPolicy = authenticityPolicy;
-    this.parser = parser;
-  }
+    MercariProviderAdapter(
+            MercariAuthenticityPolicy authenticityPolicy, MercariMessageParser parser) {
+        this.authenticityPolicy = authenticityPolicy;
+        this.parser = parser;
+    }
 
-  /** {@inheritDoc} */
-  @Override
-  public ProviderProbeResult probe(ExternalEmail email) {
-    return new ProviderProbeResult("MERCARI", authenticityPolicy.hasAllowedFrom(email));
-  }
+    /** {@inheritDoc} */
+    @Override
+    public ProviderProbeResult probe(ExternalEmail email) {
+        return new ProviderProbeResult("MERCARI", authenticityPolicy.hasAllowedFrom(email));
+    }
 
-  /** {@inheritDoc} */
-  @Override
-  public ProviderProcessingResult process(ExternalEmail email) {
-    if (!authenticityPolicy.isTrusted(email)) return new AuthenticityFailed();
-    return parser.parse(email);
-  }
+    /** {@inheritDoc} */
+    @Override
+    public ProviderProcessingResult process(ExternalEmail email) {
+        if (!authenticityPolicy.isTrusted(email)) return new AuthenticityFailed();
+        return parser.parse(email);
+    }
 }

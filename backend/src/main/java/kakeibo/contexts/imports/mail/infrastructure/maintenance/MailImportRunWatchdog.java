@@ -14,29 +14,29 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 public class MailImportRunWatchdog {
-  private final MailRunJpaRepository runs;
-  private final Clock clock;
+    private final MailRunJpaRepository runs;
+    private final Clock clock;
 
-  public MailImportRunWatchdog(MailRunJpaRepository runs) {
-    this(runs, Clock.systemUTC());
-  }
+    public MailImportRunWatchdog(MailRunJpaRepository runs) {
+        this(runs, Clock.systemUTC());
+    }
 
-  @Autowired
-  MailImportRunWatchdog(MailRunJpaRepository runs, Clock clock) {
-    this.runs = runs;
-    this.clock = clock;
-  }
+    @Autowired
+    MailImportRunWatchdog(MailRunJpaRepository runs, Clock clock) {
+        this.runs = runs;
+        this.clock = clock;
+    }
 
-  /**
-   * Releases expired queued work as partial and stale running work as timed out in one atomic
-   * update.
-   *
-   * <p>The status predicate is re-evaluated by the database while acquiring the row lock, so a
-   * concurrent claim cannot be overwritten as queued.
-   */
-  @Scheduled(fixedDelayString = "${mail-import.watchdog-ms:60000}")
-  @Transactional
-  public void timeOutStaleRuns() {
-    runs.terminalizeOverdueRuns(OffsetDateTime.now(clock));
-  }
+    /**
+     * Releases expired queued work as partial and stale running work as timed out in one atomic
+     * update.
+     *
+     * <p>The status predicate is re-evaluated by the database while acquiring the row lock, so a
+     * concurrent claim cannot be overwritten as queued.
+     */
+    @Scheduled(fixedDelayString = "${mail-import.watchdog-ms:60000}")
+    @Transactional
+    public void timeOutStaleRuns() {
+        runs.terminalizeOverdueRuns(OffsetDateTime.now(clock));
+    }
 }
