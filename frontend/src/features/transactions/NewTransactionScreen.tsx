@@ -268,7 +268,7 @@ export function NewTransactionScreen() {
     }));
   };
 
-  const useCaptureAsDraft = (item: RapidCaptureItem) => {
+  const restoreCaptureAsDraft = (item: RapidCaptureItem) => {
     setRapidFieldErrors({});
     setRapidError(null);
     setRapidForm({
@@ -586,7 +586,7 @@ export function NewTransactionScreen() {
                           <p className="text-xs text-[var(--color-error-700)]">{item.error}</p>
                           <button
                             type="button"
-                            onClick={() => useCaptureAsDraft(item)}
+                            onClick={() => restoreCaptureAsDraft(item)}
                             className="mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-md border border-[var(--color-error-200)] px-2 text-xs font-semibold text-[var(--color-error-700)] transition hover:bg-[var(--color-error-50)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
                           >
                             <RotateCcw className="h-3.5 w-3.5" />

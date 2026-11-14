@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext } from "react";
 import { usePathname } from "next/navigation";
-import { useReceiptEventStream } from "../features/receipts/hooks/useReceiptEventStream";
+import { useReceiptEventStream } from "../features/receipts";
 import { useNotification } from "../components/notification-provider";
 
 type ReceiptRealtimeContextValue = ReturnType<typeof useReceiptEventStream>;

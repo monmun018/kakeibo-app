@@ -8,7 +8,7 @@
 
 ## Build, Test, and Development Commands
 - Backend: `cd backend && ./gradlew spotlessApply` to sort imports and normalize trailing whitespace/EOF newlines, `./gradlew spotlessCheck checkstyleMain checkstyleTest` to verify static style rules, `./gradlew check` for full verification, `./gradlew build`, `./gradlew test`, and `./gradlew bootRun`.
-- Frontend: `cd frontend && npm install` once, then `npm run dev`, `npm run build`, `npm run start`, `npm run lint` (TypeScript type-check), `npm test` (Vitest).
+- Frontend: `cd frontend && npm install` once, then `npm run dev`, `npm run build`, `npm run start`, `npm run typecheck` (TypeScript type-check), `npm run lint` (ESLint), `npm test` (Vitest).
 - OCR service: `cd ocr-service && python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && uvicorn app.main:app --host 0.0.0.0 --port 8000`.
 - Run backend and frontend in separate terminals; point UI to API with `NEXT_PUBLIC_API_BASE_URL`. For local OCR integration, set `RECEIPT_OCR_IMAGE_ADAPTER=remote` and ensure `RECEIPT_OCR_IMAGE_ADAPTER_URL` (backend) matches the OCR service endpoint.
 
@@ -39,7 +39,7 @@
 ## Commit & Pull Request Guidelines
 - Commits follow `docs/40_standards/git/commit-message-policy.md`: use Conventional Commit style such as `type(scope): summary` in present tense (e.g., `feat(api): add ledger DTOs`).
 - Branches follow `docs/40_standards/git/branch-naming-policy.md`: use `<type>/<scope>-<short-description>` in lowercase kebab-case (for example, `feat/frontend-budget-editor`).
-- PRs: include a summary, linked issues, testing notes (`./gradlew test`, `npm run lint`, `npm test`, relevant manual steps), screenshots/GIFs for UI changes, and call out migrations or config impacts.
+- PRs: include a summary, linked issues, testing notes (`./gradlew test`, `npm run typecheck`, `npm run lint`, `npm test`, relevant manual steps), screenshots/GIFs for UI changes, and call out migrations or config impacts.
 
 ## Security & Configuration Tips
 - Backend defaults: `DB_URL` (`jdbc:postgresql://localhost:5432/kakeibo`), `DB_USER`/`DB_PASSWORD` (`kakeibo`), RabbitMQ settings (`RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_VHOST`), JWT settings (`JWT_SECRET`, `JWT_EXP_SECONDS`, `JWT_REFRESH_EXP_SECONDS`), and receipt OCR settings (`RECEIPT_OCR_*`).

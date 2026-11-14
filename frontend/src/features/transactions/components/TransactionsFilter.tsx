@@ -5,7 +5,8 @@ import { useI18n } from "../../../components/i18n-provider";
 import { useAccounts, type AccountOption } from "../../accounts";
 import { useCategories, type CategoryOption } from "../../categories";
 
-type FilterChoice = "all" | "1m" | "3m" | "custom";
+export type TransactionFilterChoice = "all" | "1m" | "3m" | "custom";
+type FilterChoice = TransactionFilterChoice;
 type TypeChoice = "" | "income" | "expense" | "transfer";
 
 type Props = {

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { useUnreadNotificationCount } from "../../features/notifications/queries";
+import { useUnreadNotificationCount } from "../../features/notifications";
 
 export type NotificationCenterContextValue = {
   unreadCount: number;
