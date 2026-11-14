@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.UuidGenerator;
 
+/** JPA entity persisting idempotent transaction mutation commands and their resulting transaction IDs. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -18,22 +19,22 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(name = "transaction_commands")
 public class TransactionCommandEntity {
 
-  @Id
-  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-  private UUID id;
+    @Id
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+    private UUID id;
 
-  @Column(name = "user_id", nullable = false)
-  private UUID userId;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-  @Column(name = "command_key", nullable = false)
-  private String commandKey;
+    @Column(name = "command_key", nullable = false)
+    private String commandKey;
 
-  @Column(name = "command_type", nullable = false)
-  private String commandType;
+    @Column(name = "command_type", nullable = false)
+    private String commandType;
 
-  @Column(name = "result_transaction_id", nullable = false)
-  private UUID resultTransactionId;
+    @Column(name = "result_transaction_id", nullable = false)
+    private UUID resultTransactionId;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 }

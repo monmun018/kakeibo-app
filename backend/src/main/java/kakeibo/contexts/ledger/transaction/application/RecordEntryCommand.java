@@ -6,6 +6,7 @@ import java.util.UUID;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.domain.Currency;
 
+/** Application command requesting idempotent creation of an income, expense, opening-balance, or adjustment entry. */
 public record RecordEntryCommand(
     UUID userId,
     String commandKey,

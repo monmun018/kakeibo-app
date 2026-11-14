@@ -7,6 +7,6 @@ import java.util.UUID;
  */
 public interface DefaultCategoryProvisioner {
 
-  /** Creates the default categories for a newly registered user in the requested locale. */
-  void provisionDefaults(UUID userId, String localeTag);
+    /** Creates the default categories for a newly registered user in the requested locale. */
+    void provisionDefaults(UUID userId, String localeTag);
 }

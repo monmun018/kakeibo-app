@@ -14,17 +14,17 @@ import java.util.UUID;
  * @param occurredAt timestamp when the mutation occurred
  */
 public record TransactionBudgetImpactChangedV1(
-    UUID eventId,
-    UUID transactionId,
-    UUID userId,
-    List<AffectedBudgetPeriodV1> affectedPeriods,
-    OffsetDateTime occurredAt) {
+        UUID eventId,
+        UUID transactionId,
+        UUID userId,
+        List<AffectedBudgetPeriodV1> affectedPeriods,
+        OffsetDateTime occurredAt) {
 
-  /**
-   * Represents an affected expense category and calendar month period.
-   *
-   * @param categoryId identifier of the affected expense category
-   * @param month target month formatted as {@code yyyy-MM}
-   */
-  public record AffectedBudgetPeriodV1(UUID categoryId, String month) {}
+    /**
+     * Represents an affected expense category and calendar month period.
+     *
+     * @param categoryId identifier of the affected expense category
+     * @param month target month formatted as {@code yyyy-MM}
+     */
+    public record AffectedBudgetPeriodV1(UUID categoryId, String month) {}
 }

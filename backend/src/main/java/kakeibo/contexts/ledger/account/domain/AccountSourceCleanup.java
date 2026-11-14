@@ -16,38 +16,38 @@ import kakeibo.platform.id.UuidGenerator;
  * @param completedAt timestamp when the cleanup successfully finished
  */
 public record AccountSourceCleanup(
-    UUID id,
-    UUID userId,
-    UUID accountId,
-    AccountSourceCleanupStatus status,
-    OffsetDateTime createdAt,
-    OffsetDateTime completedAt) {
+        UUID id,
+        UUID userId,
+        UUID accountId,
+        AccountSourceCleanupStatus status,
+        OffsetDateTime createdAt,
+        OffsetDateTime completedAt) {
 
-  /** Creates a new pending cleanup task for the specified account. */
-  public static AccountSourceCleanup pending(UUID userId, UUID accountId) {
-    return new AccountSourceCleanup(
-        UuidGenerator.nextUuid(),
-        userId,
-        accountId,
-        AccountSourceCleanupStatus.PENDING,
-        OffsetDateTime.now(),
-        null);
-  }
+    /** Creates a new pending cleanup task for the specified account. */
+    public static AccountSourceCleanup pending(UUID userId, UUID accountId) {
+        return new AccountSourceCleanup(
+                UuidGenerator.nextUuid(),
+                userId,
+                accountId,
+                AccountSourceCleanupStatus.PENDING,
+                OffsetDateTime.now(),
+                null);
+    }
 
-  /** Returns true when the cleanup task is still awaiting execution or retry. */
-  public boolean isPending() {
-    return status == AccountSourceCleanupStatus.PENDING;
-  }
+    /** Returns true when the cleanup task is still awaiting execution or retry. */
+    public boolean isPending() {
+        return status == AccountSourceCleanupStatus.PENDING;
+    }
 
-  /** Marks the cleanup task as completed with the specified completion timestamp. */
-  public AccountSourceCleanup markCompleted(OffsetDateTime completedAt) {
-    return new AccountSourceCleanup(
-        id, userId, accountId, AccountSourceCleanupStatus.COMPLETED, createdAt, completedAt);
-  }
+    /** Marks the cleanup task as completed with the specified completion timestamp. */
+    public AccountSourceCleanup markCompleted(OffsetDateTime completedAt) {
+        return new AccountSourceCleanup(
+                id, userId, accountId, AccountSourceCleanupStatus.COMPLETED, createdAt, completedAt);
+    }
 
-  /** Marks the cleanup task as failed. */
-  public AccountSourceCleanup markFailed() {
-    return new AccountSourceCleanup(
-        id, userId, accountId, AccountSourceCleanupStatus.FAILED, createdAt, completedAt);
-  }
+    /** Marks the cleanup task as failed. */
+    public AccountSourceCleanup markFailed() {
+        return new AccountSourceCleanup(
+                id, userId, accountId, AccountSourceCleanupStatus.FAILED, createdAt, completedAt);
+    }
 }

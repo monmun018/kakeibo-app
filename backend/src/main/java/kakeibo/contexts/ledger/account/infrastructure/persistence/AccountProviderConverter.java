@@ -8,13 +8,13 @@ import kakeibo.contexts.ledger.account.domain.AccountProvider;
 @Converter(autoApply = true)
 public class AccountProviderConverter implements AttributeConverter<AccountProvider, Short> {
 
-  @Override
-  public Short convertToDatabaseColumn(AccountProvider attribute) {
-    return attribute != null ? attribute.code() : null;
-  }
+    @Override
+    public Short convertToDatabaseColumn(AccountProvider attribute) {
+        return attribute != null ? attribute.code() : null;
+    }
 
-  @Override
-  public AccountProvider convertToEntityAttribute(Short dbData) {
-    return dbData != null ? AccountProvider.fromCode(dbData) : null;
-  }
+    @Override
+    public AccountProvider convertToEntityAttribute(Short dbData) {
+        return dbData != null ? AccountProvider.fromCode(dbData) : null;
+    }
 }

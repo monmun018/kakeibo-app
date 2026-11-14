@@ -8,9 +8,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 /** Spring Data JPA repository for account source cleanups. */
 public interface AccountSourceCleanupJpaRepository
-    extends JpaRepository<AccountSourceCleanupEntity, UUID> {
+        extends JpaRepository<AccountSourceCleanupEntity, UUID> {
 
-  /** Finds cleanup entities by lifecycle status ordered chronologically. */
-  List<AccountSourceCleanupEntity> findByStatusOrderByCreatedAtAsc(
-      AccountSourceCleanupStatus status, Pageable pageable);
+    /** Finds cleanup entities by lifecycle status ordered chronologically. */
+    List<AccountSourceCleanupEntity> findByStatusOrderByCreatedAtAsc(
+            AccountSourceCleanupStatus status, Pageable pageable);
 }

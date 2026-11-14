@@ -22,51 +22,51 @@ import org.hibernate.annotations.UuidGenerator;
 @Entity
 @Table(name = "accounts")
 public class AccountEntity {
-  @jakarta.persistence.Version
-  @Column(name = "row_version", nullable = false)
-  private long rowVersion;
+    @jakarta.persistence.Version
+    @Column(name = "row_version", nullable = false)
+    private long rowVersion;
 
-  @Id
-  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-  private UUID id;
+    @Id
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+    private UUID id;
 
-  @Column(name = "user_id", nullable = false)
-  private UUID userId;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-  @Column(nullable = false)
-  private String name;
+    @Column(nullable = false)
+    private String name;
 
-  @Column(nullable = false)
-  private String type;
+    @Column(nullable = false)
+    private String type;
 
-  @Column(nullable = false)
-  private String currency;
+    @Column(nullable = false)
+    private String currency;
 
-  @Column(name = "icon")
-  private String icon;
+    @Column(name = "icon")
+    private String icon;
 
-  @Column(name = "color")
-  private String color;
+    @Column(name = "color")
+    private String color;
 
-  @Column(name = "starting_balance")
-  private BigDecimal startingBalance = BigDecimal.ZERO;
+    @Column(name = "starting_balance")
+    private BigDecimal startingBalance = BigDecimal.ZERO;
 
-  @Column(name = "starting_balance_at")
-  private LocalDate startingBalanceAt;
+    @Column(name = "starting_balance_at")
+    private LocalDate startingBalanceAt;
 
-  @Column(name = "current_balance")
-  private BigDecimal currentBalance = BigDecimal.ZERO;
+    @Column(name = "current_balance")
+    private BigDecimal currentBalance = BigDecimal.ZERO;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 
-  @Column(name = "updated_at", nullable = false)
-  private OffsetDateTime updatedAt;
+    @Column(name = "updated_at", nullable = false)
+    private OffsetDateTime updatedAt;
 
-  @Column(name = "provider_code")
-  @Convert(converter = AccountProviderConverter.class)
-  private AccountProvider provider;
+    @Column(name = "provider_code")
+    @Convert(converter = AccountProviderConverter.class)
+    private AccountProvider provider;
 
-  @Column(name = "archived_at")
-  private OffsetDateTime archivedAt;
+    @Column(name = "archived_at")
+    private OffsetDateTime archivedAt;
 }

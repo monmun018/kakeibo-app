@@ -20,58 +20,61 @@ import org.mockito.ArgumentCaptor;
 
 class DefaultCategoryProvisioningServiceTest {
 
-  private final CategoryCommandService categoryCommands = mock(CategoryCommandService.class);
-  private final CategoryQueryService categoryQueries = mock(CategoryQueryService.class);
+    private static final int EXPECTED_JA_JP_CATEGORY_COUNT = 17;
+    private static final int EXPECTED_ENGLISH_CATEGORY_COUNT = 16;
 
-  private DefaultCategoryProvisioningService service;
+    private final CategoryCommandService categoryCommands = mock(CategoryCommandService.class);
+    private final CategoryQueryService categoryQueries = mock(CategoryQueryService.class);
 
-  @BeforeEach
-  void setUp() {
-    service = new DefaultCategoryProvisioningService(categoryCommands, categoryQueries);
-  }
+    private DefaultCategoryProvisioningService service;
 
-  @Test
-  void provisionDefaultsProvisionsCategoriesWhenUserHasNone() {
-    UUID userId = UUID.randomUUID();
-    when(categoryQueries.listByUser(new ListCategoriesQuery(userId))).thenReturn(List.of());
+    @BeforeEach
+    void setUp() {
+        service = new DefaultCategoryProvisioningService(categoryCommands, categoryQueries);
+    }
 
-    service.provisionDefaults(userId, "JA-JP");
+    @Test
+    void provisionDefaultsProvisionsCategoriesWhenUserHasNone() {
+        UUID userId = UUID.randomUUID();
+        when(categoryQueries.listByUser(new ListCategoriesQuery(userId))).thenReturn(List.of());
 
-    ArgumentCaptor<CreateCategoryCommand> captor =
-        ArgumentCaptor.forClass(CreateCategoryCommand.class);
-    verify(categoryCommands, times(17)).create(captor.capture());
+        service.provisionDefaults(userId, "JA-JP");
 
-    List<CreateCategoryCommand> created = captor.getAllValues();
-    assertThat(created).extracting(CreateCategoryCommand::userId).containsOnly(userId);
-    assertThat(created).extracting(CreateCategoryCommand::name).contains("食費", "給与");
-  }
+        ArgumentCaptor<CreateCategoryCommand> captor =
+                ArgumentCaptor.forClass(CreateCategoryCommand.class);
+        verify(categoryCommands, times(EXPECTED_JA_JP_CATEGORY_COUNT)).create(captor.capture());
 
-  @Test
-  void provisionDefaultsIsNoOpWhenUserAlreadyHasCategories() {
-    UUID userId = UUID.randomUUID();
-    CategoryResult existingCategory =
-        new CategoryResult(
-            UUID.randomUUID(), userId, "Custom", CategoryType.EXPENSE, null, 1, "icon", "#000000");
-    when(categoryQueries.listByUser(new ListCategoriesQuery(userId)))
-        .thenReturn(List.of(existingCategory));
+        List<CreateCategoryCommand> created = captor.getAllValues();
+        assertThat(created).extracting(CreateCategoryCommand::userId).containsOnly(userId);
+        assertThat(created).extracting(CreateCategoryCommand::name).contains("食費", "給与");
+    }
 
-    service.provisionDefaults(userId, "en");
+    @Test
+    void provisionDefaultsIsNoOpWhenUserAlreadyHasCategories() {
+        UUID userId = UUID.randomUUID();
+        CategoryResult existingCategory =
+                new CategoryResult(
+                        UUID.randomUUID(), userId, "Custom", CategoryType.EXPENSE, null, 1, "icon", "#000000");
+        when(categoryQueries.listByUser(new ListCategoriesQuery(userId)))
+                .thenReturn(List.of(existingCategory));
 
-    verify(categoryCommands, never()).create(any());
-  }
+        service.provisionDefaults(userId, "en");
 
-  @Test
-  void provisionDefaultsFallsBackToEnglishForUnknownLocale() {
-    UUID userId = UUID.randomUUID();
-    when(categoryQueries.listByUser(new ListCategoriesQuery(userId))).thenReturn(List.of());
+        verify(categoryCommands, never()).create(any());
+    }
 
-    service.provisionDefaults(userId, "unknown-locale");
+    @Test
+    void provisionDefaultsFallsBackToEnglishForUnknownLocale() {
+        UUID userId = UUID.randomUUID();
+        when(categoryQueries.listByUser(new ListCategoriesQuery(userId))).thenReturn(List.of());
 
-    ArgumentCaptor<CreateCategoryCommand> captor =
-        ArgumentCaptor.forClass(CreateCategoryCommand.class);
-    verify(categoryCommands, times(16)).create(captor.capture());
+        service.provisionDefaults(userId, "unknown-locale");
 
-    List<CreateCategoryCommand> created = captor.getAllValues();
-    assertThat(created).extracting(CreateCategoryCommand::name).contains("Food & Dining", "Salary");
-  }
+        ArgumentCaptor<CreateCategoryCommand> captor =
+                ArgumentCaptor.forClass(CreateCategoryCommand.class);
+        verify(categoryCommands, times(EXPECTED_ENGLISH_CATEGORY_COUNT)).create(captor.capture());
+
+        List<CreateCategoryCommand> created = captor.getAllValues();
+        assertThat(created).extracting(CreateCategoryCommand::name).contains("Food & Dining", "Salary");
+    }
 }

@@ -12,32 +12,32 @@ import org.springframework.stereotype.Component;
 @Component
 public final class JpaAccountBalanceUpdater implements AccountBalanceUpdater {
 
-  private final AccountJpaRepository accountRepository;
+    private final AccountJpaRepository accountRepository;
 
-  /** Creates the projection updater over account JPA rows. */
-  public JpaAccountBalanceUpdater(AccountJpaRepository accountRepository) {
-    this.accountRepository = accountRepository;
-  }
-
-  @Override
-  public void apply(BalanceImpact impact, OffsetDateTime updatedAt) {
-    applyDelta(impact.accountId(), impact.accountDelta(), updatedAt);
-    if (impact.counterAccountId() != null) {
-      applyDelta(impact.counterAccountId(), impact.counterDelta(), updatedAt);
+    /** Creates the projection updater over account JPA rows. */
+    public JpaAccountBalanceUpdater(AccountJpaRepository accountRepository) {
+        this.accountRepository = accountRepository;
     }
-  }
 
-  /** Applies one side of an impact while preserving the existing missing-account contract. */
-  private void applyDelta(UUID accountId, BigDecimal delta, OffsetDateTime updatedAt) {
-    AccountEntity account =
-        accountRepository
-            .findById(accountId)
-            .orElseThrow(() -> new NotFoundException("Account not found"));
-    BigDecimal current =
-        account.getCurrentBalance() != null ? account.getCurrentBalance() : BigDecimal.ZERO;
-    BigDecimal next = current.add(delta);
-    account.setCurrentBalance(next);
-    account.setUpdatedAt(updatedAt);
-    accountRepository.save(account);
-  }
+    @Override
+    public void apply(BalanceImpact impact, OffsetDateTime updatedAt) {
+        applyDelta(impact.accountId(), impact.accountDelta(), updatedAt);
+        if (impact.counterAccountId() != null) {
+            applyDelta(impact.counterAccountId(), impact.counterDelta(), updatedAt);
+        }
+    }
+
+    /** Applies one side of an impact while preserving the existing missing-account contract. */
+    private void applyDelta(UUID accountId, BigDecimal delta, OffsetDateTime updatedAt) {
+        AccountEntity account =
+                accountRepository
+                        .findById(accountId)
+                        .orElseThrow(() -> new NotFoundException("Account not found"));
+        BigDecimal current =
+                account.getCurrentBalance() != null ? account.getCurrentBalance() : BigDecimal.ZERO;
+        BigDecimal next = current.add(delta);
+        account.setCurrentBalance(next);
+        account.setUpdatedAt(updatedAt);
+        accountRepository.save(account);
+    }
 }

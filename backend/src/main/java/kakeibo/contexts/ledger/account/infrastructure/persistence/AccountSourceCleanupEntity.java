@@ -21,21 +21,21 @@ import lombok.Setter;
 @Table(name = "account_source_cleanups")
 public class AccountSourceCleanupEntity {
 
-  @Id private UUID id;
+    @Id private UUID id;
 
-  @Column(name = "user_id", nullable = false)
-  private UUID userId;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-  @Column(name = "account_id", nullable = false)
-  private UUID accountId;
+    @Column(name = "account_id", nullable = false)
+    private UUID accountId;
 
-  @Enumerated(EnumType.STRING)
-  @Column(name = "status", nullable = false)
-  private AccountSourceCleanupStatus status;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    private AccountSourceCleanupStatus status;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 
-  @Column(name = "completed_at")
-  private OffsetDateTime completedAt;
+    @Column(name = "completed_at")
+    private OffsetDateTime completedAt;
 }
