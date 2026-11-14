@@ -12,11 +12,11 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptDraftRevision {
 
-  private UUID id;
-  private UUID draftId;
-  private Long version;
-  private UUID actorId;
-  private String patchData;
-  private String reason;
-  private OffsetDateTime createdAt;
+    private UUID id;
+    private UUID draftId;
+    private Long version;
+    private UUID actorId;
+    private String patchData;
+    private String reason;
+    private OffsetDateTime createdAt;
 }

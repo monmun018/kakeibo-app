@@ -5,5 +5,5 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ReceiptAssetJpaRepository extends JpaRepository<ReceiptAssetEntity, UUID> {
-  List<ReceiptAssetEntity> findByReceiptIdOrderByOrdinalAsc(UUID receiptId);
+    List<ReceiptAssetEntity> findByReceiptIdOrderByOrdinalAsc(UUID receiptId);
 }

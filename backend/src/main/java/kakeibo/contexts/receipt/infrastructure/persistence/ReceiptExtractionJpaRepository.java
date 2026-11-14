@@ -5,8 +5,8 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ReceiptExtractionJpaRepository
-    extends JpaRepository<ReceiptExtractionEntity, UUID> {
-  Optional<ReceiptExtractionEntity> findByRunId(UUID runId);
+        extends JpaRepository<ReceiptExtractionEntity, UUID> {
+    Optional<ReceiptExtractionEntity> findByRunId(UUID runId);
 
-  Optional<ReceiptExtractionEntity> findByReceiptId(UUID receiptId);
+    Optional<ReceiptExtractionEntity> findByReceiptId(UUID receiptId);
 }

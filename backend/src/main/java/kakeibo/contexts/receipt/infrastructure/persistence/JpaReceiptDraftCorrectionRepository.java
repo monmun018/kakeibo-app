@@ -10,28 +10,28 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class JpaReceiptDraftCorrectionRepository
-    implements kakeibo.contexts.receipt.application.ReceiptDraftCorrectionRepository {
+        implements kakeibo.contexts.receipt.application.ReceiptDraftCorrectionRepository {
 
-  private final ReceiptDraftCorrectionRepository corrections;
-  private final ReceiptDraftJpaRepository drafts;
-  private final ReceiptSessionRepository sessions;
-  private final ReceiptPersistenceMapper mapper;
+    private final ReceiptDraftCorrectionRepository corrections;
+    private final ReceiptDraftJpaRepository drafts;
+    private final ReceiptSessionRepository sessions;
+    private final ReceiptPersistenceMapper mapper;
 
-  @Override
-  public ReceiptDraftCorrection save(ReceiptDraftCorrection correction) {
-    ReceiptDraftCorrectionEntity entity =
-        correction.getId() == null
-            ? new ReceiptDraftCorrectionEntity()
-            : corrections.findById(correction.getId()).orElseGet(ReceiptDraftCorrectionEntity::new);
-    ReceiptDraftEntity draft = drafts.getReferenceById(correction.getDraftId());
-    ReceiptSessionEntity receipt = sessions.getReferenceById(correction.getReceiptId());
-    return mapper.toModel(
-        corrections.save(mapper.updateEntity(correction, entity, draft, receipt)));
-  }
+    @Override
+    public ReceiptDraftCorrection save(ReceiptDraftCorrection correction) {
+        ReceiptDraftCorrectionEntity entity =
+                correction.getId() == null
+                        ? new ReceiptDraftCorrectionEntity()
+                        : corrections.findById(correction.getId()).orElseGet(ReceiptDraftCorrectionEntity::new);
+        ReceiptDraftEntity draft = drafts.getReferenceById(correction.getDraftId());
+        ReceiptSessionEntity receipt = sessions.getReferenceById(correction.getReceiptId());
+        return mapper.toModel(
+                corrections.save(mapper.updateEntity(correction, entity, draft, receipt)));
+    }
 
-  @Override
-  public int updateCorrectionStatus(
-      UUID draftId, String sourceStatus, String targetStatus, OffsetDateTime confirmedAt) {
-    return corrections.updateStatusForDraft(draftId, sourceStatus, targetStatus, confirmedAt);
-  }
+    @Override
+    public int updateCorrectionStatus(
+            UUID draftId, String sourceStatus, String targetStatus, OffsetDateTime confirmedAt) {
+        return corrections.updateStatusForDraft(draftId, sourceStatus, targetStatus, confirmedAt);
+    }
 }

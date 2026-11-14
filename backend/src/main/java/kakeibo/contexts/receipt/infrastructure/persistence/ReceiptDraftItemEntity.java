@@ -19,26 +19,26 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptDraftItemEntity {
 
-  @Id private UUID id;
+    @Id private UUID id;
 
-  @Column(name = "draft_id", nullable = false)
-  private UUID draftId;
+    @Column(name = "draft_id", nullable = false)
+    private UUID draftId;
 
-  @Column(name = "ordinal", nullable = false)
-  private Integer ordinal;
+    @Column(name = "ordinal", nullable = false)
+    private Integer ordinal;
 
-  @Column(name = "label", nullable = false)
-  private String label;
+    @Column(name = "label", nullable = false)
+    private String label;
 
-  @Column(name = "quantity", nullable = false)
-  private BigDecimal quantity = BigDecimal.ONE;
+    @Column(name = "quantity", nullable = false)
+    private BigDecimal quantity = BigDecimal.ONE;
 
-  @Column(name = "unit_price")
-  private BigDecimal unitPrice;
+    @Column(name = "unit_price")
+    private BigDecimal unitPrice;
 
-  @Column(name = "amount", nullable = false)
-  private BigDecimal amount;
+    @Column(name = "amount", nullable = false)
+    private BigDecimal amount;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 }

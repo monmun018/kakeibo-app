@@ -12,14 +12,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ReceiptRunJpaRepository extends JpaRepository<ReceiptRunEntity, UUID> {
-  List<ReceiptRunEntity> findByReceiptIdOrderByAttemptDesc(UUID receiptId);
+    List<ReceiptRunEntity> findByReceiptIdOrderByAttemptDesc(UUID receiptId);
 
-  @Lock(LockModeType.PESSIMISTIC_WRITE)
-  @Query("SELECT r FROM ReceiptRunEntity r WHERE r.id = :id")
-  Optional<ReceiptRunEntity> findByIdForUpdate(@Param("id") UUID id);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM ReceiptRunEntity r WHERE r.id = :id")
+    Optional<ReceiptRunEntity> findByIdForUpdate(@Param("id") UUID id);
 
-  @Query(
-      "SELECT r FROM ReceiptRunEntity r WHERE r.state = :state AND (r.leaseExpiresAt IS NULL OR r.leaseExpiresAt < :now)")
-  List<ReceiptRunEntity> findExpiredLeases(
-      @Param("state") ReceiptRunState state, @Param("now") OffsetDateTime now);
+    @Query(
+            "SELECT r FROM ReceiptRunEntity r WHERE r.state = :state AND (r.leaseExpiresAt IS NULL OR r.leaseExpiresAt < :now)")
+    List<ReceiptRunEntity> findExpiredLeases(
+            @Param("state") ReceiptRunState state, @Param("now") OffsetDateTime now);
 }

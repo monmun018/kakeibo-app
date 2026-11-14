@@ -9,13 +9,13 @@ import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 
 /** Port interface for persisting and loading {@link ReceiptRun} execution state. */
 public interface ReceiptRunRepository {
-  Optional<ReceiptRun> findById(UUID id);
+    Optional<ReceiptRun> findById(UUID id);
 
-  Optional<ReceiptRun> findByIdForUpdate(UUID id);
+    Optional<ReceiptRun> findByIdForUpdate(UUID id);
 
-  List<ReceiptRun> findByReceiptIdOrderByAttemptDesc(UUID receiptId);
+    List<ReceiptRun> findByReceiptIdOrderByAttemptDesc(UUID receiptId);
 
-  List<ReceiptRun> findExpiredLeases(ReceiptRunState state, OffsetDateTime now);
+    List<ReceiptRun> findExpiredLeases(ReceiptRunState state, OffsetDateTime now);
 
-  ReceiptRun save(ReceiptRun run);
+    ReceiptRun save(ReceiptRun run);
 }

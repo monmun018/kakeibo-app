@@ -14,30 +14,30 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class JpaReceiptExtractionRepository implements ReceiptExtractionRepository {
 
-  private final ReceiptExtractionJpaRepository jpaRepository;
-  private final EntityManager entityManager;
+    private final ReceiptExtractionJpaRepository jpaRepository;
+    private final EntityManager entityManager;
 
-  @Override
-  public Optional<ReceiptExtraction> findByRunId(UUID runId) {
-    return jpaRepository.findByRunId(runId).map(ReceiptEntityMapper::toDomain);
-  }
-
-  @Override
-  public Optional<ReceiptExtraction> findByReceiptId(UUID receiptId) {
-    return jpaRepository.findByReceiptId(receiptId).map(ReceiptEntityMapper::toDomain);
-  }
-
-  @Override
-  public ReceiptExtraction save(ReceiptExtraction extraction) {
-    Optional<ReceiptExtractionEntity> existingOpt = jpaRepository.findById(extraction.getId());
-    ReceiptExtractionEntity saved;
-    if (existingOpt.isEmpty()) {
-      ReceiptExtractionEntity entity = ReceiptEntityMapper.toEntity(extraction);
-      entityManager.persist(entity);
-      saved = entity;
-    } else {
-      saved = existingOpt.get();
+    @Override
+    public Optional<ReceiptExtraction> findByRunId(UUID runId) {
+        return jpaRepository.findByRunId(runId).map(ReceiptEntityMapper::toDomain);
     }
-    return ReceiptEntityMapper.toDomain(saved);
-  }
+
+    @Override
+    public Optional<ReceiptExtraction> findByReceiptId(UUID receiptId) {
+        return jpaRepository.findByReceiptId(receiptId).map(ReceiptEntityMapper::toDomain);
+    }
+
+    @Override
+    public ReceiptExtraction save(ReceiptExtraction extraction) {
+        Optional<ReceiptExtractionEntity> existingOpt = jpaRepository.findById(extraction.getId());
+        ReceiptExtractionEntity saved;
+        if (existingOpt.isEmpty()) {
+            ReceiptExtractionEntity entity = ReceiptEntityMapper.toEntity(extraction);
+            entityManager.persist(entity);
+            saved = entity;
+        } else {
+            saved = existingOpt.get();
+        }
+        return ReceiptEntityMapper.toDomain(saved);
+    }
 }

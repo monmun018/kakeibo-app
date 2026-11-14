@@ -6,10 +6,10 @@ import org.junit.jupiter.api.Test;
 
 class ReceiptOcrPropertiesTest {
 
-  @Test
-  void defaultsToGemini35FlashLite() {
-    ReceiptOcrProperties properties = new ReceiptOcrProperties();
+    @Test
+    void defaultsToGemini35FlashLite() {
+        ReceiptOcrProperties properties = new ReceiptOcrProperties();
 
-    assertEquals("gemini-3.5-flash-lite", properties.getModelName());
-  }
+        assertEquals("gemini-3.5-flash-lite", properties.getModelName());
+    }
 }

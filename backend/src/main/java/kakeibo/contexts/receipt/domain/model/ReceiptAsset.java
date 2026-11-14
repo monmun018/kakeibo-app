@@ -12,13 +12,13 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptAsset {
 
-  private UUID id;
-  private UUID receiptId;
-  private Integer ordinal;
-  private String objectKey;
-  private String sha256Hash;
-  private String mimeType;
-  private Long sizeBytes;
-  private String fileName;
-  private OffsetDateTime createdAt;
+    private UUID id;
+    private UUID receiptId;
+    private Integer ordinal;
+    private String objectKey;
+    private String sha256Hash;
+    private String mimeType;
+    private Long sizeBytes;
+    private String fileName;
+    private OffsetDateTime createdAt;
 }

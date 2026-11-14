@@ -22,30 +22,30 @@ import org.springframework.context.annotation.Primary;
 @Configuration
 public class ReceiptProcessingModeConfiguration {
 
-  /**
-   * Instantiates the primary ReceiptOcrPort based on the active processing mode.
-   *
-   * @param properties configuration properties containing the selected processing mode
-   * @param localOcrProcessor legacy/heuristic OCR processor bean
-   * @param jpLocalOcrProcessor trained Japanese receipt local KIE processor bean
-   * @return active ReceiptOcrPort implementation
-   */
-  @Bean
-  @Primary
-  public ReceiptOcrPort receiptOcrPort(
-      ReceiptOcrProperties properties,
-      LocalOcrProcessor localOcrProcessor,
-      JpLocalOcrProcessor jpLocalOcrProcessor) {
-    String mode =
-        properties.getProcessingMode() == null
-            ? "legacy"
-            : properties.getProcessingMode().trim().toLowerCase(Locale.ROOT);
+    /**
+     * Instantiates the primary ReceiptOcrPort based on the active processing mode.
+     *
+     * @param properties configuration properties containing the selected processing mode
+     * @param localOcrProcessor legacy/heuristic OCR processor bean
+     * @param jpLocalOcrProcessor trained Japanese receipt local KIE processor bean
+     * @return active ReceiptOcrPort implementation
+     */
+    @Bean
+    @Primary
+    public ReceiptOcrPort receiptOcrPort(
+            ReceiptOcrProperties properties,
+            LocalOcrProcessor localOcrProcessor,
+            JpLocalOcrProcessor jpLocalOcrProcessor) {
+        String mode =
+                properties.getProcessingMode() == null
+                        ? "legacy"
+                        : properties.getProcessingMode().trim().toLowerCase(Locale.ROOT);
 
-    return switch (mode) {
-      case "jp-local", "jp" -> jpLocalOcrProcessor;
-      case "legacy", "local" -> localOcrProcessor;
-      default ->
-          throw new IllegalStateException("Unsupported receipt OCR processing mode: " + mode);
-    };
-  }
+        return switch (mode) {
+            case "jp-local", "jp" -> jpLocalOcrProcessor;
+            case "legacy", "local" -> localOcrProcessor;
+            default ->
+                    throw new IllegalStateException("Unsupported receipt OCR processing mode: " + mode);
+        };
+    }
 }

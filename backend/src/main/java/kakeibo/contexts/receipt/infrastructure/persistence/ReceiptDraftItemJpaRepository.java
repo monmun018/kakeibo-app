@@ -8,9 +8,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ReceiptDraftItemJpaRepository extends JpaRepository<ReceiptDraftItemEntity, UUID> {
-  List<ReceiptDraftItemEntity> findByDraftIdOrderByOrdinalAsc(UUID draftId);
+    List<ReceiptDraftItemEntity> findByDraftIdOrderByOrdinalAsc(UUID draftId);
 
-  @Modifying
-  @Query("DELETE FROM ReceiptDraftItemEntity i WHERE i.draftId = :draftId")
-  void deleteByDraftId(@Param("draftId") UUID draftId);
+    @Modifying
+    @Query("DELETE FROM ReceiptDraftItemEntity i WHERE i.draftId = :draftId")
+    void deleteByDraftId(@Param("draftId") UUID draftId);
 }

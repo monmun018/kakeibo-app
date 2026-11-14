@@ -15,34 +15,34 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class JpaReceiptDraftRevisionRepository implements ReceiptDraftRevisionRepository {
 
-  private final ReceiptDraftRevisionJpaRepository jpaRepository;
-  private final EntityManager entityManager;
+    private final ReceiptDraftRevisionJpaRepository jpaRepository;
+    private final EntityManager entityManager;
 
-  @Override
-  public List<ReceiptDraftRevision> findByDraftIdOrderByVersionDesc(UUID draftId) {
-    return jpaRepository.findByDraftIdOrderByVersionDesc(draftId).stream()
-        .map(ReceiptEntityMapper::toDomain)
-        .toList();
-  }
-
-  @Override
-  public Optional<ReceiptDraftRevision> findByDraftIdAndVersion(UUID draftId, Long version) {
-    return jpaRepository
-        .findByDraftIdAndVersion(draftId, version)
-        .map(ReceiptEntityMapper::toDomain);
-  }
-
-  @Override
-  public ReceiptDraftRevision save(ReceiptDraftRevision revision) {
-    Optional<ReceiptDraftRevisionEntity> existingOpt = jpaRepository.findById(revision.getId());
-    ReceiptDraftRevisionEntity saved;
-    if (existingOpt.isEmpty()) {
-      ReceiptDraftRevisionEntity entity = ReceiptEntityMapper.toEntity(revision);
-      entityManager.persist(entity);
-      saved = entity;
-    } else {
-      saved = existingOpt.get();
+    @Override
+    public List<ReceiptDraftRevision> findByDraftIdOrderByVersionDesc(UUID draftId) {
+        return jpaRepository.findByDraftIdOrderByVersionDesc(draftId).stream()
+                .map(ReceiptEntityMapper::toDomain)
+                .toList();
     }
-    return ReceiptEntityMapper.toDomain(saved);
-  }
+
+    @Override
+    public Optional<ReceiptDraftRevision> findByDraftIdAndVersion(UUID draftId, Long version) {
+        return jpaRepository
+                .findByDraftIdAndVersion(draftId, version)
+                .map(ReceiptEntityMapper::toDomain);
+    }
+
+    @Override
+    public ReceiptDraftRevision save(ReceiptDraftRevision revision) {
+        Optional<ReceiptDraftRevisionEntity> existingOpt = jpaRepository.findById(revision.getId());
+        ReceiptDraftRevisionEntity saved;
+        if (existingOpt.isEmpty()) {
+            ReceiptDraftRevisionEntity entity = ReceiptEntityMapper.toEntity(revision);
+            entityManager.persist(entity);
+            saved = entity;
+        } else {
+            saved = existingOpt.get();
+        }
+        return ReceiptEntityMapper.toDomain(saved);
+    }
 }

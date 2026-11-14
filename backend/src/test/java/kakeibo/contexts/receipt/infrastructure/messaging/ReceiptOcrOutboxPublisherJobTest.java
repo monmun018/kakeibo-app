@@ -24,74 +24,74 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 class ReceiptOcrOutboxPublisherJobTest {
 
-  private OutboxEventRepository events;
-  private RabbitTemplate rabbit;
-  private ReceiptOcrProperties properties;
-  private SimpleMeterRegistry meterRegistry;
-  private ReceiptOcrOutboxPublisherJob publisher;
+    private OutboxEventRepository events;
+    private RabbitTemplate rabbit;
+    private ReceiptOcrProperties properties;
+    private SimpleMeterRegistry meterRegistry;
+    private ReceiptOcrOutboxPublisherJob publisher;
 
-  @BeforeEach
-  void setUp() {
-    events = mock(OutboxEventRepository.class);
-    rabbit = mock(RabbitTemplate.class);
-    properties = new ReceiptOcrProperties();
-    meterRegistry = new SimpleMeterRegistry();
-    publisher = new ReceiptOcrOutboxPublisherJob(events, rabbit, properties, meterRegistry);
-  }
+    @BeforeEach
+    void setUp() {
+        events = mock(OutboxEventRepository.class);
+        rabbit = mock(RabbitTemplate.class);
+        properties = new ReceiptOcrProperties();
+        meterRegistry = new SimpleMeterRegistry();
+        publisher = new ReceiptOcrOutboxPublisherJob(events, rabbit, properties, meterRegistry);
+    }
 
-  @Test
-  void receiptWorkerPublisherDoesNotClaimReceiptReviewFacts() {
-    publisher.publishPendingEvents();
+    @Test
+    void receiptWorkerPublisherDoesNotClaimReceiptReviewFacts() {
+        publisher.publishPendingEvents();
 
-    verify(events).findPublishableByRoutingKeyPrefix("receipt.ocr.", 25, 100);
-    verify(events, never()).findPublishableByRoutingKeyPrefix(eq("receipt."), anyInt(), anyInt());
-  }
+        verify(events).findPublishableByRoutingKeyPrefix("receipt.ocr.", 25, 100);
+        verify(events, never()).findPublishableByRoutingKeyPrefix(eq("receipt."), anyInt(), anyInt());
+    }
 
-  @Test
-  void publishesReceiptOcrEventsAndUpdatesStatus() {
-    OutboxEventEntity event = event("receipt.ocr.process", "{\"jobId\":\"123\"}");
-    when(events.findPublishableByRoutingKeyPrefix(eq("receipt.ocr."), anyInt(), anyInt()))
-        .thenReturn(List.of(event));
+    @Test
+    void publishesReceiptOcrEventsAndUpdatesStatus() {
+        OutboxEventEntity event = event("receipt.ocr.process", "{\"jobId\":\"123\"}");
+        when(events.findPublishableByRoutingKeyPrefix(eq("receipt.ocr."), anyInt(), anyInt()))
+                .thenReturn(List.of(event));
 
-    publisher.publishPendingEvents();
+        publisher.publishPendingEvents();
 
-    verify(rabbit)
-        .convertAndSend("kakeibo.receipt.ocr", "receipt.ocr.process", event.getPayloadJson());
-    verify(events).save(event);
-    assertThat(event.getStatus()).isEqualTo("PUBLISHED");
-    assertThat(event.getPublishedAt()).isNotNull();
-  }
+        verify(rabbit)
+                .convertAndSend("kakeibo.receipt.ocr", "receipt.ocr.process", event.getPayloadJson());
+        verify(events).save(event);
+        assertThat(event.getStatus()).isEqualTo("PUBLISHED");
+        assertThat(event.getPublishedAt()).isNotNull();
+    }
 
-  @Test
-  void marksEventFailedOnAmqpException() {
-    OutboxEventEntity event = event("receipt.ocr.process", "{\"jobId\":\"123\"}");
-    when(events.findPublishableByRoutingKeyPrefix(eq("receipt.ocr."), anyInt(), anyInt()))
-        .thenReturn(List.of(event));
-    doThrow(new AmqpException("Broker unavailable"))
-        .when(rabbit)
-        .convertAndSend(anyString(), anyString(), anyString());
+    @Test
+    void marksEventFailedOnAmqpException() {
+        OutboxEventEntity event = event("receipt.ocr.process", "{\"jobId\":\"123\"}");
+        when(events.findPublishableByRoutingKeyPrefix(eq("receipt.ocr."), anyInt(), anyInt()))
+                .thenReturn(List.of(event));
+        doThrow(new AmqpException("Broker unavailable"))
+                .when(rabbit)
+                .convertAndSend(anyString(), anyString(), anyString());
 
-    publisher.publishPendingEvents();
+        publisher.publishPendingEvents();
 
-    verify(events).save(event);
-    assertThat(event.getStatus()).isEqualTo("FAILED");
-    assertThat(event.getRetryCount()).isEqualTo(1);
-    assertThat(event.getPublishedAt()).isNull();
-  }
+        verify(events).save(event);
+        assertThat(event.getStatus()).isEqualTo("FAILED");
+        assertThat(event.getRetryCount()).isEqualTo(1);
+        assertThat(event.getPublishedAt()).isNull();
+    }
 
-  private static OutboxEventEntity event(String routingKey, String payloadJson) {
-    OutboxEventEntity event = new OutboxEventEntity();
-    event.setEventId(UUID.randomUUID());
-    event.setEventType("receipt.ocr.requested");
-    event.setEventVersion(1);
-    event.setRoutingKey(routingKey);
-    event.setAggregateId(UUID.randomUUID());
-    event.setUserId(UUID.randomUUID());
-    event.setPayloadJson(payloadJson);
-    event.setStatus("PENDING");
-    event.setRetryCount(0);
-    event.setCreatedAt(OffsetDateTime.now());
-    event.setUpdatedAt(OffsetDateTime.now());
-    return event;
-  }
+    private static OutboxEventEntity event(String routingKey, String payloadJson) {
+        OutboxEventEntity event = new OutboxEventEntity();
+        event.setEventId(UUID.randomUUID());
+        event.setEventType("receipt.ocr.requested");
+        event.setEventVersion(1);
+        event.setRoutingKey(routingKey);
+        event.setAggregateId(UUID.randomUUID());
+        event.setUserId(UUID.randomUUID());
+        event.setPayloadJson(payloadJson);
+        event.setStatus("PENDING");
+        event.setRetryCount(0);
+        event.setCreatedAt(OffsetDateTime.now());
+        event.setUpdatedAt(OffsetDateTime.now());
+        return event;
+    }
 }

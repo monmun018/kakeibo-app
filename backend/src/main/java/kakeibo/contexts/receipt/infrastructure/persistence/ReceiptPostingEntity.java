@@ -20,29 +20,29 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor
 public class ReceiptPostingEntity {
 
-  @Id
-  @Column(name = "receipt_id")
-  private UUID receiptId;
+    @Id
+    @Column(name = "receipt_id")
+    private UUID receiptId;
 
-  @Column(name = "transaction_id", nullable = false, unique = true)
-  private UUID transactionId;
+    @Column(name = "transaction_id", nullable = false, unique = true)
+    private UUID transactionId;
 
-  @Column(name = "confirmed_version", nullable = false)
-  private Long confirmedVersion;
+    @Column(name = "confirmed_version", nullable = false)
+    private Long confirmedVersion;
 
-  @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "confirmed_snapshot", nullable = false, columnDefinition = "jsonb")
-  private String confirmedSnapshot;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "confirmed_snapshot", nullable = false, columnDefinition = "jsonb")
+    private String confirmedSnapshot;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 
-  public ReceiptPostingEntity(
-      UUID receiptId, UUID transactionId, Long confirmedVersion, String confirmedSnapshot) {
-    this.receiptId = receiptId;
-    this.transactionId = transactionId;
-    this.confirmedVersion = confirmedVersion;
-    this.confirmedSnapshot = confirmedSnapshot;
-    this.createdAt = OffsetDateTime.now();
-  }
+    public ReceiptPostingEntity(
+            UUID receiptId, UUID transactionId, Long confirmedVersion, String confirmedSnapshot) {
+        this.receiptId = receiptId;
+        this.transactionId = transactionId;
+        this.confirmedVersion = confirmedVersion;
+        this.confirmedSnapshot = confirmedSnapshot;
+        this.createdAt = OffsetDateTime.now();
+    }
 }

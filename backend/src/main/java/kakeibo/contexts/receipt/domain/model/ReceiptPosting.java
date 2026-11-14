@@ -12,18 +12,18 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptPosting {
 
-  private UUID receiptId;
-  private UUID transactionId;
-  private Long confirmedVersion;
-  private String confirmedSnapshot;
-  private OffsetDateTime createdAt;
+    private UUID receiptId;
+    private UUID transactionId;
+    private Long confirmedVersion;
+    private String confirmedSnapshot;
+    private OffsetDateTime createdAt;
 
-  public ReceiptPosting(
-      UUID receiptId, UUID transactionId, Long confirmedVersion, String confirmedSnapshot) {
-    this.receiptId = receiptId;
-    this.transactionId = transactionId;
-    this.confirmedVersion = confirmedVersion;
-    this.confirmedSnapshot = confirmedSnapshot;
-    this.createdAt = OffsetDateTime.now();
-  }
+    public ReceiptPosting(
+            UUID receiptId, UUID transactionId, Long confirmedVersion, String confirmedSnapshot) {
+        this.receiptId = receiptId;
+        this.transactionId = transactionId;
+        this.confirmedVersion = confirmedVersion;
+        this.confirmedSnapshot = confirmedSnapshot;
+        this.createdAt = OffsetDateTime.now();
+    }
 }

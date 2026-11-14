@@ -20,46 +20,47 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "receipt.outbox.enabled", havingValue = "true", matchIfMissing = true)
 public class ReceiptEventOutboxPublisher {
 
-  private static final Logger log = LoggerFactory.getLogger(ReceiptEventOutboxPublisher.class);
-  private final ReceiptEventRepository eventRepo;
-  private final RabbitTemplate rabbitTemplate;
+    private static final Logger log = LoggerFactory.getLogger(ReceiptEventOutboxPublisher.class);
+    private final ReceiptEventRepository eventRepo;
+    private final RabbitTemplate rabbitTemplate;
 
-  public ReceiptEventOutboxPublisher(
-      ReceiptEventRepository eventRepo, RabbitTemplate rabbitTemplate) {
-    this.eventRepo = eventRepo;
-    this.rabbitTemplate = rabbitTemplate;
-  }
-
-  /**
-   * Polls pending unpublished events and broadcasts them to the fanout exchange.
-   *
-   * @return count of successfully published events
-   */
-  @Scheduled(fixedDelayString = "${receipt.outbox.poll-ms:1000}")
-  @Transactional
-  public int publishPendingEvents() {
-    List<ReceiptEvent> pending = eventRepo.findUnpublishedEvents();
-    if (pending.isEmpty()) {
-      return 0;
+    /** Creates the outbox publisher backed by the event repository and RabbitMQ template. */
+    public ReceiptEventOutboxPublisher(
+            ReceiptEventRepository eventRepo, RabbitTemplate rabbitTemplate) {
+        this.eventRepo = eventRepo;
+        this.rabbitTemplate = rabbitTemplate;
     }
 
-    int publishedCount = 0;
-    for (ReceiptEvent event : pending) {
-      try {
-        rabbitTemplate.convertAndSend(
-            ReceiptOcrRabbitConfig.RECEIPT_EVENTS_FANOUT, "", event.getPayload());
-        event.setPublishedAt(OffsetDateTime.now());
-        eventRepo.save(event);
-        publishedCount++;
-      } catch (Exception e) {
-        log.error(
-            "Failed to publish receipt event id={} type={}: {}",
-            event.getId(),
-            event.getEventType(),
-            e.getMessage());
-        break;
-      }
+    /**
+     * Polls pending unpublished events and broadcasts them to the fanout exchange.
+     *
+     * @return count of successfully published events
+     */
+    @Scheduled(fixedDelayString = "${receipt.outbox.poll-ms:1000}")
+    @Transactional
+    public int publishPendingEvents() {
+        List<ReceiptEvent> pending = eventRepo.findUnpublishedEvents();
+        if (pending.isEmpty()) {
+            return 0;
+        }
+
+        int publishedCount = 0;
+        for (ReceiptEvent event : pending) {
+            try {
+                rabbitTemplate.convertAndSend(
+                        ReceiptOcrRabbitConfig.RECEIPT_EVENTS_FANOUT, "", event.getPayload());
+                event.setPublishedAt(OffsetDateTime.now());
+                eventRepo.save(event);
+                publishedCount++;
+            } catch (Exception e) {
+                log.error(
+                        "Failed to publish receipt event id={} type={}: {}",
+                        event.getId(),
+                        event.getEventType(),
+                        e.getMessage());
+                break;
+            }
+        }
+        return publishedCount;
     }
-    return publishedCount;
-  }
 }

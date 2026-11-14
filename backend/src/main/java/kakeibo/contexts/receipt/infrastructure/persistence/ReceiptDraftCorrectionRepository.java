@@ -8,20 +8,20 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ReceiptDraftCorrectionRepository
-    extends JpaRepository<ReceiptDraftCorrectionEntity, UUID> {
+        extends JpaRepository<ReceiptDraftCorrectionEntity, UUID> {
 
-  @Modifying
-  @Query(
-      """
-            update ReceiptDraftCorrectionEntity correction
-               set correction.status = :targetStatus,
-                   correction.confirmedAt = :confirmedAt
-             where correction.draft.id = :draftId
-               and correction.status = :sourceStatus
-            """)
-  int updateStatusForDraft(
-      @Param("draftId") UUID draftId,
-      @Param("sourceStatus") String sourceStatus,
-      @Param("targetStatus") String targetStatus,
-      @Param("confirmedAt") OffsetDateTime confirmedAt);
+    @Modifying
+    @Query(
+            """
+                        update ReceiptDraftCorrectionEntity correction
+                             set correction.status = :targetStatus,
+                                     correction.confirmedAt = :confirmedAt
+                         where correction.draft.id = :draftId
+                             and correction.status = :sourceStatus
+                        """)
+    int updateStatusForDraft(
+            @Param("draftId") UUID draftId,
+            @Param("sourceStatus") String sourceStatus,
+            @Param("targetStatus") String targetStatus,
+            @Param("confirmedAt") OffsetDateTime confirmedAt);
 }

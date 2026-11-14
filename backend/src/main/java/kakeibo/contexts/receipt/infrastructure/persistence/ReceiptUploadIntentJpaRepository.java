@@ -6,8 +6,8 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ReceiptUploadIntentJpaRepository
-    extends JpaRepository<ReceiptUploadIntentEntity, UUID> {
-  List<ReceiptUploadIntentEntity> findByReceiptIdOrderByOrdinalAsc(UUID receiptId);
+        extends JpaRepository<ReceiptUploadIntentEntity, UUID> {
+    List<ReceiptUploadIntentEntity> findByReceiptIdOrderByOrdinalAsc(UUID receiptId);
 
-  Optional<ReceiptUploadIntentEntity> findByReceiptIdAndOrdinal(UUID receiptId, Integer ordinal);
+    Optional<ReceiptUploadIntentEntity> findByReceiptIdAndOrdinal(UUID receiptId, Integer ordinal);
 }

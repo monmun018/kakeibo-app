@@ -13,21 +13,21 @@ import java.util.UUID;
  * @param occurredAt timestamp when the review draft was finalized and persisted
  */
 public record ReceiptReadyForReviewV1(
-    UUID eventId, UUID userId, UUID receiptId, OffsetDateTime occurredAt) {
+        UUID eventId, UUID userId, UUID receiptId, OffsetDateTime occurredAt) {
 
-  /** Enforces non-null invariants for durable domain event serialization. */
-  public ReceiptReadyForReviewV1 {
-    if (eventId == null) {
-      throw new IllegalArgumentException("eventId is required");
+    /** Enforces non-null invariants for durable domain event serialization. */
+    public ReceiptReadyForReviewV1 {
+        if (eventId == null) {
+            throw new IllegalArgumentException("eventId is required");
+        }
+        if (userId == null) {
+            throw new IllegalArgumentException("userId is required");
+        }
+        if (receiptId == null) {
+            throw new IllegalArgumentException("receiptId is required");
+        }
+        if (occurredAt == null) {
+            throw new IllegalArgumentException("occurredAt is required");
+        }
     }
-    if (userId == null) {
-      throw new IllegalArgumentException("userId is required");
-    }
-    if (receiptId == null) {
-      throw new IllegalArgumentException("receiptId is required");
-    }
-    if (occurredAt == null) {
-      throw new IllegalArgumentException("occurredAt is required");
-    }
-  }
 }

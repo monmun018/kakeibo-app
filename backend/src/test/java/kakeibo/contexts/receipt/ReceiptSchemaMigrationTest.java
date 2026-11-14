@@ -20,37 +20,37 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest(classes = ReceiptSchemaMigrationTest.TestConfig.class)
 class ReceiptSchemaMigrationTest {
 
-  @SpringBootConfiguration
-  @EnableAutoConfiguration(exclude = {RabbitAutoConfiguration.class})
-  static class TestConfig {}
+    @SpringBootConfiguration
+    @EnableAutoConfiguration(exclude = {RabbitAutoConfiguration.class})
+    static class TestConfig {}
 
-  @Autowired private DataSource dataSource;
+    @Autowired private DataSource dataSource;
 
-  @Test
-  @DisplayName("Verify all 14 receipt domain tables exist in database metadata")
-  void allFourteenReceiptTablesExistWithExpectedConstraints() throws Exception {
-    try (Connection conn = dataSource.getConnection()) {
-      String[] tables = {
-        "receipts",
-        "receipt_upload_intents",
-        "receipt_assets",
-        "receipt_pages",
-        "receipt_runs",
-        "receipt_extractions",
-        "receipt_evidence",
-        "receipt_drafts",
-        "receipt_draft_items",
-        "receipt_draft_revisions",
-        "receipt_postings",
-        "receipt_commands",
-        "receipt_events",
-        "receipt_event_cursors"
-      };
-      for (String table : tables) {
-        try (ResultSet rs = conn.getMetaData().getTables(null, null, table, null)) {
-          assertThat(rs.next()).as("Table '%s' should exist after migration V43", table).isTrue();
+    @Test
+    @DisplayName("Verify all 14 receipt domain tables exist in database metadata")
+    void allFourteenReceiptTablesExistWithExpectedConstraints() throws Exception {
+        try (Connection conn = dataSource.getConnection()) {
+            String[] tables = {
+                "receipts",
+                "receipt_upload_intents",
+                "receipt_assets",
+                "receipt_pages",
+                "receipt_runs",
+                "receipt_extractions",
+                "receipt_evidence",
+                "receipt_drafts",
+                "receipt_draft_items",
+                "receipt_draft_revisions",
+                "receipt_postings",
+                "receipt_commands",
+                "receipt_events",
+                "receipt_event_cursors"
+            };
+            for (String table : tables) {
+                try (ResultSet rs = conn.getMetaData().getTables(null, null, table, null)) {
+                    assertThat(rs.next()).as("Table '%s' should exist after migration V43", table).isTrue();
+                }
+            }
         }
-      }
     }
-  }
 }

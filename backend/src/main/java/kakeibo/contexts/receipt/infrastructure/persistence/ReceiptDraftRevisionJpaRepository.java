@@ -7,8 +7,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 /** Spring Data JPA repository for {@link ReceiptDraftRevisionEntity}. */
 public interface ReceiptDraftRevisionJpaRepository
-    extends JpaRepository<ReceiptDraftRevisionEntity, UUID> {
-  List<ReceiptDraftRevisionEntity> findByDraftIdOrderByVersionDesc(UUID draftId);
+        extends JpaRepository<ReceiptDraftRevisionEntity, UUID> {
+    List<ReceiptDraftRevisionEntity> findByDraftIdOrderByVersionDesc(UUID draftId);
 
-  Optional<ReceiptDraftRevisionEntity> findByDraftIdAndVersion(UUID draftId, Long version);
+    Optional<ReceiptDraftRevisionEntity> findByDraftIdAndVersion(UUID draftId, Long version);
 }

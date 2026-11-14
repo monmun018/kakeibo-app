@@ -7,13 +7,13 @@ import kakeibo.contexts.receipt.domain.model.ReceiptUploadIntent;
 
 /** Port interface for persisting and loading {@link ReceiptUploadIntent} records. */
 public interface ReceiptUploadIntentRepository {
-  Optional<ReceiptUploadIntent> findById(UUID id);
+    Optional<ReceiptUploadIntent> findById(UUID id);
 
-  List<ReceiptUploadIntent> findByReceiptIdOrderByOrdinalAsc(UUID receiptId);
+    List<ReceiptUploadIntent> findByReceiptIdOrderByOrdinalAsc(UUID receiptId);
 
-  Optional<ReceiptUploadIntent> findByReceiptIdAndOrdinal(UUID receiptId, Integer ordinal);
+    Optional<ReceiptUploadIntent> findByReceiptIdAndOrdinal(UUID receiptId, Integer ordinal);
 
-  ReceiptUploadIntent save(ReceiptUploadIntent intent);
+    ReceiptUploadIntent save(ReceiptUploadIntent intent);
 
-  List<ReceiptUploadIntent> saveAll(List<ReceiptUploadIntent> intents);
+    List<ReceiptUploadIntent> saveAll(List<ReceiptUploadIntent> intents);
 }

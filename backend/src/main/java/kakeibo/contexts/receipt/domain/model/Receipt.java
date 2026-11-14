@@ -14,27 +14,27 @@ import lombok.Setter;
 @NoArgsConstructor
 public class Receipt {
 
-  private UUID id;
-  private UUID ownerId;
-  private ReceiptState state;
-  private Long version;
-  private Integer expectedAssetCount = 1;
-  private UUID activeRunId;
-  private UUID currentDraftId;
-  private String merchantSummary;
-  private BigDecimal totalSummary;
-  private String currencySummary;
-  private LocalDate transactionDateSummary;
-  private OffsetDateTime createdAt;
-  private OffsetDateTime updatedAt;
+    private UUID id;
+    private UUID ownerId;
+    private ReceiptState state;
+    private Long version;
+    private Integer expectedAssetCount = 1;
+    private UUID activeRunId;
+    private UUID currentDraftId;
+    private String merchantSummary;
+    private BigDecimal totalSummary;
+    private String currencySummary;
+    private LocalDate transactionDateSummary;
+    private OffsetDateTime createdAt;
+    private OffsetDateTime updatedAt;
 
-  public Receipt(UUID id, UUID ownerId, ReceiptState state, Long version) {
-    this.id = id;
-    this.ownerId = ownerId;
-    this.state = state;
-    this.version = version;
-    this.expectedAssetCount = 1;
-    this.createdAt = OffsetDateTime.now();
-    this.updatedAt = OffsetDateTime.now();
-  }
+    public Receipt(UUID id, UUID ownerId, ReceiptState state, Long version) {
+        this.id = id;
+        this.ownerId = ownerId;
+        this.state = state;
+        this.version = version;
+        this.expectedAssetCount = 1;
+        this.createdAt = OffsetDateTime.now();
+        this.updatedAt = OffsetDateTime.now();
+    }
 }

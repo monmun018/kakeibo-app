@@ -12,13 +12,13 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptExtraction {
 
-  private UUID id;
-  private UUID runId;
-  private UUID receiptId;
-  private String schemaVersion = "1.0";
-  private String engineName;
-  private String structuredData = "{}";
-  private String rawText;
-  private String rawArtifactRef;
-  private OffsetDateTime createdAt;
+    private UUID id;
+    private UUID runId;
+    private UUID receiptId;
+    private String schemaVersion = "1.0";
+    private String engineName;
+    private String structuredData = "{}";
+    private String rawText;
+    private String rawArtifactRef;
+    private OffsetDateTime createdAt;
 }

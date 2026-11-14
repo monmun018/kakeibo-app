@@ -15,58 +15,58 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class JpaReceiptEvidenceRepository implements ReceiptEvidenceRepository {
 
-  private final ReceiptEvidenceJpaRepository jpaRepository;
-  private final EntityManager entityManager;
+    private final ReceiptEvidenceJpaRepository jpaRepository;
+    private final EntityManager entityManager;
 
-  @Override
-  public Optional<ReceiptEvidence> findById(UUID id) {
-    return jpaRepository.findById(id).map(ReceiptEntityMapper::toDomain);
-  }
-
-  @Override
-  public List<ReceiptEvidence> findByExtractionId(UUID extractionId) {
-    return jpaRepository.findByExtractionId(extractionId).stream()
-        .map(ReceiptEntityMapper::toDomain)
-        .toList();
-  }
-
-  @Override
-  public List<ReceiptEvidence> findByReceiptId(UUID receiptId) {
-    return jpaRepository.findByReceiptId(receiptId).stream()
-        .map(ReceiptEntityMapper::toDomain)
-        .toList();
-  }
-
-  @Override
-  public List<ReceiptEvidence> findByReceiptIdAndFieldPath(UUID receiptId, String fieldPath) {
-    return jpaRepository.findByReceiptIdAndFieldPath(receiptId, fieldPath).stream()
-        .map(ReceiptEntityMapper::toDomain)
-        .toList();
-  }
-
-  @Override
-  public ReceiptEvidence save(ReceiptEvidence evidence) {
-    Optional<ReceiptEvidenceEntity> existingOpt = jpaRepository.findById(evidence.getId());
-    ReceiptEvidenceEntity saved;
-    if (existingOpt.isEmpty()) {
-      ReceiptEvidenceEntity entity = ReceiptEntityMapper.toEntity(evidence);
-      entityManager.persist(entity);
-      saved = entity;
-    } else {
-      saved = existingOpt.get();
+    @Override
+    public Optional<ReceiptEvidence> findById(UUID id) {
+        return jpaRepository.findById(id).map(ReceiptEntityMapper::toDomain);
     }
-    return ReceiptEntityMapper.toDomain(saved);
-  }
 
-  @Override
-  public List<ReceiptEvidence> saveAll(List<ReceiptEvidence> evidenceList) {
-    return evidenceList.stream().map(this::save).toList();
-  }
+    @Override
+    public List<ReceiptEvidence> findByExtractionId(UUID extractionId) {
+        return jpaRepository.findByExtractionId(extractionId).stream()
+                .map(ReceiptEntityMapper::toDomain)
+                .toList();
+    }
 
-  @Override
-  public void deleteAll(List<ReceiptEvidence> evidenceList) {
-    List<ReceiptEvidenceEntity> entities =
-        evidenceList.stream().map(ReceiptEntityMapper::toEntity).toList();
-    jpaRepository.deleteAll(entities);
-  }
+    @Override
+    public List<ReceiptEvidence> findByReceiptId(UUID receiptId) {
+        return jpaRepository.findByReceiptId(receiptId).stream()
+                .map(ReceiptEntityMapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<ReceiptEvidence> findByReceiptIdAndFieldPath(UUID receiptId, String fieldPath) {
+        return jpaRepository.findByReceiptIdAndFieldPath(receiptId, fieldPath).stream()
+                .map(ReceiptEntityMapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public ReceiptEvidence save(ReceiptEvidence evidence) {
+        Optional<ReceiptEvidenceEntity> existingOpt = jpaRepository.findById(evidence.getId());
+        ReceiptEvidenceEntity saved;
+        if (existingOpt.isEmpty()) {
+            ReceiptEvidenceEntity entity = ReceiptEntityMapper.toEntity(evidence);
+            entityManager.persist(entity);
+            saved = entity;
+        } else {
+            saved = existingOpt.get();
+        }
+        return ReceiptEntityMapper.toDomain(saved);
+    }
+
+    @Override
+    public List<ReceiptEvidence> saveAll(List<ReceiptEvidence> evidenceList) {
+        return evidenceList.stream().map(this::save).toList();
+    }
+
+    @Override
+    public void deleteAll(List<ReceiptEvidence> evidenceList) {
+        List<ReceiptEvidenceEntity> entities =
+                evidenceList.stream().map(ReceiptEntityMapper::toEntity).toList();
+        jpaRepository.deleteAll(entities);
+    }
 }

@@ -12,19 +12,19 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ReceiptRun {
 
-  private UUID id;
-  private UUID receiptId;
-  private Integer attempt = 1;
-  private ReceiptRunState state;
-  private ReceiptRunStage stage;
-  private String leaseToken;
-  private OffsetDateTime leaseExpiresAt;
-  private OffsetDateTime lastHeartbeatAt;
-  private String errorCode;
-  private String errorMessage;
-  private String providerMetadata;
-  private OffsetDateTime startedAt;
-  private OffsetDateTime finishedAt;
-  private OffsetDateTime createdAt;
-  private OffsetDateTime updatedAt;
+    private UUID id;
+    private UUID receiptId;
+    private Integer attempt = 1;
+    private ReceiptRunState state;
+    private ReceiptRunStage stage;
+    private String leaseToken;
+    private OffsetDateTime leaseExpiresAt;
+    private OffsetDateTime lastHeartbeatAt;
+    private String errorCode;
+    private String errorMessage;
+    private String providerMetadata;
+    private OffsetDateTime startedAt;
+    private OffsetDateTime finishedAt;
+    private OffsetDateTime createdAt;
+    private OffsetDateTime updatedAt;
 }

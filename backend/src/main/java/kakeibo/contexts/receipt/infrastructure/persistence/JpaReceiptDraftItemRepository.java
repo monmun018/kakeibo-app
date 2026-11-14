@@ -15,49 +15,49 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class JpaReceiptDraftItemRepository implements ReceiptDraftItemRepository {
 
-  private final ReceiptDraftItemJpaRepository jpaRepository;
-  private final EntityManager entityManager;
+    private final ReceiptDraftItemJpaRepository jpaRepository;
+    private final EntityManager entityManager;
 
-  @Override
-  public Optional<ReceiptDraftItem> findById(UUID id) {
-    return jpaRepository.findById(id).map(ReceiptEntityMapper::toDomain);
-  }
-
-  @Override
-  public List<ReceiptDraftItem> findByDraftIdOrderByOrdinalAsc(UUID draftId) {
-    return jpaRepository.findByDraftIdOrderByOrdinalAsc(draftId).stream()
-        .map(ReceiptEntityMapper::toDomain)
-        .toList();
-  }
-
-  @Override
-  public ReceiptDraftItem save(ReceiptDraftItem item) {
-    Optional<ReceiptDraftItemEntity> existingOpt = jpaRepository.findById(item.getId());
-    ReceiptDraftItemEntity saved;
-    if (existingOpt.isEmpty()) {
-      ReceiptDraftItemEntity entity = ReceiptEntityMapper.toEntity(item);
-      entityManager.persist(entity);
-      saved = entity;
-    } else {
-      saved = existingOpt.get();
+    @Override
+    public Optional<ReceiptDraftItem> findById(UUID id) {
+        return jpaRepository.findById(id).map(ReceiptEntityMapper::toDomain);
     }
-    return ReceiptEntityMapper.toDomain(saved);
-  }
 
-  @Override
-  public List<ReceiptDraftItem> saveAll(List<ReceiptDraftItem> items) {
-    return items.stream().map(this::save).toList();
-  }
+    @Override
+    public List<ReceiptDraftItem> findByDraftIdOrderByOrdinalAsc(UUID draftId) {
+        return jpaRepository.findByDraftIdOrderByOrdinalAsc(draftId).stream()
+                .map(ReceiptEntityMapper::toDomain)
+                .toList();
+    }
 
-  @Override
-  public void deleteByDraftId(UUID draftId) {
-    jpaRepository.deleteByDraftId(draftId);
-  }
+    @Override
+    public ReceiptDraftItem save(ReceiptDraftItem item) {
+        Optional<ReceiptDraftItemEntity> existingOpt = jpaRepository.findById(item.getId());
+        ReceiptDraftItemEntity saved;
+        if (existingOpt.isEmpty()) {
+            ReceiptDraftItemEntity entity = ReceiptEntityMapper.toEntity(item);
+            entityManager.persist(entity);
+            saved = entity;
+        } else {
+            saved = existingOpt.get();
+        }
+        return ReceiptEntityMapper.toDomain(saved);
+    }
 
-  @Override
-  public void deleteAll(List<ReceiptDraftItem> items) {
-    List<ReceiptDraftItemEntity> entities =
-        items.stream().map(ReceiptEntityMapper::toEntity).toList();
-    jpaRepository.deleteAll(entities);
-  }
+    @Override
+    public List<ReceiptDraftItem> saveAll(List<ReceiptDraftItem> items) {
+        return items.stream().map(this::save).toList();
+    }
+
+    @Override
+    public void deleteByDraftId(UUID draftId) {
+        jpaRepository.deleteByDraftId(draftId);
+    }
+
+    @Override
+    public void deleteAll(List<ReceiptDraftItem> items) {
+        List<ReceiptDraftItemEntity> entities =
+                items.stream().map(ReceiptEntityMapper::toEntity).toList();
+        jpaRepository.deleteAll(entities);
+    }
 }

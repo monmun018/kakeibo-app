@@ -28,80 +28,80 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest(classes = ReceiptEventSequenceTest.TestConfig.class)
 class ReceiptEventSequenceTest {
 
-  @SpringBootConfiguration
-  @EnableAutoConfiguration(exclude = {RabbitAutoConfiguration.class})
-  @Import({
-    ReceiptUserEventCursorService.class,
-    ReceiptEventOutboxPublisher.class,
-    JpaReceiptEventRepository.class
-  })
-  static class TestConfig {
-    @Bean
-    RabbitTemplate rabbitTemplate() {
-      return mock(RabbitTemplate.class);
+    @SpringBootConfiguration
+    @EnableAutoConfiguration(exclude = {RabbitAutoConfiguration.class})
+    @Import({
+        ReceiptUserEventCursorService.class,
+        ReceiptEventOutboxPublisher.class,
+        JpaReceiptEventRepository.class
+    })
+    static class TestConfig {
+        @Bean
+        RabbitTemplate rabbitTemplate() {
+            return mock(RabbitTemplate.class);
+        }
     }
-  }
 
-  @Autowired private ReceiptUserEventCursorService cursorService;
+    @Autowired private ReceiptUserEventCursorService cursorService;
 
-  @Autowired private ReceiptEventOutboxPublisher outboxPublisher;
+    @Autowired private ReceiptEventOutboxPublisher outboxPublisher;
 
-  @Autowired private ReceiptEventRepository eventRepo;
+    @Autowired private ReceiptEventRepository eventRepo;
 
-  @Autowired private RabbitTemplate rabbitTemplate;
+    @Autowired private RabbitTemplate rabbitTemplate;
 
-  @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private JdbcTemplate jdbcTemplate;
 
-  @Test
-  @DisplayName("Allocates monotonically increasing sequence per owner")
-  void allocatesMonotonicallyIncreasingSequencePerOwner() {
-    String ownerId = "owner-" + UUID.randomUUID();
-    long seq1 = cursorService.allocateNextSequence(ownerId);
-    long seq2 = cursorService.allocateNextSequence(ownerId);
-    long seq3 = cursorService.allocateNextSequence(ownerId);
+    @Test
+    @DisplayName("Allocates monotonically increasing sequence per owner")
+    void allocatesMonotonicallyIncreasingSequencePerOwner() {
+        String ownerId = "owner-" + UUID.randomUUID();
+        long seq1 = cursorService.allocateNextSequence(ownerId);
+        long seq2 = cursorService.allocateNextSequence(ownerId);
+        long seq3 = cursorService.allocateNextSequence(ownerId);
 
-    assertThat(seq1).isEqualTo(1L);
-    assertThat(seq2).isEqualTo(2L);
-    assertThat(seq3).isEqualTo(3L);
-  }
+        assertThat(seq1).isEqualTo(1L);
+        assertThat(seq2).isEqualTo(2L);
+        assertThat(seq3).isEqualTo(3L);
+    }
 
-  @Test
-  @Transactional
-  @DisplayName("Publishes pending outbox events to RabbitMQ fanout exchange and marks published")
-  void publishesPendingOutboxEvents() {
-    UUID ownerId = UUID.randomUUID();
-    UUID receiptId = UUID.randomUUID();
-    // Insert owner and receipt to satisfy foreign keys
-    jdbcTemplate.update(
-        "INSERT INTO users (id, email, password_hash, role, base_currency) VALUES (?, ?, 'pass', 'USER', 'VND')",
-        ownerId,
-        "user-" + ownerId + "@example.com");
-    jdbcTemplate.update(
-        "INSERT INTO receipts (id, owner_id, state, version) VALUES (?, ?, 'REVIEW_READY', 1)",
-        receiptId,
-        ownerId);
+    @Test
+    @Transactional
+    @DisplayName("Publishes pending outbox events to RabbitMQ fanout exchange and marks published")
+    void publishesPendingOutboxEvents() {
+        UUID ownerId = UUID.randomUUID();
+        UUID receiptId = UUID.randomUUID();
+        // Insert owner and receipt to satisfy foreign keys
+        jdbcTemplate.update(
+                "INSERT INTO users (id, email, password_hash, role, base_currency) VALUES (?, ?, 'pass', 'USER', 'VND')",
+                ownerId,
+                "user-" + ownerId + "@example.com");
+        jdbcTemplate.update(
+                "INSERT INTO receipts (id, owner_id, state, version) VALUES (?, ?, 'REVIEW_READY', 1)",
+                receiptId,
+                ownerId);
 
-    ReceiptEvent event =
-        new ReceiptEvent(
-            UUID.randomUUID(),
-            ownerId,
-            1L,
-            receiptId,
-            1L,
-            "receipt.review-ready",
-            "{\"status\":\"REVIEW_READY\"}");
-    eventRepo.save(event);
+        ReceiptEvent event =
+                new ReceiptEvent(
+                        UUID.randomUUID(),
+                        ownerId,
+                        1L,
+                        receiptId,
+                        1L,
+                        "receipt.review-ready",
+                        "{\"status\":\"REVIEW_READY\"}");
+        eventRepo.save(event);
 
-    int published = outboxPublisher.publishPendingEvents();
-    assertThat(published).isGreaterThanOrEqualTo(1);
+        int published = outboxPublisher.publishPendingEvents();
+        assertThat(published).isGreaterThanOrEqualTo(1);
 
-    verify(rabbitTemplate)
-        .convertAndSend(
-            eq(ReceiptOcrRabbitConfig.RECEIPT_EVENTS_FANOUT),
-            eq(""),
-            eq("{\"status\":\"REVIEW_READY\"}"));
+        verify(rabbitTemplate)
+                .convertAndSend(
+                        eq(ReceiptOcrRabbitConfig.RECEIPT_EVENTS_FANOUT),
+                        eq(""),
+                        eq("{\"status\":\"REVIEW_READY\"}"));
 
-    ReceiptEvent updated = eventRepo.findById(event.getId()).orElseThrow();
-    assertThat(updated.getPublishedAt()).isNotNull();
-  }
+        ReceiptEvent updated = eventRepo.findById(event.getId()).orElseThrow();
+        assertThat(updated.getPublishedAt()).isNotNull();
+    }
 }
