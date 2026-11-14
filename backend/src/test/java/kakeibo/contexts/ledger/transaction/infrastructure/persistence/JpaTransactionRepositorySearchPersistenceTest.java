@@ -1,5 +1,4 @@
 package kakeibo.contexts.ledger.transaction.infrastructure.persistence;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
@@ -7,6 +6,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import kakeibo.bootstrap.KakeiboApplication;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserJpaRepository;
@@ -395,7 +395,7 @@ class JpaTransactionRepositorySearchPersistenceTest {
         return transactions.saveAndFlush(tx);
     }
 
-    private <T> T inTransaction(java.util.concurrent.Callable<T> work) {
+    private <T> T inTransaction(Callable<T> work) {
         return new TransactionTemplate(transactionManager)
                 .execute(
                         status -> {

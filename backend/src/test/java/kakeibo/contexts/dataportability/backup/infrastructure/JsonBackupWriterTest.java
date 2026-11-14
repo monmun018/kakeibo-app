@@ -1,5 +1,4 @@
 package kakeibo.contexts.dataportability.backup.infrastructure;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -7,11 +6,13 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -90,7 +91,7 @@ class JsonBackupWriterTest {
         transaction.setId(UUID.randomUUID());
         transaction.setUserId(userId);
         TransactionSource source = new TransactionSource((short) 101, accountId, "doc-1", (short) 1);
-        when(transactionSources.find(transaction.getId())).thenReturn(java.util.Optional.of(source));
+        when(transactionSources.find(transaction.getId())).thenReturn(Optional.of(source));
         transaction.setAccount(account);
         transaction.setCategory(category);
         transaction.setType("expense");
@@ -143,18 +144,18 @@ class JsonBackupWriterTest {
         assertThat(entries).containsKey("budgets.json");
 
         String txnsJson =
-                new String(entries.get("transactions.json"), java.nio.charset.StandardCharsets.UTF_8);
+                new String(entries.get("transactions.json"), StandardCharsets.UTF_8);
         assertThat(txnsJson).contains("2026-08-01T12:00:00Z");
         assertThat(txnsJson).contains("\"originKind\":\"account_deletion_transfer\"");
         assertThat(txnsJson).contains("\"originAccountName\":\"Old Bank\"");
         assertThat(txnsJson).contains("\"originTransferDirection\":\"INCOMING\"");
 
         String accountsJson =
-                new String(entries.get("accounts.json"), java.nio.charset.StandardCharsets.UTF_8);
+                new String(entries.get("accounts.json"), StandardCharsets.UTF_8);
         assertThat(accountsJson).contains("\"provider\":\"MUFG\"");
         assertThat(accountsJson).contains("\"archivedAt\":\"2026-08-01T09:00:00Z\"");
         String transactionsJson =
-                new String(entries.get("transactions.json"), java.nio.charset.StandardCharsets.UTF_8);
+                new String(entries.get("transactions.json"), StandardCharsets.UTF_8);
         assertThat(transactionsJson).contains("\"sourceDocumentRef\":\"doc-1\"");
     }
 }

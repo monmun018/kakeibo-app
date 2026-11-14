@@ -1,5 +1,4 @@
 package kakeibo.api.contract;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import kakeibo.api.controller.GlobalExceptionHandler;
@@ -12,10 +11,13 @@ import kakeibo.contexts.imports.mail.application.MailImportAccountCurrencyMismat
 import kakeibo.contexts.imports.mail.application.MailImportInvalidCandidateReviewException;
 import kakeibo.contexts.imports.statement.application.ImportConflictException;
 import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
+import kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException;
+import kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.application.UnprocessableException;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -59,7 +61,7 @@ class GlobalErrorContractTest {
     void category_has_transactions_contract_is_locked() {
         ResponseEntity<ApiErrorResponse> response =
                 handler.handleCategoryHasTransactions(
-                        new kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException(),
+                        new CategoryHasTransactionsException(),
                         request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -73,7 +75,7 @@ class GlobalErrorContractTest {
     void data_integrity_violation_contract_is_locked() {
         ResponseEntity<ApiErrorResponse> response =
                 handler.handleDataIntegrityViolation(
-                        new org.springframework.dao.DataIntegrityViolationException("foreign key violation"),
+                        new DataIntegrityViolationException("foreign key violation"),
                         request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -88,7 +90,7 @@ class GlobalErrorContractTest {
     void account_currency_cannot_change_contract_is_locked() {
         ResponseEntity<ApiErrorResponse> response =
                 handler.handleAccountCurrencyCannotChange(
-                        new kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException(),
+                        new AccountCurrencyCannotChangeException(),
                         request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);

@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   java-style:
-    name: Java static style checks
+    name: Backend check (Spotless, Checkstyle, JUnit & Testcontainers)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -28,6 +28,106 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run Spotless and Checkstyle
+      - name: Run Gradle check (Spotless, Checkstyle, and JUnit suite)
         working-directory: backend
-        run: ./gradlew spotlessCheck checkstyleMain checkstyleTest
+        run: ./gradlew check
+
+      - name: Verify JUnit report and assert 9 Receipt integration suites executed (0 skipped)
+        if: always()
+        working-directory: backend
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          report_dir = pathlib.Path("build/test-results/test")
+          xml_files = sorted(report_dir.glob("TEST-*.xml"))
+          if not xml_files:
+              print("ERROR: No JUnit XML reports found in build/test-results/test", file=sys.stderr)
+              sys.exit(1)
+
+          required_receipt_suites = [
+              "kakeibo.contexts.receipt.infrastructure.persistence.ReceiptSchemaMigrationTest",
+              "kakeibo.contexts.receipt.infrastructure.persistence.ReceiptPersistenceTest",
+              "kakeibo.contexts.receipt.application.ReceiptEventSequenceTest",
+              "kakeibo.contexts.receipt.application.ReceiptRunLeaseTest",
+              "kakeibo.contexts.receipt.application.ReceiptUploadIntentTest",
+              "kakeibo.contexts.receipt.application.ReceiptEventStreamTest",
+              "kakeibo.contexts.receipt.application.ReceiptPostingConcurrencyTest",
+              "kakeibo.contexts.receipt.application.ReceiptEndToEndIntegrationTest",
+              "kakeibo.contexts.receipt.infrastructure.messaging.ReceiptOcrJobConsumerTest",
+          ]
+
+          suites = {}
+          total_tests = total_passed = total_failed = total_errors = total_skipped = 0
+
+          for xml_path in xml_files:
+              root = ET.parse(xml_path).getroot()
+              name = root.attrib.get("name", xml_path.stem.removeprefix("TEST-"))
+              tests = int(root.attrib.get("tests", "0"))
+              skipped = int(root.attrib.get("skipped", "0"))
+              failures = int(root.attrib.get("failures", "0"))
+              errors = int(root.attrib.get("errors", "0"))
+              passed = tests - skipped - failures - errors
+              suites[name] = {
+                  "tests": tests,
+                  "passed": passed,
+                  "failures": failures,
+                  "errors": errors,
+                  "skipped": skipped,
+              }
+              total_tests += tests
+              total_passed += passed
+              total_failed += failures
+              total_errors += errors
+              total_skipped += skipped
+
+          lines = [
+              "## Backend JUnit Verification Summary",
+              "",
+              f"- **Suites**: {len(suites)}",
+              f"- **Tests**: {total_tests} (`{total_passed}` passed, `{total_failed}` failed, `{total_errors}` errors, `{total_skipped}` skipped)",
+              "",
+              "### Required Receipt Integration Suites (must execute with 0 skipped)",
+              "",
+              "| Suite | Tests | Passed | Failed | Errors | Skipped | Status |",
+              "|---|---:|---:|---:|---:|---:|---|",
+          ]
+
+          gate_failed = False
+          for suite_name in required_receipt_suites:
+              stats = suites.get(suite_name)
+              if stats is None:
+                  lines.append(f"| `{suite_name}` | 0 | 0 | 0 | 0 | 0 | MISSING |")
+                  gate_failed = True
+                  continue
+              ok = (
+                  stats["tests"] > 0
+                  and stats["skipped"] == 0
+                  and stats["failures"] == 0
+                  and stats["errors"] == 0
+              )
+              status = "PASS" if ok else "FAIL"
+              if not ok:
+                  gate_failed = True
+              lines.append(
+                  f"| `{suite_name}` | {stats['tests']} | {stats['passed']} | "
+                  f"{stats['failures']} | {stats['errors']} | {stats['skipped']} | {status} |"
+              )
+
+          summary_md = "\n".join(lines) + "\n"
+          print(summary_md)
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(summary_md)
+
+          if gate_failed or total_failed > 0 or total_errors > 0:
+              print(
+                  "ERROR: Backend test gate failed (all 9 Receipt integration suites must run with 0 skipped and 0 failures).",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          PY

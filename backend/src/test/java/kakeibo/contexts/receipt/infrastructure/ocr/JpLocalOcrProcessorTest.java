@@ -1,5 +1,4 @@
 package kakeibo.contexts.receipt.infrastructure.ocr;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -14,8 +13,12 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import javax.imageio.ImageIO;
 import kakeibo.contexts.receipt.application.ReceiptProcessingException;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
@@ -458,7 +461,7 @@ class JpLocalOcrProcessorTest {
     }
 
     private static class InMemoryObjectStorage implements ReceiptObjectStoragePort {
-        private final java.util.Map<String, byte[]> data = new java.util.HashMap<>();
+        private final Map<String, byte[]> data = new HashMap<>();
 
         void put(String key, byte[] bytes) {
             data.put(key, bytes);
@@ -475,24 +478,24 @@ class JpLocalOcrProcessorTest {
 
         @Override
         public String buildObjectKey(
-                java.util.UUID userId, java.util.UUID receiptId, String fileId, String fileName) {
+                UUID userId, UUID receiptId, String fileId, String fileName) {
             return "receipts/" + userId + "/" + receiptId + "/" + fileId + "-" + fileName;
         }
 
         @Override
         public String buildOriginalObjectKey(
-                java.util.UUID userId, java.util.UUID receiptId, String fileName) {
+                UUID userId, UUID receiptId, String fileName) {
             return "receipts/" + userId + "/" + receiptId + "/original/" + fileName;
         }
 
         @Override
-        public String buildPreviewObjectKey(java.util.UUID userId, java.util.UUID receiptId) {
+        public String buildPreviewObjectKey(UUID userId, UUID receiptId) {
             return "receipts/" + userId + "/" + receiptId + "/preview/thumb.jpg";
         }
 
         @Override
         public String buildRawPayloadKey(
-                java.util.UUID userId, java.util.UUID receiptId, String fileName) {
+                UUID userId, UUID receiptId, String fileName) {
             return "receipts/" + userId + "/" + receiptId + "/raw/" + fileName;
         }
 
@@ -518,7 +521,7 @@ class JpLocalOcrProcessorTest {
 
         @Override
         public String generatePresignedUploadUrl(
-                String stagingKey, String mimeType, long sizeBytes, java.time.Duration expiry) {
+                String stagingKey, String mimeType, long sizeBytes, Duration expiry) {
             return "http://localhost/upload/" + stagingKey;
         }
 

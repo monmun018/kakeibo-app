@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.infrastructure.messaging;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -13,6 +12,8 @@ import java.util.UUID;
 import kakeibo.platform.messaging.outbox.OutboxEventEntity;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 class MailImportOutboxPublisherJobTest {
@@ -57,8 +58,8 @@ class MailImportOutboxPublisherJobTest {
         verify(rabbit).convertAndSend("kakeibo.mail-import", run.getRoutingKey(), run.getPayloadJson());
         verify(rabbit)
                 .convertAndSend("kakeibo.mail-import", deletion.getRoutingKey(), deletion.getPayloadJson());
-        verify(events, org.mockito.Mockito.times(2))
-                .save(org.mockito.ArgumentMatchers.any(OutboxEventEntity.class));
+        verify(events, Mockito.times(2))
+                .save(ArgumentMatchers.any(OutboxEventEntity.class));
         assertThat(run.getStatus()).isEqualTo("PUBLISHED");
         assertThat(deletion.getStatus()).isEqualTo("PUBLISHED");
         assertThat(receipt.getStatus()).isEqualTo("PENDING");

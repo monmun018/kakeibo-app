@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,23 +15,29 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Currency;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.MailCandidateEvents;
 import kakeibo.contexts.imports.mail.application.port.MailImportCandidateReadyV1;
+import kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort;
 import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
 import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
+import kakeibo.contexts.imports.mail.domain.run.RunStatus;
 import kakeibo.platform.id.UuidGenerator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -302,7 +307,7 @@ class JpaMailRunItemRepositoryTest {
         verify(mailCandidateEvents, never()).append(any());
         verify(items)
                 .save(argThat(item -> MessageOutcome.EXISTING_PENDING.name().equals(item.getOutcome())));
-        verify(messages, org.mockito.Mockito.times(2)).save(any(MailImportMessageEntity.class));
+        verify(messages, Mockito.times(2)).save(any(MailImportMessageEntity.class));
     }
 
     @Test
@@ -516,7 +521,7 @@ class JpaMailRunItemRepositoryTest {
     @Test
     void findProcessedExternalMessageIdsReturnsImmutableSetFromRepository() {
         when(items.findProcessedExternalMessageIdsByRunIdAndUserId(RUN_ID, USER_ID))
-                .thenReturn(java.util.Set.of("ext-1", "ext-2"));
+                .thenReturn(Set.of("ext-1", "ext-2"));
 
         assertThat(repository.findProcessedExternalMessageIds(RUN_ID, USER_ID))
                 .containsExactlyInAnyOrder("ext-1", "ext-2");
@@ -563,7 +568,7 @@ class JpaMailRunItemRepositoryTest {
 
         when(messages.findActiveByUserIdAndExternalMessageIdIn(any(), any(), any()))
                 .thenReturn(
-                        java.util.List.of(
+                        List.of(
                                 confirmedMsg,
                                 pendingMsg,
                                 deferredMsg,
@@ -589,12 +594,12 @@ class JpaMailRunItemRepositoryTest {
         discardedCand.setStatus(CandidateStatus.DISCARDED.name());
 
         when(candidates.findByUserIdAndSourceMessageFingerprintIn(any(), any()))
-                .thenReturn(java.util.List.of(confirmedCand, pendingCand, deferredCand, discardedCand));
+                .thenReturn(List.of(confirmedCand, pendingCand, deferredCand, discardedCand));
 
         var reusable =
                 repository.findReusableExternalMessages(
                         USER_ID,
-                        java.util.List.of(
+                        List.of(
                                 "ext-confirmed",
                                 "ext-pending",
                                 "ext-deferred",
@@ -675,20 +680,20 @@ class JpaMailRunItemRepositoryTest {
     @Test
     void completeAndAppendContinuationWithNullTokenAndQueuedStatusAppendsOutboxContinuation() {
         ClaimedRunSlice slice = createSlice();
-        kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort outboxPort =
-                org.mockito.Mockito.mock(
-                        kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort.class);
+        MailImportOutboxPort outboxPort =
+                Mockito.mock(
+                        MailImportOutboxPort.class);
         when(outboxPort.appendContinuationQueued(slice, NOW)).thenReturn(true);
-        org.springframework.beans.factory.support.StaticListableBeanFactory beanFactory =
-                new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        StaticListableBeanFactory beanFactory =
+                new StaticListableBeanFactory();
         beanFactory.addBean("outboxPort", outboxPort);
         JpaMailRunRepository runRepository =
                 new JpaMailRunRepository(
                         runs,
-                        org.mockito.Mockito.mock(MailConnectionJpaRepository.class),
+                        Mockito.mock(MailConnectionJpaRepository.class),
                         items,
                         beanFactory.getBeanProvider(
-                                kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort.class),
+                                MailImportOutboxPort.class),
                         transactionManager,
                         FIXED_CLOCK);
         when(runs.complete(
@@ -696,13 +701,13 @@ class JpaMailRunItemRepositoryTest {
                         WORKER_ID,
                         1L,
                         null,
-                        kakeibo.contexts.imports.mail.domain.run.RunStatus.QUEUED.name(),
+                        RunStatus.QUEUED.name(),
                         NOW))
                 .thenReturn(1);
 
         boolean completed =
                 runRepository.completeAndAppendContinuationInNewTransaction(
-                        slice, null, kakeibo.contexts.imports.mail.domain.run.RunStatus.QUEUED, NOW);
+                        slice, null, RunStatus.QUEUED, NOW);
 
         assertThat(completed).isTrue();
         verify(outboxPort).appendContinuationQueued(slice, NOW);

@@ -1,5 +1,4 @@
 package kakeibo.api.controller;
-
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -33,6 +32,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Verifies that normal Mail Import mutations use the configured JWT security chain. */
 @SpringBootTest(
@@ -77,7 +77,7 @@ class MailImportControllerSecurityMockMvcTest {
         verify(candidates).update(eq(USER_ID), eq(CANDIDATE_ID), eq(2L), any());
     }
 
-    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder validPatch() {
+    private MockHttpServletRequestBuilder validPatch() {
         return patch("/mail-import/candidates/{candidateId}", CANDIDATE_ID)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(

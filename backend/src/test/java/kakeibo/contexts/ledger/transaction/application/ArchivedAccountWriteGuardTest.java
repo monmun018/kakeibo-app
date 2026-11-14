@@ -1,5 +1,4 @@
 package kakeibo.contexts.ledger.transaction.application;
-
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -10,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.application.AccountArchivedException;
 import kakeibo.contexts.ledger.account.application.AccountBalanceUpdater;
@@ -151,7 +151,7 @@ class ArchivedAccountWriteGuardTest {
                         OffsetDateTime.now());
         WalletAccount archived = account(archivedAccountId, OffsetDateTime.now());
         when(commandLog.normalizeCommandKey("cmd-upd")).thenReturn("cmd-upd");
-        when(transactions.findActive(userId, txnId)).thenReturn(java.util.Optional.of(txn));
+        when(transactions.findActive(userId, txnId)).thenReturn(Optional.of(txn));
         when(accounts.requireOwned(userId, archivedAccountId)).thenReturn(archived);
 
         UpdateEntryCommand command =
@@ -194,7 +194,7 @@ class ArchivedAccountWriteGuardTest {
                         OffsetDateTime.now());
         WalletAccount archived = account(archivedAccountId, OffsetDateTime.now());
         when(commandLog.normalizeCommandKey("cmd-del")).thenReturn("cmd-del");
-        when(transactions.findActive(userId, txnId)).thenReturn(java.util.Optional.of(txn));
+        when(transactions.findActive(userId, txnId)).thenReturn(Optional.of(txn));
         when(accounts.requireOwned(userId, archivedAccountId)).thenReturn(archived);
 
         DeleteEntryCommand command = new DeleteEntryCommand(userId, "cmd-del", txnId);

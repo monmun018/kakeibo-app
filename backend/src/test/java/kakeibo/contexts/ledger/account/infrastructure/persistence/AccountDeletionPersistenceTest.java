@@ -1,22 +1,29 @@
-package kakeibo.contexts.ledger.account;
+package kakeibo.contexts.ledger.account.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 import kakeibo.bootstrap.KakeiboApplication;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserJpaRepository;
-import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
-import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepository;
+import kakeibo.contexts.imports.mail.infrastructure.persistence.AccountDeletionMailPreparation;
+import kakeibo.contexts.ledger.account.application.AccountDeletionOperationResult;
+import kakeibo.contexts.ledger.account.application.AccountTransactionsPurging;
+import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -27,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.ObjectMapper;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -49,12 +57,10 @@ class AccountDeletionPersistenceTest {
     @Autowired AccountJpaRepository accounts;
     @Autowired UserJpaRepository users;
     @Autowired PlatformTransactionManager transactionManager;
-    @Autowired jakarta.persistence.EntityManager entityManager;
-    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
-
-    @Autowired
-    kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository
-            transactions;
+    @Autowired EntityManager entityManager;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired TransactionJpaRepository transactions;
+    @Autowired AccountDeletionOperationJpaRepository operationRows;
 
     @Test
     void staleArchiveCannotOverwriteACommittedBalanceChange() {
@@ -88,7 +94,7 @@ class AccountDeletionPersistenceTest {
                 });
         stale.setArchivedAt(OffsetDateTime.now());
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> accounts.saveAndFlush(stale)))
-                .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+                .isInstanceOf(OptimisticLockingFailureException.class);
         assertThat(accounts.findById(id).orElseThrow().getCurrentBalance()).isEqualByComparingTo("110");
         assertThat(accounts.findById(id).orElseThrow().getArchivedAt()).isNull();
     }
@@ -101,7 +107,7 @@ class AccountDeletionPersistenceTest {
                 "insert into users(id,email,password_hash,role,base_currency,created_at,updated_at) values (?,?,'test','USER','JPY',now(),now())",
                 user,
                 user + "@example.test");
-        for (UUID id : java.util.List.of(target, peer)) {
+        for (UUID id : List.of(target, peer)) {
             jdbc.update(
                     "insert into accounts(id,user_id,name,type,currency,starting_balance,current_balance,created_at,updated_at) values (?,?,'Wallet','cash','JPY',0,100,now(),now())",
                     id,
@@ -113,9 +119,7 @@ class AccountDeletionPersistenceTest {
                 user,
                 target,
                 peer);
-        var provider =
-                new kakeibo.contexts.ledger.account.infrastructure.persistence
-                        .JpaAccountDeletionFactsProvider(entityManager);
+        var provider = new JpaAccountDeletionFactsProvider(entityManager);
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         String initial = tx.execute(status -> provider.getFacts(user, target).stateRevision());
         jdbc.update("update accounts set current_balance = 150 where id = ?", peer);
@@ -131,29 +135,26 @@ class AccountDeletionPersistenceTest {
     @Test
     void receiptCollisionCannotReplaceAnotherUsersCompletedOperation() {
         UUID owner = UUID.randomUUID(), attacker = UUID.randomUUID(), operation = UUID.randomUUID();
-        for (UUID user : java.util.List.of(owner, attacker)) {
+        for (UUID user : List.of(owner, attacker)) {
             jdbc.update(
                     "insert into users(id,email,password_hash,role,base_currency,created_at,updated_at) values (?,?,'test','USER','JPY',now(),now())",
                     user,
                     user + "@example.test");
         }
-        var repository =
-                new kakeibo.contexts.ledger.account.infrastructure.persistence
-                        .JpaAccountDeletionOperationRepository(
-                        operationRows, new tools.jackson.databind.ObjectMapper());
+        var repository = new JpaAccountDeletionOperationRepository(operationRows, new ObjectMapper());
         String transferPolicy = "NONE";
         int directPurgedCount = 0;
         int transferUnlinkedCount = 0;
         int recurringRulesUpdatedCount = 0;
         var result =
-                new kakeibo.contexts.ledger.account.application.AccountDeletionOperationResult(
+                new AccountDeletionOperationResult(
                         operation,
                         UUID.randomUUID(),
                         transferPolicy,
                         directPurgedCount,
                         transferUnlinkedCount,
                         recurringRulesUpdatedCount,
-                        java.util.List.of(),
+                        List.of(),
                         OffsetDateTime.now());
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         tx.executeWithoutResult(
@@ -186,15 +187,11 @@ class AccountDeletionPersistenceTest {
                                                         null,
                                                         OffsetDateTime.now(),
                                                         result)))
-                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+                .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(operationRows.findById(operation).orElseThrow().getUserId()).isEqualTo(owner);
         assertThat(operationRows.findById(operation).orElseThrow().getIdempotencyKey())
                 .isEqualTo("original");
     }
-
-    @Autowired
-    kakeibo.contexts.ledger.account.infrastructure.persistence.AccountDeletionOperationJpaRepository
-            operationRows;
 
     @Test
     void mailRecoverySurvivesHardPurgeAndIgnoresPreservedTransfers() {
@@ -204,7 +201,7 @@ class AccountDeletionPersistenceTest {
                 "insert into users(id,email,password_hash,role,base_currency,created_at,updated_at) values (?,?,'test','USER','JPY',now(),now())",
                 user,
                 user + "@example.test");
-        for (UUID id : java.util.List.of(target, peer)) {
+        for (UUID id : List.of(target, peer)) {
             jdbc.update(
                     "insert into accounts(id,user_id,name,type,currency,starting_balance,current_balance,created_at,updated_at) values (?,?,'Wallet','cash','JPY',0,100,now(),now())",
                     id,
@@ -221,7 +218,7 @@ class AccountDeletionPersistenceTest {
                 user,
                 target,
                 peer);
-        for (UUID transaction : java.util.List.of(direct, transfer)) {
+        for (UUID transaction : List.of(direct, transfer)) {
             jdbc.update(
                     "insert into mail_import_candidates(id,user_id,source_message_fingerprint,provider,provider_message_type,provider_transaction_id,amount,currency,occurred_at,transaction_date,merchant,posting_status,status,active_transaction_id,created_at,updated_at) values (?,?,?,'test','test',?,100,'JPY',now(),current_date,'Shop','posted','CONFIRMED',?,now(),now())",
                     UUID.randomUUID(),
@@ -230,13 +227,11 @@ class AccountDeletionPersistenceTest {
                     transaction.toString(),
                     transaction);
         }
-        var preparation =
-                new kakeibo.contexts.imports.mail.infrastructure.persistence.AccountDeletionMailPreparation(
-                        entityManager);
+        var preparation = new AccountDeletionMailPreparation(entityManager);
         boolean forcePurge = true;
         boolean deleteRelated = false;
         var event =
-                new kakeibo.contexts.ledger.account.application.AccountTransactionsPurging(
+                new AccountTransactionsPurging(
                         user, target, forcePurge, deleteRelated, OffsetDateTime.now());
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(
@@ -281,12 +276,8 @@ class AccountDeletionPersistenceTest {
                 user,
                 target);
 
-        var usage =
-                new kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountUsage(
-                        transactions, accounts, null);
-        var accountRepo =
-                new kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountRepository(
-                        entityManager, accounts);
+        var usage = new JpaAccountUsage(transactions, accounts, null);
+        var accountRepo = new JpaAccountRepository(entityManager, accounts);
 
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         tx.executeWithoutResult(
@@ -297,10 +288,7 @@ class AccountDeletionPersistenceTest {
     }
 
     private void deleteTargetWithPreloadedPersistenceContext(
-            kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountUsage usage,
-            kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountRepository accountRepo,
-            UUID user,
-            UUID target) {
+            JpaAccountUsage usage, JpaAccountRepository accountRepo, UUID user, UUID target) {
         // Step 1: Pre-load target account into persistence context
         accounts.findById(target).orElseThrow();
         // Step 2: Process safe deletion transactions (which purges direct transactions via bulk JPQL)

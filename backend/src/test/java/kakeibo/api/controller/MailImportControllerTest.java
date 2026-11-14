@@ -1,5 +1,4 @@
 package kakeibo.api.controller;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,7 +10,10 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import kakeibo.api.contract.mailimport.MailImportDtos;
 import kakeibo.api.contract.mailimport.MailImportDtos.BulkCandidateAction;
 import kakeibo.api.contract.mailimport.MailImportDtos.BulkCandidateRequest;
 import kakeibo.api.contract.mailimport.MailImportDtos.CandidateReviewRequest;
@@ -21,12 +23,14 @@ import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.MailImportQueryService;
 import kakeibo.contexts.imports.mail.application.MailRunCommandService;
 import kakeibo.contexts.imports.mail.application.port.CandidatePage;
+import kakeibo.contexts.imports.mail.application.port.CandidateReviewUpdate;
 import kakeibo.contexts.imports.mail.application.port.CandidateSort;
 import kakeibo.contexts.imports.mail.application.port.CandidateView;
 import kakeibo.contexts.imports.mail.application.port.ConnectionView;
 import kakeibo.contexts.imports.mail.domain.candidate.CandidateStatus;
 import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import kakeibo.platform.security.UserPrincipal;
+import kakeibo.sharedkernel.application.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +61,7 @@ class MailImportControllerTest {
                         () ->
                                 controller.createRun(
                                         user(),
-                                        new kakeibo.api.contract.mailimport.MailImportDtos.CreateRunRequest("4m")))
+                                        new MailImportDtos.CreateRunRequest("4m")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -100,10 +104,10 @@ class MailImportControllerTest {
 
     @Test
     void candidateReadUsesPrincipalInsteadOfClientSuppliedUser() {
-        when(queries.findCandidate(USER_ID, CANDIDATE_ID)).thenReturn(java.util.Optional.empty());
+        when(queries.findCandidate(USER_ID, CANDIDATE_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> controller.candidate(user(), CANDIDATE_ID))
-                .isInstanceOf(kakeibo.sharedkernel.application.NotFoundException.class);
+                .isInstanceOf(NotFoundException.class);
         verify(queries).findCandidate(USER_ID, CANDIDATE_ID);
     }
 
@@ -141,7 +145,7 @@ class MailImportControllerTest {
                         eq(CANDIDATE_ID),
                         eq(3L),
                         eq(
-                                new kakeibo.contexts.imports.mail.application.port.CandidateReviewUpdate(
+                                new CandidateReviewUpdate(
                                         new BigDecimal("2500"),
                                         LocalDate.parse("2026-08-10"),
                                         "Mercari",
@@ -162,7 +166,7 @@ class MailImportControllerTest {
                         eq(CANDIDATE_ID),
                         eq(3L),
                         eq(
-                                new kakeibo.contexts.imports.mail.application.port.CandidateReviewUpdate(
+                                new CandidateReviewUpdate(
                                         new BigDecimal("2500"),
                                         LocalDate.parse("2026-08-10"),
                                         "Mercari",
@@ -193,7 +197,7 @@ class MailImportControllerTest {
     @Test
     void rejectsMoreThanFiftyExplicitBulkIdsBeforeService() {
         List<BulkCandidateAction> actions =
-                java.util.stream.IntStream.range(0, 51)
+                IntStream.range(0, 51)
                         .mapToObj(index -> new BulkCandidateAction(UUID.randomUUID(), 0L))
                         .toList();
 

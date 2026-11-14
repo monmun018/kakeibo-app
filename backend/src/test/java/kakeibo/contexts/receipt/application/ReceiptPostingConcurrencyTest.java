@@ -1,4 +1,4 @@
-package kakeibo.contexts.receipt;
+package kakeibo.contexts.receipt.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -15,7 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import kakeibo.bootstrap.KakeiboApplication;
-import kakeibo.contexts.receipt.application.ReceiptCommandService;
+import kakeibo.contexts.receipt.application.ReceiptCommandService.DraftItemPatch;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.IdempotencyConflictException;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.ReceiptConflictException;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftPatchCommand;
@@ -31,6 +32,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(
         classes = KakeiboApplication.class,
@@ -38,7 +44,18 @@ import org.springframework.jdbc.core.JdbcTemplate;
             "app.bank-imports.mongo.reconciliation-delay-ms=36000000",
             "receipt.outbox.enabled=false"
         })
+@Testcontainers(disabledWithoutDocker = true)
 class ReceiptPostingConcurrencyTest {
+
+    @Container
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
 
     @Autowired private ReceiptCommandService commandService;
 
@@ -257,17 +274,7 @@ class ReceiptPostingConcurrencyTest {
         UUID ownerUuid = UUID.fromString(fixture.ownerId());
         String patchKey = "patch-key-" + UUID.randomUUID();
 
-        UpdateDraftPatchCommand patch =
-                new UpdateDraftPatchCommand(
-                        java.util.Set.of("merchantName"),
-                        "Updated Merchant",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null);
+        UpdateDraftPatchCommand patch = merchantNameOnlyPatch("Updated Merchant");
 
         // Initial patch succeeds, version 1 -> 2
         ReceiptDraft draft1 =
@@ -289,35 +296,34 @@ class ReceiptPostingConcurrencyTest {
         UUID ownerUuid = UUID.fromString(fixture.ownerId());
         String patchKey = "patch-key-mismatch-" + UUID.randomUUID();
 
-        UpdateDraftPatchCommand patch1 =
-                new UpdateDraftPatchCommand(
-                        java.util.Set.of("merchantName"),
-                        "Merchant A",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null);
-
-        UpdateDraftPatchCommand patch2 =
-                new UpdateDraftPatchCommand(
-                        java.util.Set.of("merchantName"),
-                        "Merchant B",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null);
+        UpdateDraftPatchCommand patch1 = merchantNameOnlyPatch("Merchant A");
+        UpdateDraftPatchCommand patch2 = merchantNameOnlyPatch("Merchant B");
 
         commandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch1, patchKey);
 
         assertThatThrownBy(
                         () -> commandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch2, patchKey))
                 .isInstanceOf(IdempotencyConflictException.class);
+    }
+
+    private static UpdateDraftPatchCommand merchantNameOnlyPatch(String merchantName) {
+        LocalDate unchangedDate = null;
+        String unchangedCurrency = null;
+        BigDecimal unchangedTotalAmount = null;
+        UUID unchangedAccountId = null;
+        UUID unchangedCategoryId = null;
+        String unchangedNote = null;
+        List<DraftItemPatch> unchangedItems = null;
+        return new UpdateDraftPatchCommand(
+                Set.of("merchantName"),
+                merchantName,
+                unchangedDate,
+                unchangedCurrency,
+                unchangedTotalAmount,
+                unchangedAccountId,
+                unchangedCategoryId,
+                unchangedNote,
+                unchangedItems);
     }
 
     private ReadyReceiptFixture seedAnotherReceiptForUser(

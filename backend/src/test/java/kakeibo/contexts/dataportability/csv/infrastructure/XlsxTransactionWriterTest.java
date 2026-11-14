@@ -1,5 +1,4 @@
 package kakeibo.contexts.dataportability.csv.infrastructure;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -9,6 +8,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -23,6 +24,7 @@ import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 class XlsxTransactionWriterTest {
 
@@ -141,7 +143,7 @@ class XlsxTransactionWriterTest {
                         "Deleted Cash Wallet",
                         "OUTGOING",
                         UUID.randomUUID(),
-                        java.time.OffsetDateTime.now());
+                        OffsetDateTime.now());
 
         when(queryService.list(any()))
                 .thenReturn(new PageResult<>(List.of(convertedItem), 0, 500, 1))
@@ -197,7 +199,7 @@ class XlsxTransactionWriterTest {
         ListTransactionsQuery expectedPage1 =
                 new ListTransactionsQuery(userId, null, null, null, null, null, "coffee", 1, 500);
 
-        List<TransactionReadItem> items500 = java.util.Collections.nCopies(500, item1);
+        List<TransactionReadItem> items500 = Collections.nCopies(500, item1);
 
         when(queryService.list(expectedPage0)).thenReturn(new PageResult<>(items500, 0, 500, 501));
         when(queryService.list(expectedPage1)).thenReturn(new PageResult<>(List.of(), 1, 500, 501));
@@ -210,7 +212,7 @@ class XlsxTransactionWriterTest {
         int written = writer.write(initialQuery, Map.of(), Map.of(), queryService, outputStream);
 
         assertThat(written).isEqualTo(500);
-        org.mockito.Mockito.verify(queryService).list(expectedPage0);
-        org.mockito.Mockito.verify(queryService).list(expectedPage1);
+        Mockito.verify(queryService).list(expectedPage0);
+        Mockito.verify(queryService).list(expectedPage1);
     }
 }

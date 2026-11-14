@@ -1,17 +1,16 @@
-package kakeibo.contexts.receipt;
+package kakeibo.contexts.receipt.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptDraftRepository;
 import kakeibo.contexts.receipt.application.ReceiptRepository;
 import kakeibo.contexts.receipt.domain.model.Receipt;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
-import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptDraftRepository;
-import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,12 +18,28 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(classes = ReceiptSchemaMigrationTest.TestConfig.class)
+@Testcontainers(disabledWithoutDocker = true)
 @Import({JpaReceiptRepository.class, JpaReceiptDraftRepository.class})
 @Transactional
 class ReceiptPersistenceTest {
+
+    @Container
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
 
     @Autowired private ReceiptRepository receiptRepo;
 
@@ -83,10 +98,10 @@ class ReceiptPersistenceTest {
         r2.setMerchantSummary("Store 2");
         receiptRepo.save(r2);
 
-        java.util.List<Receipt> all = receiptRepo.findPage(ownerId, null, null, null, 10);
+        List<Receipt> all = receiptRepo.findPage(ownerId, null, null, null, 10);
         assertThat(all).hasSize(2);
 
-        java.util.List<Receipt> filtered =
+        List<Receipt> filtered =
                 receiptRepo.findPage(ownerId, ReceiptState.REVIEW_READY, null, null, 10);
         assertThat(filtered).hasSize(1);
         assertThat(filtered.get(0).getMerchantSummary()).isEqualTo("Store 1");

@@ -1,4 +1,4 @@
-package kakeibo.contexts.receipt;
+package kakeibo.contexts.receipt.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -9,12 +9,16 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import kakeibo.bootstrap.KakeiboApplication;
-import kakeibo.contexts.receipt.application.ReceiptEventStreamService;
 import kakeibo.contexts.receipt.domain.model.ReceiptEventRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest(
         classes = KakeiboApplication.class,
@@ -22,7 +26,18 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
             "app.bank-imports.mongo.reconciliation-delay-ms=36000000",
             "receipt.outbox.enabled=false"
         })
+@Testcontainers(disabledWithoutDocker = true)
 class ReceiptEventStreamTest {
+
+    @Container
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
 
     @Autowired private ReceiptEventStreamService streamService;
 

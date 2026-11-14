@@ -1,5 +1,4 @@
 package kakeibo.contexts.identity.auth.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.clearInvocations;
@@ -12,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Optional;
@@ -26,6 +26,7 @@ import kakeibo.platform.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import tools.jackson.databind.ObjectMapper;
 
 class RefreshTokenRotationServiceTest {
@@ -126,8 +127,8 @@ class RefreshTokenRotationServiceTest {
                         null,
                         "USER",
                         "VND",
-                        java.time.OffsetDateTime.now(),
-                        java.time.OffsetDateTime.now());
+                        OffsetDateTime.now(),
+                        OffsetDateTime.now());
 
         RefreshTokenRotationService.IssuedTokenSet issued = service.createFamily(user);
 
@@ -170,8 +171,8 @@ class RefreshTokenRotationServiceTest {
                 service.rotate(rawToken, REQUEST_ID, "correlation-2");
 
         assertThat(replayed).isEqualTo(first);
-        verify(store, never()).commitRotation(org.mockito.ArgumentMatchers.any());
-        verify(store, never()).revokeFamily(org.mockito.ArgumentMatchers.any());
+        verify(store, never()).commitRotation(ArgumentMatchers.any());
+        verify(store, never()).revokeFamily(ArgumentMatchers.any());
     }
 
     @Test

@@ -1,5 +1,4 @@
 package kakeibo.contexts.identity.auth.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.identity.auth.application.AuthCommandService.AuthResult;
@@ -27,6 +27,7 @@ import kakeibo.platform.security.GoogleIdTokenVerifier;
 import kakeibo.platform.security.GoogleIdTokenVerifier.GoogleIdentity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 class AuthCommandServiceTest {
 
@@ -76,7 +77,7 @@ class AuthCommandServiceTest {
                 .thenAnswer(
                         invocation -> {
                             String email = invocation.getArgument(0);
-                            return email.trim().toLowerCase(java.util.Locale.ROOT);
+                            return email.trim().toLowerCase(Locale.ROOT);
                         });
     }
 
@@ -226,7 +227,7 @@ class AuthCommandServiceTest {
 
         verify(identityUserRepository)
                 .save(
-                        org.mockito.ArgumentMatchers.argThat(user -> user.email().equals("user@example.com")));
+                        ArgumentMatchers.argThat(user -> user.email().equals("user@example.com")));
     }
 
     @Test

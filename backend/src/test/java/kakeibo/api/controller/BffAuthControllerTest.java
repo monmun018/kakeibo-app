@@ -1,5 +1,4 @@
 package kakeibo.api.controller;
-
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
@@ -28,6 +27,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class BffAuthControllerTest {
@@ -190,7 +190,7 @@ class BffAuthControllerTest {
         verify(authCommandService).logout(eq(new LogoutCommand("refresh-in")));
     }
 
-    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder authorizedPost(
+    private MockHttpServletRequestBuilder authorizedPost(
             String path, String body) {
         return post(path)
                 .header("X-BFF-Secret", "test-bff-secret")

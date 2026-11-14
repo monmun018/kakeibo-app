@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -10,11 +9,13 @@ import static org.mockito.Mockito.verify;
 
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -55,8 +56,10 @@ import kakeibo.contexts.ledger.transaction.infrastructure.persistence.Transactio
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionSourceMetadataRepository;
 import kakeibo.platform.id.UuidGenerator;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
+import kakeibo.sharedkernel.domain.Currency;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -110,31 +113,31 @@ class MailImportCandidateLedgerIntegrationTest {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired private UserJpaRepository users;
-    @org.springframework.beans.factory.annotation.Autowired private AccountJpaRepository accounts;
-    @org.springframework.beans.factory.annotation.Autowired private CategoryJpaRepository categories;
+    @Autowired private UserJpaRepository users;
+    @Autowired private AccountJpaRepository accounts;
+    @Autowired private CategoryJpaRepository categories;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private MailCandidateJpaRepository candidates;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private TransactionJpaRepository transactions;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private TransactionCommandRepository commands;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private TransactionSourceMetadataRepository sourceMetadata;
 
-    @org.springframework.beans.factory.annotation.Autowired private OutboxEventRepository outbox;
-    @org.springframework.beans.factory.annotation.Autowired private EntityManager entityManager;
+    @Autowired private OutboxEventRepository outbox;
+    @Autowired private EntityManager entityManager;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
-    @org.springframework.beans.factory.annotation.Autowired private ObjectMapper json;
+    @Autowired private ObjectMapper json;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     private MailImportMessagingProperties properties;
 
     @Test
@@ -395,7 +398,7 @@ class MailImportCandidateLedgerIntegrationTest {
                     fixture
                             .candidates()
                             .onTransactionDeleted(
-                                    new kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1(
+                                    new TransactionDeletedV1(
                                             UUID.randomUUID(), UUID.randomUUID(), fixture.userId(), NOW));
                     return null;
                 });
@@ -408,7 +411,7 @@ class MailImportCandidateLedgerIntegrationTest {
                     fixture
                             .candidates()
                             .onTransactionDeleted(
-                                    new kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1(
+                                    new TransactionDeletedV1(
                                             UUID.randomUUID(), transactionId, fixture.userId(), NOW));
                     return null;
                 });
@@ -417,7 +420,7 @@ class MailImportCandidateLedgerIntegrationTest {
                     fixture
                             .candidates()
                             .onTransactionDeleted(
-                                    new kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1(
+                                    new TransactionDeletedV1(
                                             UUID.randomUUID(), transactionId, fixture.userId(), NOW));
                     return null;
                 });
@@ -504,7 +507,7 @@ class MailImportCandidateLedgerIntegrationTest {
                 new JpaAccountBalanceUpdater(accounts),
                 new JpaTransactionCommandLog(commands),
                 deletionOutbox,
-                java.time.Clock.systemUTC(),
+                Clock.systemUTC(),
                 new UuidGenerator());
     }
 
@@ -592,7 +595,7 @@ class MailImportCandidateLedgerIntegrationTest {
                 fixture.accountId(),
                 fixture.categoryId(),
                 TransactionType.EXPENSE,
-                new Money(new BigDecimal("1200"), kakeibo.sharedkernel.domain.Currency.JPY),
+                new Money(new BigDecimal("1200"), Currency.JPY),
                 LocalDate.of(2026, 8, 9),
                 "Mercari",
                 "reviewed",
@@ -607,7 +610,7 @@ class MailImportCandidateLedgerIntegrationTest {
      * Runs {@code work} inside a {@link TransactionTemplate} transaction, propagating runtime
      * exceptions unchanged and wrapping checked exceptions in {@link RuntimeException}.
      */
-    private <T> T inTransaction(java.util.concurrent.Callable<T> work) {
+    private <T> T inTransaction(Callable<T> work) {
         return new TransactionTemplate(transactionManager)
                 .execute(
                         status -> {

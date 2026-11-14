@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -12,6 +11,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Currency;
 import java.util.List;
 import java.util.Locale;
@@ -19,16 +19,21 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 import kakeibo.bootstrap.KakeiboApplication;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserJpaRepository;
+import kakeibo.contexts.imports.mail.application.MailImportConnectionNotReadyException;
 import kakeibo.contexts.imports.mail.application.MailRunCommandService;
+import kakeibo.contexts.imports.mail.application.MailRunRepository;
 import kakeibo.contexts.imports.mail.application.port.CandidatePage;
 import kakeibo.contexts.imports.mail.application.port.CandidateSort;
 import kakeibo.contexts.imports.mail.application.port.ClaimedRunSlice;
 import kakeibo.contexts.imports.mail.application.port.FailureClass;
+import kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort;
 import kakeibo.contexts.imports.mail.application.port.MessageOutcome;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
 import kakeibo.contexts.imports.mail.application.port.RecordOutcomeResult;
@@ -50,6 +55,8 @@ import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -202,7 +209,7 @@ class JpaMailRunRepositoryIntegrationTest {
                                         MessageOutcome.CANDIDATE_CREATED,
                                         null,
                                         invalidCurrency))
-                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+                .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(runItems.countByRunId(slice.runId())).isZero();
         assertThat(messages.findByUserIdAndMessageFingerprint(userId, fingerprint)).isEmpty();
@@ -456,14 +463,14 @@ class JpaMailRunRepositoryIntegrationTest {
                         runStore.failRetryablyAndReleaseLeaseInNewTransaction(
                                 slice, 1, NOW, FailureClass.GMAIL_TRANSIENT))
                 .isTrue();
-        java.util.concurrent.CyclicBarrier scanned = new java.util.concurrent.CyclicBarrier(2);
+        CyclicBarrier scanned = new CyclicBarrier(2);
 
         try (var executor = Executors.newFixedThreadPool(2)) {
             Callable<Boolean> dispatch =
                     () -> {
                         List<MailImportRunEntity> candidates =
                                 runs.findRetryEligibleForUpdate(
-                                        NOW, org.springframework.data.domain.PageRequest.of(0, 100));
+                                        NOW, PageRequest.of(0, 100));
                         scanned.await();
                         return candidates.stream()
                                 .filter(run -> run.getId().equals(slice.runId()))
@@ -707,8 +714,8 @@ class JpaMailRunRepositoryIntegrationTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void watchdogTerminalizesOverdueQueuedRunsAndTimesOutOnlyOverdueRunningRuns() {
-        java.util.concurrent.atomic.AtomicReference<UUID> expiredLeaseRunId =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<UUID> expiredLeaseRunId =
+                new AtomicReference<>();
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(
                         ignored -> {
@@ -798,7 +805,7 @@ class JpaMailRunRepositoryIntegrationTest {
 
             assertThatThrownBy(() -> runService.createOrReuseRun(userId, MailImportRange.TWO_WEEKS))
                     .isInstanceOf(
-                            kakeibo.contexts.imports.mail.application.MailImportConnectionNotReadyException
+                            MailImportConnectionNotReadyException
                                     .class);
         }
     }
@@ -937,7 +944,7 @@ class JpaMailRunRepositoryIntegrationTest {
     }
 
     private void seedRunItems(UUID runId, int count) {
-        java.util.ArrayList<MailImportRunItemEntity> seeded = new java.util.ArrayList<>();
+        ArrayList<MailImportRunItemEntity> seeded = new ArrayList<>();
         long firstIndex = runItems.countByRunId(runId);
         for (int index = 0; index < count; index++) {
             MailImportRunItemEntity item = new MailImportRunItemEntity();
@@ -988,7 +995,7 @@ class JpaMailRunRepositoryIntegrationTest {
     }
 
     private JpaMailRunRepository runStoreWithOutbox(
-            kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort configuredOutbox) {
+            MailImportOutboxPort configuredOutbox) {
         StaticListableBeanFactory factory = new StaticListableBeanFactory();
         if (configuredOutbox != null) factory.addBean("testOutbox", configuredOutbox);
         return new JpaMailRunRepository(
@@ -996,13 +1003,13 @@ class JpaMailRunRepositoryIntegrationTest {
                 connections,
                 runItems,
                 factory.getBeanProvider(
-                        kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort.class),
+                        MailImportOutboxPort.class),
                 transactionManager);
     }
 
-    private static kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort
+    private static MailImportOutboxPort
             throwingOutbox() {
-        return new kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort() {
+        return new MailImportOutboxPort() {
             @Override
             public void appendInitialRunQueued(UUID runId, UUID userId, OffsetDateTime occurredAt) {
                 throw new IllegalStateException("outbox unavailable");
@@ -1037,7 +1044,7 @@ class JpaMailRunRepositoryIntegrationTest {
                 connection
                         .getMetaData()
                         .getTables(null, "public", "mail_import_%", new String[] {"TABLE"})) {
-            java.util.ArrayList<String> names = new java.util.ArrayList<>();
+            ArrayList<String> names = new ArrayList<>();
             while (result.next()) names.add(result.getString("TABLE_NAME"));
             return names;
         }
@@ -1093,8 +1100,8 @@ class JpaMailRunRepositoryIntegrationTest {
 
         @Bean
         MailRunCommandService mailImportRunService(
-                kakeibo.contexts.imports.mail.application.MailRunRepository store,
-                kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort outbox,
+                MailRunRepository store,
+                MailImportOutboxPort outbox,
                 Clock clock) {
             return new MailRunCommandService(store, outbox, clock);
         }

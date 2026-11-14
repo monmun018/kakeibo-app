@@ -1,5 +1,4 @@
 package kakeibo.contexts.receipt.application;
-
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_QUEUED;
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_SUCCEEDED;
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_DRAFT_READY;
@@ -33,6 +32,7 @@ import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.OcrProcessingRes
 import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort;
 import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedReceiptResult;
 import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParserAuditMetadata;
+import kakeibo.contexts.receipt.domain.ReceiptOcrStates;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -79,9 +80,9 @@ class ReceiptJobProcessorTest {
         job.setReceipt(session);
         job.setJobStatus(JOB_QUEUED);
         job.setQueuedAt(OffsetDateTime.parse("2026-08-12T00:00:00Z"));
-        ObservationHandle observation = org.mockito.Mockito.mock(ObservationHandle.class);
-        ScopeHandle scope = org.mockito.Mockito.mock(ScopeHandle.class);
-        TimerHandle timer = org.mockito.Mockito.mock(TimerHandle.class);
+        ObservationHandle observation = Mockito.mock(ObservationHandle.class);
+        ScopeHandle scope = Mockito.mock(ScopeHandle.class);
+        TimerHandle timer = Mockito.mock(TimerHandle.class);
         OcrProcessingResult ocrResult =
                 new OcrProcessingResult(
                         "raw",
@@ -158,9 +159,9 @@ class ReceiptJobProcessorTest {
         job.setReceipt(session);
         job.setJobStatus(JOB_QUEUED);
         job.setQueuedAt(OffsetDateTime.parse("2026-08-12T00:00:00Z"));
-        ObservationHandle observation = org.mockito.Mockito.mock(ObservationHandle.class);
-        ScopeHandle scope = org.mockito.Mockito.mock(ScopeHandle.class);
-        TimerHandle timer = org.mockito.Mockito.mock(TimerHandle.class);
+        ObservationHandle observation = Mockito.mock(ObservationHandle.class);
+        ScopeHandle scope = Mockito.mock(ScopeHandle.class);
+        TimerHandle timer = Mockito.mock(TimerHandle.class);
 
         when(receiptJobs.findForUpdate(JOB_ID)).thenReturn(Optional.of(job));
         when(objectStorage.exists("receipts/original.pdf")).thenReturn(true);
@@ -178,7 +179,7 @@ class ReceiptJobProcessorTest {
 
         assertThat(session.getReceiptStatus()).isEqualTo(STATUS_FAILED);
         assertThat(job.getJobStatus())
-                .isEqualTo(kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_FAILED);
+                .isEqualTo(ReceiptOcrStates.JOB_FAILED);
         verify(receiptEvents, never()).appendReadyForReview(any());
     }
 
@@ -196,9 +197,9 @@ class ReceiptJobProcessorTest {
         job.setReceipt(session);
         job.setJobStatus(JOB_QUEUED);
         job.setQueuedAt(OffsetDateTime.parse("2026-08-12T00:00:00Z"));
-        ObservationHandle observation = org.mockito.Mockito.mock(ObservationHandle.class);
-        ScopeHandle scope = org.mockito.Mockito.mock(ScopeHandle.class);
-        TimerHandle timer = org.mockito.Mockito.mock(TimerHandle.class);
+        ObservationHandle observation = Mockito.mock(ObservationHandle.class);
+        ScopeHandle scope = Mockito.mock(ScopeHandle.class);
+        TimerHandle timer = Mockito.mock(TimerHandle.class);
         OcrProcessingResult ocrResult =
                 new OcrProcessingResult(
                         "raw",
@@ -259,9 +260,9 @@ class ReceiptJobProcessorTest {
         job.setReceipt(session);
         job.setJobStatus(JOB_QUEUED);
         job.setQueuedAt(OffsetDateTime.parse("2026-09-14T00:00:00Z"));
-        ObservationHandle observation = org.mockito.Mockito.mock(ObservationHandle.class);
-        ScopeHandle scope = org.mockito.Mockito.mock(ScopeHandle.class);
-        TimerHandle timer = org.mockito.Mockito.mock(TimerHandle.class);
+        ObservationHandle observation = Mockito.mock(ObservationHandle.class);
+        ScopeHandle scope = Mockito.mock(ScopeHandle.class);
+        TimerHandle timer = Mockito.mock(TimerHandle.class);
 
         OcrProcessingResult structuredOcr =
                 new OcrProcessingResult(

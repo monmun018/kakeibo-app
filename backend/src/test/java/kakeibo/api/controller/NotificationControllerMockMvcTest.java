@@ -1,5 +1,4 @@
 package kakeibo.api.controller;
-
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -30,6 +29,7 @@ import kakeibo.sharedkernel.application.NotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
@@ -148,7 +148,7 @@ class NotificationControllerMockMvcTest {
     @Test
     void patchMarkReadReturnsNotFoundWhenMissingOrForeign() throws Exception {
         UUID notificationId = UUID.randomUUID();
-        org.mockito.Mockito.doThrow(new NotFoundException("Notification not found"))
+        Mockito.doThrow(new NotFoundException("Notification not found"))
                 .when(commandService)
                 .markRead(USER_ID, notificationId);
 
@@ -180,7 +180,7 @@ class NotificationControllerMockMvcTest {
     @Test
     void postDismissReturnsNotFoundWhenMissingOrForeign() throws Exception {
         UUID notificationId = UUID.randomUUID();
-        org.mockito.Mockito.doThrow(new NotFoundException("Notification not found"))
+        Mockito.doThrow(new NotFoundException("Notification not found"))
                 .when(commandService)
                 .dismiss(USER_ID, notificationId);
 

@@ -1,11 +1,12 @@
 package kakeibo.contexts.imports.mail.infrastructure.gmail;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.api.client.http.GenericUrl;
 import com.google.api.client.http.HttpRequest;
 import com.google.api.client.http.javanet.NetHttpTransport;
+import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -70,7 +71,7 @@ class GmailRequestBudgetTest {
                                         deadline,
                                         () -> {
                                             clock.advanceSeconds(60);
-                                            throw new java.net.SocketTimeoutException("Read timed out");
+                                            throw new SocketTimeoutException("Read timed out");
                                         }))
                 .isInstanceOf(EmailSliceExpiredException.class);
     }
@@ -81,7 +82,7 @@ class GmailRequestBudgetTest {
         GmailRequestBudget budget = new GmailRequestBudget(clock);
         OffsetDateTime deadline =
                 OffsetDateTime.ofInstant(Instant.EPOCH.plusSeconds(60), ZoneOffset.UTC);
-        java.io.IOException failure = new java.io.IOException("HTTP 401 Unauthorized");
+        IOException failure = new IOException("HTTP 401 Unauthorized");
 
         assertThatThrownBy(
                         () ->
@@ -173,7 +174,7 @@ class GmailRequestBudgetTest {
         assertThat(clock.instant()).isEqualTo(Instant.EPOCH.plusMillis(600));
     }
 
-    private static HttpRequest request() throws java.io.IOException {
+    private static HttpRequest request() throws IOException {
         return new NetHttpTransport()
                 .createRequestFactory()
                 .buildGetRequest(new GenericUrl("http://localhost"));

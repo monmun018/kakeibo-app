@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -7,10 +6,13 @@ import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.MailImportOutboxPort;
 import kakeibo.contexts.imports.mail.domain.run.MailImportRange;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -32,7 +34,7 @@ class MailRunCommandServiceIntegrationTest {
         MailImportOutboxPort outbox = mock(MailImportOutboxPort.class);
         UUID userId = UUID.randomUUID();
         UUID runId = UUID.randomUUID();
-        when(store.findActiveRunId(userId)).thenReturn(java.util.Optional.of(runId));
+        when(store.findActiveRunId(userId)).thenReturn(Optional.of(runId));
         MailRunCommandService service =
                 new MailRunCommandService(store, outbox, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
 
@@ -49,16 +51,16 @@ class MailRunCommandServiceIntegrationTest {
         MailRunRepository store = mock(MailRunRepository.class);
         MailImportOutboxPort outbox = mock(MailImportOutboxPort.class);
         UUID userId = UUID.randomUUID();
-        when(store.findActiveRunId(userId)).thenReturn(java.util.Optional.empty());
+        when(store.findActiveRunId(userId)).thenReturn(Optional.empty());
         when(store.createQueuedRun(
                         userId,
                         MailImportRange.TWO_WEEKS,
-                        java.time.OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC)))
+                        OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC)))
                 .thenThrow(new MailImportConnectionNotReadyException());
         MailRunCommandService service =
                 new MailRunCommandService(store, outbox, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(
+        Assertions.assertThatThrownBy(
                         () -> service.createOrReuseRun(userId, MailImportRange.TWO_WEEKS))
                 .isInstanceOf(MailImportConnectionNotReadyException.class);
         verifyNoInteractions(outbox);

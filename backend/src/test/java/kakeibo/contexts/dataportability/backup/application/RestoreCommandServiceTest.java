@@ -1,5 +1,4 @@
 package kakeibo.contexts.dataportability.backup.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -7,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -76,7 +76,7 @@ class RestoreCommandServiceTest {
 
         when(backupReader.read(any())).thenReturn(archive);
         when(fileStorage.resolvePath(any(), any())).thenReturn(Path.of("/tmp/backup.zip"));
-        when(fileStorage.openOutputStream(any())).thenReturn(new java.io.ByteArrayOutputStream());
+        when(fileStorage.openOutputStream(any())).thenReturn(new ByteArrayOutputStream());
 
         RestorePreviewResult preview =
                 commandService.uploadAndPreview(userId, "backup.zip", new byte[] {1, 2, 3});

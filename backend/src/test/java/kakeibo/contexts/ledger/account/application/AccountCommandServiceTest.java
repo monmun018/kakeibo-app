@@ -1,5 +1,4 @@
 package kakeibo.contexts.ledger.account.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory.IdentityUserView;
@@ -63,7 +63,7 @@ class AccountCommandServiceTest {
 
         WalletAccount walletAccount =
                 wallet(accountId, userId, "JPY", BigDecimal.ZERO, AccountProvider.MUFG);
-        when(identityUserDirectory.findUserById(userId)).thenReturn(java.util.Optional.of(user));
+        when(identityUserDirectory.findUserById(userId)).thenReturn(Optional.of(user));
         when(accounts.create(any(WalletAccount.class))).thenReturn(walletAccount);
         when(accounts.requireOwned(userId, accountId))
                 .thenReturn(wallet(accountId, userId, "JPY", new BigDecimal("1000"), AccountProvider.MUFG));
@@ -97,7 +97,7 @@ class AccountCommandServiceTest {
         IdentityUserView user = new IdentityUserView(userId, "VND");
 
         WalletAccount walletAccount = wallet(accountId, userId, "JPY", BigDecimal.ZERO, null);
-        when(identityUserDirectory.findUserById(userId)).thenReturn(java.util.Optional.of(user));
+        when(identityUserDirectory.findUserById(userId)).thenReturn(Optional.of(user));
         when(accounts.create(any(WalletAccount.class))).thenReturn(walletAccount);
         when(accounts.requireOwned(userId, accountId)).thenReturn(walletAccount);
 

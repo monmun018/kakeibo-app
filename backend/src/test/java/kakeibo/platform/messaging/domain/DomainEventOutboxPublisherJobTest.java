@@ -1,5 +1,4 @@
 package kakeibo.platform.messaging.domain;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -21,6 +20,7 @@ import kakeibo.platform.messaging.outbox.OutboxEventEntity;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -399,12 +399,12 @@ class DomainEventOutboxPublisherJobTest {
     }
 
     private static String argThatNot(String excludedPrefix) {
-        return org.mockito.ArgumentMatchers.argThat(prefix -> !excludedPrefix.equals(prefix));
+        return ArgumentMatchers.argThat(prefix -> !excludedPrefix.equals(prefix));
     }
 
     private static String argThatNotAny(String... excludedPrefixes) {
         List<String> list = List.of(excludedPrefixes);
-        return org.mockito.ArgumentMatchers.argThat(prefix -> !list.contains(prefix));
+        return ArgumentMatchers.argThat(prefix -> !list.contains(prefix));
     }
 
     private static OutboxEventEntity event(String routingKey, String payloadJson) {

@@ -58,10 +58,26 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(classes = ReceiptOcrJobConsumerTest.TestConfig.class)
+@Testcontainers(disabledWithoutDocker = true)
 class ReceiptOcrJobConsumerTest {
+
+    @Container
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
 
     @SpringBootConfiguration
     @EnableAutoConfiguration(exclude = {RabbitAutoConfiguration.class})
@@ -166,27 +182,7 @@ class ReceiptOcrJobConsumerTest {
         asset.setCreatedAt(OffsetDateTime.now());
         assetRepo.save(asset);
 
-        OcrProcessingResult mockResult =
-                new OcrProcessingResult(
-                        "Lawson Station 1,250 JPY",
-                        null,
-                        null,
-                        "Lawson Station",
-                        LocalDate.of(2026, 9, 8),
-                        "JPY",
-                        new BigDecimal("1136.00"),
-                        new BigDecimal("114.00"),
-                        new BigDecimal("1250.00"),
-                        List.of(
-                                new DraftItemResult(
-                                        "Bento", BigDecimal.ONE, new BigDecimal("850.00"), new BigDecimal("850.00")),
-                                new DraftItemResult(
-                                        "Green Tea",
-                                        BigDecimal.ONE,
-                                        new BigDecimal("400.00"),
-                                        new BigDecimal("400.00"))),
-                        Collections.emptyList(),
-                        new BigDecimal("0.98"));
+        OcrProcessingResult mockResult = createSampleLawsonOcrResult();
 
         when(ocrPort.process(any())).thenReturn(mockResult);
 
@@ -238,5 +234,37 @@ class ReceiptOcrJobConsumerTest {
         assertThatThrownBy(() -> consumer.onMessage("not-json"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid receipt OCR payload");
+    }
+
+    private static OcrProcessingResult createSampleLawsonOcrResult() {
+        String rawText = "Lawson Station 1,250 JPY";
+        String rawBlocksJson = null;
+        String structuredPayloadJson = null;
+        String merchantName = "Lawson Station";
+        LocalDate transactionDate = LocalDate.of(2026, 9, 8);
+        String currency = "JPY";
+        BigDecimal subtotalAmount = new BigDecimal("1136.00");
+        BigDecimal taxAmount = new BigDecimal("114.00");
+        BigDecimal totalAmount = new BigDecimal("1250.00");
+        List<DraftItemResult> items =
+                List.of(
+                        new DraftItemResult(
+                                "Bento", BigDecimal.ONE, new BigDecimal("850.00"), new BigDecimal("850.00")),
+                        new DraftItemResult(
+                                "Green Tea", BigDecimal.ONE, new BigDecimal("400.00"), new BigDecimal("400.00")));
+        BigDecimal confidence = new BigDecimal("0.98");
+        return new OcrProcessingResult(
+                rawText,
+                rawBlocksJson,
+                structuredPayloadJson,
+                merchantName,
+                transactionDate,
+                currency,
+                subtotalAmount,
+                taxAmount,
+                totalAmount,
+                items,
+                Collections.emptyList(),
+                confidence);
     }
 }

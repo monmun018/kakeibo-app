@@ -1,12 +1,13 @@
 package kakeibo.contexts.imports.mail.infrastructure.gmail;
-
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -61,14 +62,14 @@ record RedactedGmailEvidence(
             return HexFormat.of()
                     .formatHex(
                             MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException exception) {
+        } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
     }
 
     private static List<String> normalizedAllowedHeaders(List<String> names) {
         return names.stream()
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .map(value -> value.trim().toLowerCase(Locale.ROOT))
                 .filter(ALLOWED_HEADERS::contains)
                 .distinct()

@@ -1,5 +1,4 @@
 package kakeibo.contexts.dataportability.shared.infrastructure;
-
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -23,6 +22,7 @@ import kakeibo.contexts.dataportability.shared.domain.ExportJob;
 import kakeibo.contexts.dataportability.shared.domain.ExportJobRepository;
 import kakeibo.contexts.dataportability.shared.domain.ExportStatus;
 import kakeibo.contexts.dataportability.shared.domain.ExportType;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -80,7 +80,7 @@ class ExportFileCleanupTaskTest {
         verify(fileStorage).deleteIfExists(filePath);
         ArgumentCaptor<ExportJob> jobCaptor = ArgumentCaptor.forClass(ExportJob.class);
         verify(exportJobs).save(jobCaptor.capture());
-        org.assertj.core.api.Assertions.assertThat(jobCaptor.getValue().status())
+        Assertions.assertThat(jobCaptor.getValue().status())
                 .isEqualTo(ExportStatus.EXPIRED);
     }
 
@@ -129,9 +129,9 @@ class ExportFileCleanupTaskTest {
                 ArgumentCaptor.forClass(CsvImportSession.class);
         verify(importSessions).save(sessionCaptor.capture());
         CsvImportSession updated = sessionCaptor.getValue();
-        org.assertj.core.api.Assertions.assertThat(updated.status()).isEqualTo(CsvImportStatus.EXPIRED);
-        org.assertj.core.api.Assertions.assertThat(updated.rawPayloadPath()).isNull();
-        org.assertj.core.api.Assertions.assertThat(updated.errorReportPath()).isNull();
+        Assertions.assertThat(updated.status()).isEqualTo(CsvImportStatus.EXPIRED);
+        Assertions.assertThat(updated.rawPayloadPath()).isNull();
+        Assertions.assertThat(updated.errorReportPath()).isNull();
     }
 
     @Test
@@ -166,8 +166,8 @@ class ExportFileCleanupTaskTest {
         ArgumentCaptor<RestoreSession> sessionCaptor = ArgumentCaptor.forClass(RestoreSession.class);
         verify(restoreSessions).save(sessionCaptor.capture());
         RestoreSession updated = sessionCaptor.getValue();
-        org.assertj.core.api.Assertions.assertThat(updated.status()).isEqualTo(RestoreStatus.EXPIRED);
-        org.assertj.core.api.Assertions.assertThat(updated.filePath()).isNull();
+        Assertions.assertThat(updated.status()).isEqualTo(RestoreStatus.EXPIRED);
+        Assertions.assertThat(updated.filePath()).isNull();
     }
 
     @Test

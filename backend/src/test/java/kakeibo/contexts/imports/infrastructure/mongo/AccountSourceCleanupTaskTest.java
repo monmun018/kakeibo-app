@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.infrastructure.mongo;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -10,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.AccountSourceCleanupRequested;
@@ -47,7 +47,7 @@ class AccountSourceCleanupTaskTest {
         doThrow(new IllegalStateException("Mongo temporarily down"))
                 .doNothing()
                 .when(sourceRegistry)
-                .purgeByAccountId(userId, accountId, java.util.Set.of());
+                .purgeByAccountId(userId, accountId, Set.of());
 
         cleanupTask.handleCleanupRequested(
                 new AccountSourceCleanupRequested(cleanup.id(), userId, accountId));
@@ -69,10 +69,10 @@ class AccountSourceCleanupTaskTest {
         var cleanup = AccountSourceCleanup.pending(userId, accountId);
         when(sourceCleanups.findById(cleanup.id())).thenReturn(Optional.of(cleanup));
         when(transactionSources.findReferencedSourceDocumentRefs(userId))
-                .thenReturn(java.util.Set.of("source-still-used-by-B"));
+                .thenReturn(Set.of("source-still-used-by-B"));
         cleanupTask.handleCleanupRequested(
                 new AccountSourceCleanupRequested(cleanup.id(), userId, accountId));
         verify(sourceRegistry)
-                .purgeByAccountId(userId, accountId, java.util.Set.of("source-still-used-by-B"));
+                .purgeByAccountId(userId, accountId, Set.of("source-still-used-by-B"));
     }
 }

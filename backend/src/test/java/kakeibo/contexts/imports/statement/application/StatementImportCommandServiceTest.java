@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.statement.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -36,6 +35,7 @@ import kakeibo.contexts.ledger.transaction.application.ImportedTransactionTarget
 import kakeibo.sharedkernel.domain.Currency;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 
 class StatementImportCommandServiceTest {
 
@@ -133,7 +133,7 @@ class StatementImportCommandServiceTest {
         assertThat(result).isEqualTo(persistedPreview);
         ArgumentCaptor<ParseOptions> optionsCaptor = ArgumentCaptor.forClass(ParseOptions.class);
         verify(parser)
-                .parse(any(), org.mockito.ArgumentMatchers.eq("suica.pdf"), optionsCaptor.capture());
+                .parse(any(), ArgumentMatchers.eq("suica.pdf"), optionsCaptor.capture());
         assertThat(optionsCaptor.getValue().profileHint()).isEqualTo("SUICA");
         assertThat(optionsCaptor.getValue().defaultCurrency()).isEqualTo("JPY");
         assertThat(optionsCaptor.getValue().strictHeaderMatch()).isTrue();

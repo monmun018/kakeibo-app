@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.application.mufg;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -51,9 +50,12 @@ import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import kakeibo.sharedkernel.application.NotFoundException;
+import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -263,9 +265,9 @@ class MufgImportServiceTest {
         service.commit(
                 userId, accountId, BankSourceMode.STRICT, preview.previewToken(), List.of(changed), "SKIP");
 
-        org.mockito.ArgumentCaptor<String> ownerCaptor =
-                org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(sourceRegistry, org.mockito.Mockito.times(3))
+        ArgumentCaptor<String> ownerCaptor =
+                ArgumentCaptor.forClass(String.class);
+        verify(sourceRegistry, Mockito.times(3))
                 .reserveBatch(eq(userId), eq(accountId), eq((short) 101), ownerCaptor.capture(), any());
         assertThat(ownerCaptor.getAllValues().get(0)).isEqualTo(ownerCaptor.getAllValues().get(1));
         assertThat(ownerCaptor.getAllValues().get(2)).isNotEqualTo(ownerCaptor.getAllValues().get(0));
@@ -457,7 +459,7 @@ class MufgImportServiceTest {
                 .thenReturn(new RuleMatchResult(List.of(rule), rule, null));
         when(categories.findByUserId(userId))
                 .thenReturn(
-                        List.of(category(incomeCategoryId, kakeibo.sharedkernel.domain.CategoryType.INCOME)));
+                        List.of(category(incomeCategoryId, CategoryType.INCOME)));
 
         MufgPreviewResult result =
                 service.preview(userId, accountId, BankSourceMode.STRICT, "dummy csv".getBytes());
@@ -611,7 +613,7 @@ class MufgImportServiceTest {
                         });
     }
 
-    private static Category category(UUID id, kakeibo.sharedkernel.domain.CategoryType type) {
+    private static Category category(UUID id, CategoryType type) {
         return new Category(
                 id,
                 UUID.randomUUID(),

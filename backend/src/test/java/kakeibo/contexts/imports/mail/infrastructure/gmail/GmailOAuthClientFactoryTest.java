@@ -1,15 +1,18 @@
 package kakeibo.contexts.imports.mail.infrastructure.gmail;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.api.client.googleapis.auth.oauth2.GoogleCredential;
+import com.google.api.client.http.GenericUrl;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.services.gmail.GmailScopes;
 import com.sun.net.httpserver.HttpServer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class GmailOAuthClientFactoryTest {
@@ -24,7 +27,7 @@ class GmailOAuthClientFactoryTest {
                                 .setClientSecrets("id", "secret"),
                         new SimpleMeterRegistry());
 
-        assertThat(credential.createScoped(java.util.List.of(GmailScopes.GMAIL_READONLY)))
+        assertThat(credential.createScoped(List.of(GmailScopes.GMAIL_READONLY)))
                 .isInstanceOf(GmailOAuthClientFactory.TimedGoogleCredential.class);
     }
 
@@ -39,7 +42,7 @@ class GmailOAuthClientFactoryTest {
         var request =
                 new NetHttpTransport()
                         .createRequestFactory()
-                        .buildGetRequest(new com.google.api.client.http.GenericUrl("http://localhost"));
+                        .buildGetRequest(new GenericUrl("http://localhost"));
 
         GmailOAuthClientFactory.boundedRequests(ignored -> {}).initialize(request);
 
@@ -57,7 +60,7 @@ class GmailOAuthClientFactoryTest {
         }
         try (TokenServer failure = new TokenServer(500, "{\"error\":\"unavailable\"}")) {
             assertThatThrownBy(() -> credential(failure.url(), registry).executeRefreshToken())
-                    .isInstanceOf(java.io.IOException.class);
+                    .isInstanceOf(IOException.class);
         }
         assertThat(
                         registry
@@ -98,12 +101,12 @@ class GmailOAuthClientFactoryTest {
     private static final class TokenServer implements AutoCloseable {
         private final HttpServer server;
 
-        TokenServer(int status, String response) throws java.io.IOException {
+        TokenServer(int status, String response) throws IOException {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext(
                     "/token",
                     exchange -> {
-                        byte[] body = response.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                        byte[] body = response.getBytes(StandardCharsets.UTF_8);
                         exchange.sendResponseHeaders(status, body.length);
                         exchange.getResponseBody().write(body);
                         exchange.close();

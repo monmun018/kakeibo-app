@@ -1,5 +1,4 @@
 package kakeibo.platform.observability;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -16,8 +15,10 @@ import kakeibo.api.controller.GlobalExceptionHandler;
 import kakeibo.contexts.identity.auth.application.AuthCommandService;
 import kakeibo.contexts.identity.auth.application.AuthCommandService.AuthResult;
 import kakeibo.contexts.identity.passwordreset.application.PasswordResetCommandService;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -32,14 +33,14 @@ class MutationObservabilityMockMvcTest {
 
     @BeforeEach
     void setUp() {
-        authCommandService = org.mockito.Mockito.mock(AuthCommandService.class);
+        authCommandService = Mockito.mock(AuthCommandService.class);
         meterRegistry = new SimpleMeterRegistry();
         observabilityProperties = new HttpObservabilityProperties();
 
         AuthController target =
                 new AuthController(
                         authCommandService,
-                        org.mockito.Mockito.mock(PasswordResetCommandService.class),
+                        Mockito.mock(PasswordResetCommandService.class),
                         604800,
                         false);
         AspectJProxyFactory factory = new AspectJProxyFactory(target);
@@ -79,7 +80,7 @@ class MutationObservabilityMockMvcTest {
                 """))
                 .andExpect(status().isOk())
                 .andExpect(header().exists(RequestCorrelationFilter.REQUEST_ID_HEADER))
-                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("HttpOnly")))
+                .andExpect(header().string("Set-Cookie", Matchers.containsString("HttpOnly")))
                 .andExpect(jsonPath("$.accessToken").value("access"))
                 .andExpect(jsonPath("$.refreshToken").doesNotExist());
 

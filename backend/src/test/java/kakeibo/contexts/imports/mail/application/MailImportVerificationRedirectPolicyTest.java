@@ -1,9 +1,9 @@
 package kakeibo.contexts.imports.mail.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -20,8 +20,8 @@ class MailImportVerificationRedirectPolicyTest {
         assertThat(policy.allows(URI.create(location))).isEqualTo(allowed);
     }
 
-    private static java.util.stream.Stream<Arguments> locations() {
-        return java.util.stream.Stream.of(
+    private static Stream<Arguments> locations() {
+        return Stream.of(
                 Arguments.of(
                         "https://mail-settings.google.com/mail/vf-%5BANGjdJ92WClfuqyjkkslgHn_Nfs7QQIgcvq8vkteZ3GtAUGz3bFt12kJcuV8V5OxJVmmANNpZRj0zQBcufj1x18XSAzmjMgAfybgJgRuLtA28oe7Dd-lbPut6zpadiM%5D-wRS4EkQA8PUoxVVA_98XC4e7IB8",
                         true),
