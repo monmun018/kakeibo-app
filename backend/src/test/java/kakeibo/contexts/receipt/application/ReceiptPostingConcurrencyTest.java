@@ -16,10 +16,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import kakeibo.bootstrap.KakeiboApplication;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.DraftItemPatch;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.IdempotencyConflictException;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.ReceiptConflictException;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftPatchCommand;
+import kakeibo.contexts.receipt.application.ReceiptDraftCommandService.DraftItemPatch;
+import kakeibo.contexts.receipt.application.ReceiptDraftCommandService.UpdateDraftPatchCommand;
 import kakeibo.contexts.receipt.domain.ReceiptConfirmCommand;
 import kakeibo.contexts.receipt.domain.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.ReceiptState;
@@ -59,7 +57,9 @@ class ReceiptPostingConcurrencyTest {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
     }
 
-    @Autowired private ReceiptCommandService commandService;
+    @Autowired private ReceiptPostingCommandService postingCommandService;
+
+    @Autowired private ReceiptDraftCommandService draftCommandService;
 
     @Autowired private ReceiptJpaRepository receiptRepo;
 
@@ -108,7 +108,7 @@ class ReceiptPostingConcurrencyTest {
                     executor.submit(
                             () -> {
                                 startLatch.await();
-                                return commandService.confirmReceipt(receiptId, ownerId, command, idemKey);
+                                return postingCommandService.confirmReceipt(receiptId, ownerId, command, idemKey);
                             }));
         }
         startLatch.countDown();
@@ -171,7 +171,7 @@ class ReceiptPostingConcurrencyTest {
                     executor.submit(
                             () -> {
                                 startLatch.await();
-                                return commandService.confirmReceipt(
+                                return postingCommandService.confirmReceipt(
                                         fixture.receiptId(), fixture.ownerId(), command, sameKey);
                             }));
         }
@@ -206,10 +206,10 @@ class ReceiptPostingConcurrencyTest {
                         "Snacks");
 
         UUID firstTxId =
-                commandService.confirmReceipt(fixture.receiptId(), fixture.ownerId(), command, idemKey);
+                postingCommandService.confirmReceipt(fixture.receiptId(), fixture.ownerId(), command, idemKey);
 
         UUID secondTxId =
-                commandService.confirmReceipt(fixture.receiptId(), fixture.ownerId(), command, idemKey);
+                postingCommandService.confirmReceipt(fixture.receiptId(), fixture.ownerId(), command, idemKey);
 
         assertThat(secondTxId).isEqualTo(firstTxId);
 
@@ -252,13 +252,13 @@ class ReceiptPostingConcurrencyTest {
 
         // First confirm succeeds
         UUID tx1 =
-                commandService.confirmReceipt(fixture1.receiptId(), fixture1.ownerId(), cmd1, sharedKey);
+                postingCommandService.confirmReceipt(fixture1.receiptId(), fixture1.ownerId(), cmd1, sharedKey);
         assertThat(tx1).isNotNull();
 
         // Second confirm with same key for different receipt fails with IdempotencyConflictException
         assertThatThrownBy(
                         () ->
-                                commandService.confirmReceipt(
+                                postingCommandService.confirmReceipt(
                                         fixture2.receiptId(), fixture2.ownerId(), cmd2, sharedKey))
                 .isInstanceOf(IdempotencyConflictException.class);
 
@@ -280,13 +280,13 @@ class ReceiptPostingConcurrencyTest {
 
         // Initial patch succeeds, version 1 -> 2
         ReceiptDraft draft1 =
-                commandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch, patchKey);
+                draftCommandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch, patchKey);
         assertThat(draft1.getVersion()).isEqualTo(2L);
         assertThat(draft1.getMerchantName()).isEqualTo("Updated Merchant");
 
         // Retrying the patch with the same key and expectedVersion=1 replays without version conflict
         ReceiptDraft draft2 =
-                commandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch, patchKey);
+                draftCommandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch, patchKey);
         assertThat(draft2.getVersion()).isEqualTo(2L);
         assertThat(draft2.getMerchantName()).isEqualTo("Updated Merchant");
     }
@@ -301,10 +301,10 @@ class ReceiptPostingConcurrencyTest {
         UpdateDraftPatchCommand patch1 = merchantNameOnlyPatch("Merchant A");
         UpdateDraftPatchCommand patch2 = merchantNameOnlyPatch("Merchant B");
 
-        commandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch1, patchKey);
+        draftCommandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch1, patchKey);
 
         assertThatThrownBy(
-                        () -> commandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch2, patchKey))
+                        () -> draftCommandService.patchDraft(fixture.receiptId(), ownerUuid, 1L, patch2, patchKey))
                 .isInstanceOf(IdempotencyConflictException.class);
     }
 

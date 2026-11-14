@@ -40,19 +40,14 @@ import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadInstruction;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadIntentItemResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadManifestRequest;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.UploadManifestResponse;
-import kakeibo.contexts.receipt.application.ReceiptCommandService;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.ConfirmDraftCommand;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.DraftItemCommand;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.DraftItemPatch;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.ReceiptConfirmResult;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.RegisterUploadCommand;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.RegisterUploadResult;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.RetryReceiptCommand;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.RetryReceiptResult;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftCommand;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftPatchCommand;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.UploadBinaryCommand;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.UploadBinaryResult;
+import kakeibo.contexts.receipt.application.ReceiptDraftCommandService;
+import kakeibo.contexts.receipt.application.ReceiptDraftCommandService.DraftItemCommand;
+import kakeibo.contexts.receipt.application.ReceiptDraftCommandService.DraftItemPatch;
+import kakeibo.contexts.receipt.application.ReceiptDraftCommandService.UpdateDraftCommand;
+import kakeibo.contexts.receipt.application.ReceiptDraftCommandService.UpdateDraftPatchCommand;
+import kakeibo.contexts.receipt.application.ReceiptPostingCommandService;
+import kakeibo.contexts.receipt.application.ReceiptPostingCommandService.ConfirmDraftCommand;
+import kakeibo.contexts.receipt.application.ReceiptPostingCommandService.ReceiptConfirmResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.GetDraftQuery;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.GetPreviewQuery;
@@ -62,6 +57,13 @@ import kakeibo.contexts.receipt.application.ReceiptQueryService.PreviewContentRe
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDetailResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDraftResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptListItemResult;
+import kakeibo.contexts.receipt.application.ReceiptUploadCommandService;
+import kakeibo.contexts.receipt.application.ReceiptUploadCommandService.RegisterUploadCommand;
+import kakeibo.contexts.receipt.application.ReceiptUploadCommandService.RegisterUploadResult;
+import kakeibo.contexts.receipt.application.ReceiptUploadCommandService.RetryReceiptCommand;
+import kakeibo.contexts.receipt.application.ReceiptUploadCommandService.RetryReceiptResult;
+import kakeibo.contexts.receipt.application.ReceiptUploadCommandService.UploadBinaryCommand;
+import kakeibo.contexts.receipt.application.ReceiptUploadCommandService.UploadBinaryResult;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.ReceiptUploadManifest;
 import kakeibo.contexts.receipt.domain.Receipt;
@@ -110,18 +112,24 @@ public class ReceiptController {
                     "image/heic",
                     MediaType.APPLICATION_PDF_VALUE);
 
-    private final ReceiptCommandService receiptCommands;
+    private final ReceiptUploadCommandService uploadCommands;
+    private final ReceiptDraftCommandService draftCommands;
+    private final ReceiptPostingCommandService postingCommands;
     private final ReceiptQueryService receiptQueries;
     private final ReceiptUploadIntentService uploadIntentService;
     private final ObjectMapper objectMapper;
 
-    /** Initializes the controller with command, query, and multi-asset upload intent dependencies. */
+    /** Initializes the controller with upload, draft, posting, query, and manifest dependencies. */
     public ReceiptController(
-            ReceiptCommandService receiptCommands,
+            ReceiptUploadCommandService uploadCommands,
+            ReceiptDraftCommandService draftCommands,
+            ReceiptPostingCommandService postingCommands,
             ReceiptQueryService receiptQueries,
             ReceiptUploadIntentService uploadIntentService,
             ObjectMapper objectMapper) {
-        this.receiptCommands = receiptCommands;
+        this.uploadCommands = uploadCommands;
+        this.draftCommands = draftCommands;
+        this.postingCommands = postingCommands;
         this.receiptQueries = receiptQueries;
         this.uploadIntentService = uploadIntentService;
         this.objectMapper = objectMapper;
@@ -266,7 +274,7 @@ public class ReceiptController {
                         items);
 
         ReceiptDraft draft =
-                receiptCommands.patchDraft(receiptId, principal.id(), expectedVersion, command, key);
+                draftCommands.patchDraft(receiptId, principal.id(), expectedVersion, command, key);
         return ResponseEntity.ok(draft);
     }
 
@@ -301,7 +309,7 @@ public class ReceiptController {
                         request.note());
 
         UUID transactionId =
-                receiptCommands.confirmReceipt(receiptId, principal.id(), expectedVersion, command, key);
+                postingCommands.confirmReceipt(receiptId, principal.id(), expectedVersion, command, key);
         return ResponseEntity.ok(new ConfirmReceiptResponse(transactionId));
     }
 
@@ -310,7 +318,7 @@ public class ReceiptController {
     @MutationAction("receipt.cancel")
     public ResponseEntity<CancelReceiptResponse> cancelReceipt(
             @AuthenticationPrincipal UserPrincipal principal, @PathVariable("receiptId") UUID receiptId) {
-        Receipt cancelled = receiptCommands.cancelReceipt(receiptId, principal.id());
+        Receipt cancelled = uploadCommands.cancelReceipt(receiptId, principal.id());
         return ResponseEntity.ok(
                 new CancelReceiptResponse(cancelled.getId(), cancelled.getState().name()));
     }
@@ -326,7 +334,7 @@ public class ReceiptController {
         return ResponseEntity.status(HTTP_STATUS_CREATED)
                 .body(
                         toResponse(
-                                receiptCommands.registerUpload(
+                                uploadCommands.registerUpload(
                                         new RegisterUploadCommand(
                                                 principal.id(),
                                                 request.fileName(),
@@ -345,7 +353,7 @@ public class ReceiptController {
             @RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok(
                 toResponse(
-                        receiptCommands.uploadBinary(
+                        uploadCommands.uploadBinary(
                                 new UploadBinaryCommand(
                                         principal.id(),
                                         receiptId,
@@ -362,7 +370,7 @@ public class ReceiptController {
         return ResponseEntity.accepted()
                 .body(
                         toResponse(
-                                receiptCommands.retryReceipt(new RetryReceiptCommand(principal.id(), receiptId))));
+                                uploadCommands.retryReceipt(new RetryReceiptCommand(principal.id(), receiptId))));
     }
 
     /** Returns the authenticated user's cursor-paged receipt history. */
@@ -431,7 +439,7 @@ public class ReceiptController {
             @Valid @RequestBody UpdateDraftRequest request) {
         return ResponseEntity.ok(
                 toResponse(
-                        receiptCommands.updateDraft(
+                        draftCommands.updateDraft(
                                 new UpdateDraftCommand(
                                         principal.id(),
                                         draftId,
@@ -458,7 +466,7 @@ public class ReceiptController {
             @Valid @RequestBody ConfirmDraftRequest request) {
         return ResponseEntity.ok(
                 toResponse(
-                        receiptCommands.confirmDraft(
+                        postingCommands.confirmDraft(
                                 new ConfirmDraftCommand(
                                         principal.id(),
                                         draftId,
