@@ -217,6 +217,18 @@ class ArchitectureRulesTest {
             noClasses().should().resideInAPackage("kakeibo.contexts.receipt.workflow..");
 
     @ArchTest
+    static final ArchRule no_legacy_imports_layer_first_packages =
+            noClasses()
+                    .should()
+                    .resideInAnyPackage(
+                            "kakeibo.contexts.imports.application.mufg..",
+                            "kakeibo.contexts.imports.domain.mufg..",
+                            "kakeibo.contexts.imports.infrastructure.csv.mufg..",
+                            "kakeibo.contexts.imports.application.rules..",
+                            "kakeibo.contexts.imports.domain.rules..",
+                            "kakeibo.contexts.imports.infrastructure.persistence.rules..");
+
+    @ArchTest
     static final ArchRule receipt_application_does_not_depend_on_infrastructure =
             noClasses()
                     .that()
@@ -258,10 +270,10 @@ class ArchitectureRulesTest {
                     .resideInAnyPackage(
                             "kakeibo.contexts.ledger.account.domain..",
                             "kakeibo.contexts.ledger.category.domain..",
-                            "kakeibo.contexts.identity.domain..",
-                            "kakeibo.contexts.reporting.domain..",
-                            "kakeibo.contexts.receipt.domain..",
-                            "kakeibo.contexts.imports.domain..",
+                            "kakeibo.contexts.identity..domain..",
+                            "kakeibo.contexts.reporting..domain..",
+                            "kakeibo.contexts.receipt..domain..",
+                            "kakeibo.contexts.imports..domain..",
                             "kakeibo.contexts.ledger.budget.domain..");
 
     @ArchTest

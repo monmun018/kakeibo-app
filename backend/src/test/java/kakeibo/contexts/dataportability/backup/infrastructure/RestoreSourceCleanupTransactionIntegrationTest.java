@@ -14,7 +14,7 @@ import kakeibo.contexts.dataportability.backup.domain.RestoreSession;
 import kakeibo.contexts.dataportability.backup.domain.RestoreSessionRepository;
 import kakeibo.contexts.dataportability.backup.domain.RestoreStatus;
 import kakeibo.contexts.dataportability.backup.domain.RestoreStrategy;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import kakeibo.contexts.imports.application.port.BankSourceRegistry;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -32,7 +32,7 @@ class RestoreSourceCleanupTransactionIntegrationTest {
     @Test
     void cleanupEventRunsAfterCommitButNotAfterRollback() {
         RestoreSessionRepository restoreSessions = mock(RestoreSessionRepository.class);
-        BankSourceRegistryPort sourceRegistry = mock(BankSourceRegistryPort.class);
+        BankSourceRegistry sourceRegistry = mock(BankSourceRegistry.class);
         UUID sessionId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         Map<String, String> cleanupTargets = Map.of("stale-doc", "1785542400000|COMMITTED");
@@ -55,7 +55,7 @@ class RestoreSourceCleanupTransactionIntegrationTest {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.register(TransactionConfiguration.class);
             context.registerBean(RestoreSessionRepository.class, () -> restoreSessions);
-            context.registerBean(BankSourceRegistryPort.class, () -> sourceRegistry);
+            context.registerBean(BankSourceRegistry.class, () -> sourceRegistry);
             context.registerBean(
                     RestoreSourceCleanupTask.class,
                     () -> new RestoreSourceCleanupTask(restoreSessions, sourceRegistry));

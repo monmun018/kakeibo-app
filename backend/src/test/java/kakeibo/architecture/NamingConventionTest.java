@@ -1,11 +1,13 @@
 package kakeibo.architecture;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
  * Enforces production class and interface naming conventions across the backend codebase.
@@ -43,4 +45,22 @@ class NamingConventionTest {
     @ArchTest
     static final ArchRule no_password_reset_token_store_port =
             noClasses().should().haveSimpleName("PasswordResetTokenStorePort");
+
+    @ArchTest
+    static final ArchRule no_bank_source_registry_port_or_adapter_names =
+            noClasses()
+                    .should()
+                    .haveSimpleName("BankSourceRegistryPort")
+                    .orShould()
+                    .haveSimpleName("MongoBankSourceRegistryAdapter");
+
+    @ArchTest
+    static final ArchRule imports_spring_data_repositories_end_with_jpa_repository =
+            classes()
+                    .that()
+                    .resideInAPackage("kakeibo.contexts.imports..infrastructure.persistence..")
+                    .and()
+                    .areAssignableTo(JpaRepository.class)
+                    .should()
+                    .haveSimpleNameEndingWith("JpaRepository");
 }

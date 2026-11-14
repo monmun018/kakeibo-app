@@ -12,9 +12,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort.LedgerTransactionLookup;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort.StaleReconciliationResult;
+import kakeibo.contexts.imports.application.port.BankSourceRegistry;
+import kakeibo.contexts.imports.application.port.BankSourceRegistry.LedgerTransactionLookup;
+import kakeibo.contexts.imports.application.port.BankSourceRegistry.StaleReconciliationResult;
 import kakeibo.contexts.ledger.transaction.domain.TransactionSourceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,7 +22,7 @@ import org.mockito.ArgumentCaptor;
 
 class MongoReservationReconciliationJobTest {
 
-    private BankSourceRegistryPort sourceRegistry;
+    private BankSourceRegistry sourceRegistry;
     private TransactionSourceRepository transactionSources;
     private Clock clock;
     private MongoReservationReconciliationJob job;
@@ -31,7 +31,7 @@ class MongoReservationReconciliationJobTest {
 
     @BeforeEach
     void setUp() {
-        sourceRegistry = mock(BankSourceRegistryPort.class);
+        sourceRegistry = mock(BankSourceRegistry.class);
         transactionSources = mock(TransactionSourceRepository.class);
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
         job = new MongoReservationReconciliationJob(sourceRegistry, transactionSources, clock);

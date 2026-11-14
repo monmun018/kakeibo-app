@@ -25,7 +25,7 @@ import kakeibo.contexts.dataportability.backup.infrastructure.BackupRestoreExecu
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
 import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import kakeibo.contexts.imports.application.port.BankSourceRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,7 +42,7 @@ class RestoreCommandServiceTest {
     private ObjectMapper objectMapper;
     private RestoreCommandService commandService;
     private ApplicationEventPublisher eventPublisher;
-    private BankSourceRegistryPort sourceRegistry;
+    private BankSourceRegistry sourceRegistry;
 
     @BeforeEach
     void setUp() {
@@ -52,7 +52,7 @@ class RestoreCommandServiceTest {
         restoreExecutor = mock(BackupRestoreExecutor.class);
         objectMapper = new ObjectMapper();
         eventPublisher = mock(ApplicationEventPublisher.class);
-        sourceRegistry = mock(BankSourceRegistryPort.class);
+        sourceRegistry = mock(BankSourceRegistry.class);
 
         commandService =
                 new RestoreCommandService(

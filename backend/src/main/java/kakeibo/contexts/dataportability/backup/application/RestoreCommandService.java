@@ -19,7 +19,7 @@ import kakeibo.contexts.dataportability.backup.infrastructure.BackupRestoreExecu
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader;
 import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.ParsedBackupArchive;
 import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
-import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
+import kakeibo.contexts.imports.application.port.BankSourceRegistry;
 import kakeibo.platform.id.UuidGenerator;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -38,7 +38,7 @@ public class RestoreCommandService {
     private final BackupRestoreExecutor restoreExecutor;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
-    private final BankSourceRegistryPort sourceRegistry;
+    private final BankSourceRegistry sourceRegistry;
 
     /** Constructs the restore command service. */
     public RestoreCommandService(
@@ -48,7 +48,7 @@ public class RestoreCommandService {
             BackupRestoreExecutor restoreExecutor,
             ObjectMapper objectMapper,
             ApplicationEventPublisher eventPublisher,
-            BankSourceRegistryPort sourceRegistry) {
+            BankSourceRegistry sourceRegistry) {
         this.restoreSessions = restoreSessions;
         this.fileStorage = fileStorage;
         this.backupReader = backupReader;
