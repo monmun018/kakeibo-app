@@ -1,5 +1,4 @@
 package kakeibo.contexts.reporting.infrastructure.integration;
-
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -10,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.ledger.account.application.AccountDeletedReportRebuildEvent;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,7 +65,7 @@ class AccountDeletedReportRebuildConsumerTest {
                 .when(snapshotCommands)
                 .rebuildMonth(userId, month1);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> consumer.onAccountDeleted(event))
+        Assertions.assertThatThrownBy(() -> consumer.onAccountDeleted(event))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("Simulated DB error");
     }

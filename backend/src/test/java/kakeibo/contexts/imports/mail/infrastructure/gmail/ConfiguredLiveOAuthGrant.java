@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.infrastructure.gmail;
-
 import com.google.api.client.googleapis.auth.oauth2.GoogleCredential;
 import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
 import com.google.api.client.http.GenericUrl;
@@ -14,6 +13,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 import kakeibo.platform.config.MailImportProperties;
 
 /** Builds the test-only live gate boundary that refreshes and inspects a configured OAuth grant. */
@@ -73,7 +73,7 @@ final class ConfiguredLiveOAuthGrant {
                     if (tokenInfo.scope == null) return Set.of();
                     return Arrays.stream(tokenInfo.scope.trim().split("\\s+"))
                             .filter(scope -> !scope.isBlank())
-                            .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+                            .collect(Collectors.toCollection(LinkedHashSet::new));
                 } finally {
                     response.disconnect();
                 }

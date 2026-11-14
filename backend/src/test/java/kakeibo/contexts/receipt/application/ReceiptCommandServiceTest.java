@@ -1,5 +1,4 @@
 package kakeibo.contexts.receipt.application;
-
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.DRAFT_CONFIRMED;
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_QUEUED;
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_QUEUED;
@@ -16,12 +15,18 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory;
 import kakeibo.contexts.identity.user.application.IdentityUserDirectory.IdentityUserView;
@@ -53,15 +58,28 @@ import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
 import kakeibo.contexts.receipt.domain.model.ReceiptRun;
+import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.model.ReceiptSession;
 import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftItemJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftRevisionJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEvidenceJpaRepository;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
+import kakeibo.sharedkernel.application.NotFoundException;
+import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.core.type.TypeReference;
 
 @ExtendWith(MockitoExtension.class)
 class ReceiptCommandServiceTest {
@@ -85,57 +103,57 @@ class ReceiptCommandServiceTest {
     @Mock private ReceiptResultMapper resultMapper;
     @Mock private ReceiptAuditTrail auditTrail;
     @Mock private ReceiptJsonCodec jsonCodec;
-    @Mock private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+    @Mock private JdbcTemplate jdbcTemplate;
     @Mock private ReceiptUserEventCursorService cursorService;
 
     @Mock
-    private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEventJpaRepository
+    private ReceiptEventJpaRepository
             receiptEventRepo;
 
     @Mock private ReceiptRepository receiptRepo;
 
     @Mock
-    private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository
+    private ReceiptDraftJpaRepository
             redesignedDraftRepo;
 
     @Mock
-    private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftItemJpaRepository
+    private ReceiptDraftItemJpaRepository
             draftItemRepo;
 
     @Mock
-    private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftRevisionJpaRepository
+    private ReceiptDraftRevisionJpaRepository
             draftRevisionRepo;
 
     @Mock
-    private kakeibo.contexts.receipt.infrastructure.persistence.ReceiptEvidenceJpaRepository
+    private ReceiptEvidenceJpaRepository
             evidenceRepo;
 
     @Mock private ReceiptAssetRepository assetRepo;
 
     @Mock private ReceiptRunLeaseManager leaseManager;
 
-    @Mock private jakarta.persistence.EntityManager entityManager;
+    @Mock private EntityManager entityManager;
 
     @InjectMocks private ReceiptCommandService commands;
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void setUpMocks() {
-        org.mockito.Mockito.lenient()
+        Mockito.lenient()
                 .when(
                         jdbcTemplate.queryForList(
-                                org.mockito.ArgumentMatchers.contains("receipt_commands"),
+                                ArgumentMatchers.contains("receipt_commands"),
                                 any(UUID.class),
                                 any(String.class)))
                 .thenReturn(List.of());
-        org.mockito.Mockito.lenient()
+        Mockito.lenient()
                 .when(
                         jdbcTemplate.update(
-                                org.mockito.ArgumentMatchers.contains("receipt_commands"), any(), any(), any()))
+                                ArgumentMatchers.contains("receipt_commands"), any(), any(), any()))
                 .thenReturn(1);
-        org.mockito.Mockito.lenient()
+        Mockito.lenient()
                 .when(
                         jdbcTemplate.update(
-                                org.mockito.ArgumentMatchers.contains("UPDATE receipt_commands"),
+                                ArgumentMatchers.contains("UPDATE receipt_commands"),
                                 any(),
                                 any(),
                                 any()))
@@ -169,7 +187,7 @@ class ReceiptCommandServiceTest {
 
     @Test
     void storesBinaryAndSchedulesInitialQueuedAttempt() {
-        byte[] bytes = "%PDF".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] bytes = "%PDF".getBytes(StandardCharsets.UTF_8);
         ReceiptSession session = awaitingUploadSession(bytes.length);
         when(receiptSessions.findOwnedForUpdate(RECEIPT_ID, USER_ID)).thenReturn(Optional.of(session));
         when(configuration.maxFileSizeBytes()).thenReturn(10_000L);
@@ -237,8 +255,8 @@ class ReceiptCommandServiceTest {
         ReceiptSession session = reviewSession();
         ReceiptDraft draft = draft(session);
         draft.setVersion(2L);
-        ReceiptDraftResult mapped = org.mockito.Mockito.mock(ReceiptDraftResult.class);
-        Snapshot snapshot = org.mockito.Mockito.mock(Snapshot.class);
+        ReceiptDraftResult mapped = Mockito.mock(ReceiptDraftResult.class);
+        Snapshot snapshot = Mockito.mock(Snapshot.class);
         UUID categoryId = UUID.fromString("00000000-0000-7000-8000-000000000018");
         when(receiptDrafts.findForUpdate(DRAFT_ID, USER_ID)).thenReturn(Optional.of(draft));
         when(auditTrail.snapshot(draft)).thenReturn(snapshot);
@@ -279,9 +297,9 @@ class ReceiptCommandServiceTest {
         draft.setVersion(2L);
         UUID categoryId = UUID.fromString("00000000-0000-7000-8000-000000000018");
         when(receiptDrafts.findForUpdate(DRAFT_ID, USER_ID)).thenReturn(Optional.of(draft));
-        when(auditTrail.snapshot(draft)).thenReturn(org.mockito.Mockito.mock(Snapshot.class));
-        org.mockito.Mockito.doThrow(
-                        new kakeibo.sharedkernel.application.NotFoundException("Category not found"))
+        when(auditTrail.snapshot(draft)).thenReturn(Mockito.mock(Snapshot.class));
+        Mockito.doThrow(
+                        new NotFoundException("Category not found"))
                 .when(transactionCommands)
                 .validateCategory(new ValidateTransactionCategoryCommand(USER_ID, categoryId));
 
@@ -300,7 +318,7 @@ class ReceiptCommandServiceTest {
                                                 null,
                                                 categoryId,
                                                 null)))
-                .isInstanceOf(kakeibo.sharedkernel.application.NotFoundException.class)
+                .isInstanceOf(NotFoundException.class)
                 .hasMessage("Category not found");
 
         assertThat(draft.getCategoryId()).isNull();
@@ -315,9 +333,9 @@ class ReceiptCommandServiceTest {
         ReceiptSession session = reviewSession();
         ReceiptDraft draft = draft(session);
         draft.setVersion(3L);
-        TimerHandle timer = org.mockito.Mockito.mock(TimerHandle.class);
-        ObservationHandle observation = org.mockito.Mockito.mock(ObservationHandle.class);
-        ScopeHandle scope = org.mockito.Mockito.mock(ScopeHandle.class);
+        TimerHandle timer = Mockito.mock(TimerHandle.class);
+        ObservationHandle observation = Mockito.mock(ObservationHandle.class);
+        ScopeHandle scope = Mockito.mock(ScopeHandle.class);
         when(metrics.startTimer()).thenReturn(timer);
         when(metrics.openConfirmObservation(null, DRAFT_ID)).thenReturn(observation);
         when(observation.openScope()).thenReturn(scope);
@@ -383,7 +401,7 @@ class ReceiptCommandServiceTest {
         retryRun.setId(UUID.randomUUID());
         retryRun.setReceiptId(RECEIPT_ID);
         retryRun.setAttempt(2);
-        retryRun.setState(kakeibo.contexts.receipt.domain.model.ReceiptRunState.QUEUED);
+        retryRun.setState(ReceiptRunState.QUEUED);
 
         when(leaseManager.supersedeWithRetryAttempt(RECEIPT_ID)).thenReturn(retryRun);
 
@@ -396,9 +414,9 @@ class ReceiptCommandServiceTest {
         ReceiptCommandService.RetryReceiptResult result =
                 commands.retryReceipt(new ReceiptCommandService.RetryReceiptCommand(USER_ID, RECEIPT_ID));
 
-        org.assertj.core.api.Assertions.assertThat(result.receiptId()).isEqualTo(RECEIPT_ID);
-        org.assertj.core.api.Assertions.assertThat(result.receiptStatus()).isEqualTo(STATUS_PROCESSING);
-        org.assertj.core.api.Assertions.assertThat(result.attemptNo()).isEqualTo(2);
+        Assertions.assertThat(result.receiptId()).isEqualTo(RECEIPT_ID);
+        Assertions.assertThat(result.receiptStatus()).isEqualTo(STATUS_PROCESSING);
+        Assertions.assertThat(result.attemptNo()).isEqualTo(2);
         verify(eventOutbox).appendJobQueued(any());
     }
 
@@ -406,7 +424,7 @@ class ReceiptCommandServiceTest {
     void patchDraftRejectsWhenReceiptIsPosted() {
         UUID draftId = UUID.randomUUID();
         when(jdbcTemplate.queryForList(
-                        org.mockito.ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+                        ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
                 .thenReturn(
                         List.of(
                                 Map.of(
@@ -425,7 +443,7 @@ class ReceiptCommandServiceTest {
 
         UpdateDraftPatchCommand patch =
                 new UpdateDraftPatchCommand(
-                        java.util.Set.of("merchantName"),
+                        Set.of("merchantName"),
                         "New Store",
                         null,
                         null,
@@ -444,7 +462,7 @@ class ReceiptCommandServiceTest {
     void patchDraftRejectsWhenReceiptIsCancelled() {
         UUID draftId = UUID.randomUUID();
         when(jdbcTemplate.queryForList(
-                        org.mockito.ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+                        ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
                 .thenReturn(
                         List.of(
                                 Map.of(
@@ -463,7 +481,7 @@ class ReceiptCommandServiceTest {
 
         UpdateDraftPatchCommand patch =
                 new UpdateDraftPatchCommand(
-                        java.util.Set.of("merchantName"),
+                        Set.of("merchantName"),
                         "New Store",
                         null,
                         null,
@@ -495,16 +513,16 @@ class ReceiptCommandServiceTest {
 
         String requestHash;
         try {
-            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
             String input =
                     String.format("PATCH_DRAFT|%s|%d|%s", RECEIPT_ID, 1L, "{\"merchantName\":\"Lawson\"}");
-            byte[] hashBytes = digest.digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            requestHash = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(hashBytes);
+            byte[] hashBytes = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+            requestHash = Base64.getUrlEncoder().withoutPadding().encodeToString(hashBytes);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
 
-        Map<String, Object> snapshotMap = new java.util.LinkedHashMap<>();
+        Map<String, Object> snapshotMap = new LinkedHashMap<>();
         snapshotMap.put("receiptId", RECEIPT_ID.toString());
         snapshotMap.put("draftId", DRAFT_ID.toString());
         snapshotMap.put("version", 2L);
@@ -514,7 +532,7 @@ class ReceiptCommandServiceTest {
         snapshotMap.put("transactionDate", "2026-09-11");
 
         when(jdbcTemplate.queryForList(
-                        org.mockito.ArgumentMatchers.contains("receipt_commands"),
+                        ArgumentMatchers.contains("receipt_commands"),
                         eq(USER_ID),
                         eq("idem-key-replay-1")))
                 .thenReturn(
@@ -531,7 +549,7 @@ class ReceiptCommandServiceTest {
 
         when(jsonCodec.read(
                         eq("{\"json\":\"stored\"}"),
-                        any(tools.jackson.core.type.TypeReference.class),
+                        any(TypeReference.class),
                         eq(null)))
                 .thenReturn(snapshotMap);
 
@@ -550,13 +568,13 @@ class ReceiptCommandServiceTest {
         UUID draftId = UUID.randomUUID();
 
         when(jdbcTemplate.queryForList(
-                        org.mockito.ArgumentMatchers.contains("receipt_commands"),
+                        ArgumentMatchers.contains("receipt_commands"),
                         eq(USER_ID),
                         eq("idem-key-currency-null")))
                 .thenReturn(List.of());
 
         when(jdbcTemplate.queryForList(
-                        org.mockito.ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+                        ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
                 .thenReturn(
                         List.of(
                                 Map.of(
@@ -598,14 +616,14 @@ class ReceiptCommandServiceTest {
 
         // Fast-path idempotency check returns empty
         when(jdbcTemplate.queryForList(
-                        org.mockito.ArgumentMatchers.contains("receipt_commands"),
+                        ArgumentMatchers.contains("receipt_commands"),
                         eq(USER_ID),
                         eq("idem-key-3")))
                 .thenReturn(List.of());
 
         // Row lock returns REVIEW_READY receipt and draft
         when(jdbcTemplate.queryForList(
-                        org.mockito.ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
+                        ArgumentMatchers.contains("FOR UPDATE"), eq(RECEIPT_ID)))
                 .thenReturn(
                         List.of(
                                 Map.of(
@@ -624,7 +642,7 @@ class ReceiptCommandServiceTest {
 
         // Account check returns currency "USD"
         when(jdbcTemplate.queryForList(
-                        org.mockito.ArgumentMatchers.contains("SELECT currency FROM accounts"),
+                        ArgumentMatchers.contains("SELECT currency FROM accounts"),
                         eq(accountId),
                         eq(USER_ID)))
                 .thenReturn(List.of(Map.of("currency", "USD")));

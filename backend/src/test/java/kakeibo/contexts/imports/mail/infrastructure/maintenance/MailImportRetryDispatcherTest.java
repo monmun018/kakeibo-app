@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.infrastructure.maintenance;
-
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -14,6 +13,7 @@ import kakeibo.contexts.imports.mail.application.MailRunRepository;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.MailImportRunEntity;
 import kakeibo.contexts.imports.mail.infrastructure.persistence.MailRunJpaRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 class MailImportRetryDispatcherTest {
     @Test
@@ -31,6 +31,6 @@ class MailImportRetryDispatcherTest {
 
         verify(store)
                 .claimEligibleRetryAndAppendInNewTransaction(
-                        org.mockito.ArgumentMatchers.eq(run.getId()), any());
+                        ArgumentMatchers.eq(run.getId()), any());
     }
 }

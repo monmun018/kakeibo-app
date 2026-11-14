@@ -1,5 +1,4 @@
 package kakeibo.contexts.ledger.category.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,8 +9,10 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import kakeibo.contexts.ledger.category.application.CategoryCommandService.CreateCategoryCommand;
 import kakeibo.contexts.ledger.category.application.CategoryCommandService.DeleteCategoryCommand;
@@ -22,12 +23,13 @@ import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.CategoryType;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.context.ApplicationEventPublisher;
 
 class CategoryCommandServiceTest {
     private final CategoryRepository categories = Mockito.mock(CategoryRepository.class);
     private final TransactionCategoryUsage usage = Mockito.mock(TransactionCategoryUsage.class);
-    private final org.springframework.context.ApplicationEventPublisher applicationEvents =
-            Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
+    private final ApplicationEventPublisher applicationEvents =
+            Mockito.mock(ApplicationEventPublisher.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-08-12T00:00:00Z"), ZoneOffset.UTC);
     private final CategoryCommandService commands =
             new CategoryCommandService(categories, usage, applicationEvents, clock);
@@ -110,8 +112,8 @@ class CategoryCommandServiceTest {
         Category existing = category(categoryId, userId, "Food");
         when(categories.findOwned(userId, categoryId)).thenReturn(Optional.of(existing));
         when(categories.save(any(Category.class))).thenAnswer(inv -> inv.getArgument(0));
-        java.util.Set<java.time.YearMonth> months =
-                java.util.Set.of(java.time.YearMonth.of(2026, 7), java.time.YearMonth.of(2026, 8));
+        Set<YearMonth> months =
+                Set.of(YearMonth.of(2026, 7), YearMonth.of(2026, 8));
         when(usage.findActiveTransactionMonthsForCategory(userId, categoryId)).thenReturn(months);
 
         commands.update(

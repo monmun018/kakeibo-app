@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.persistence.EntityManager;
@@ -9,6 +8,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -21,9 +21,12 @@ import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserJpaRepository;
 import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
+import kakeibo.contexts.imports.mail.application.port.EmailPage;
+import kakeibo.contexts.imports.mail.application.port.EmailSearchRequest;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
+import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
 import kakeibo.platform.config.MailImportProperties;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -251,14 +254,14 @@ class MailImportRedirectNonceIntegrationTest {
                         null);
         Mockito.when(
                         inbox.search(
-                                new kakeibo.contexts.imports.mail.application.port.EmailSearchRequest(
+                                new EmailSearchRequest(
                                         recipient,
-                                        new kakeibo.contexts.imports.mail.domain.run.ImportWindow(NOW, NOW),
+                                        new ImportWindow(NOW, NOW),
                                         null)))
                 .thenAnswer(
                         ignored -> {
                             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-                            return new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                            return new EmailPage(
                                     List.of("verification-gmail-id"), null);
                         });
         Mockito.when(inbox.getMetadataBatch(List.of("verification-gmail-id")))
@@ -305,7 +308,7 @@ class MailImportRedirectNonceIntegrationTest {
                 .thenAnswer(
                         ignored -> {
                             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-                            return new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                            return new EmailPage(
                                     List.of("gmail-id"), null);
                         });
         ExternalEmail email =
@@ -469,7 +472,7 @@ class MailImportRedirectNonceIntegrationTest {
     }
 
     private String sha256(String value) throws Exception {
-        return java.util.HexFormat.of()
+        return HexFormat.of()
                 .formatHex(
                         MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
     }

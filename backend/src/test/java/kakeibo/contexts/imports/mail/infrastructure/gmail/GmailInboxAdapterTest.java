@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.infrastructure.gmail;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -16,19 +15,24 @@ import com.google.api.services.gmail.Gmail;
 import com.google.api.services.gmail.model.ListMessagesResponse;
 import com.google.api.services.gmail.model.Message;
 import com.google.api.services.gmail.model.MessagePart;
+import com.google.api.services.gmail.model.MessagePartHeader;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.MailConnectionRepository;
 import kakeibo.contexts.imports.mail.application.MailVerificationRepository;
@@ -89,12 +93,12 @@ class GmailInboxAdapterTest {
         Clock clock =
                 new Clock() {
                     @Override
-                    public java.time.ZoneId getZone() {
+                    public ZoneId getZone() {
                         return ZoneOffset.UTC;
                     }
 
                     @Override
-                    public Clock withZone(java.time.ZoneId zone) {
+                    public Clock withZone(ZoneId zone) {
                         return this;
                     }
 
@@ -116,7 +120,7 @@ class GmailInboxAdapterTest {
                 .thenAnswer(
                         invocation -> {
                             elapsedSeconds.set(60);
-                            throw new java.net.SocketTimeoutException("Read timed out");
+                            throw new SocketTimeoutException("Read timed out");
                         });
         EmailRequestControl control =
                 new EmailRequestControl(
@@ -140,12 +144,12 @@ class GmailInboxAdapterTest {
         Clock clock =
                 new Clock() {
                     @Override
-                    public java.time.ZoneId getZone() {
+                    public ZoneId getZone() {
                         return ZoneOffset.UTC;
                     }
 
                     @Override
-                    public Clock withZone(java.time.ZoneId zone) {
+                    public Clock withZone(ZoneId zone) {
                         return this;
                     }
 
@@ -327,7 +331,7 @@ class GmailInboxAdapterTest {
                         ConnectionStatus.ADDRESS_ISSUED,
                         OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
                         null);
-        when(store.findCurrent(userId)).thenReturn(java.util.Optional.of(connection));
+        when(store.findCurrent(userId)).thenReturn(Optional.of(connection));
         when(verifications.recordVerificationIfCurrent(
                         ArgumentMatchers.eq(connection),
                         ArgumentMatchers.eq(id),
@@ -336,7 +340,7 @@ class GmailInboxAdapterTest {
                         ArgumentMatchers.any(),
                         ArgumentMatchers.any()))
                 .thenReturn(
-                        java.util.Optional.of(
+                        Optional.of(
                                 new MailVerificationRepository.VerificationSession(
                                         UUID.randomUUID(),
                                         connection.id(),
@@ -387,7 +391,7 @@ class GmailInboxAdapterTest {
 
         adapter.getMetadataBatch(List.of("oversized"));
         List<String> ids =
-                java.util.stream.IntStream.range(0, 51).mapToObj(index -> "id-" + index).toList();
+                IntStream.range(0, 51).mapToObj(index -> "id-" + index).toList();
 
         assertThat(adapter.getRawMessageBatch(ids)).isEmpty();
         verify(metadata).setFormat("metadata");
@@ -413,7 +417,7 @@ class GmailInboxAdapterTest {
         when(metadataGet.execute()).thenReturn(metadata);
         when(rawGet.execute()).thenReturn(raw);
         List<String> ids =
-                java.util.stream.IntStream.range(0, 51).mapToObj(index -> "id-" + index).toList();
+                IntStream.range(0, 51).mapToObj(index -> "id-" + index).toList();
 
         adapter.getMetadataBatch(ids);
 
@@ -737,7 +741,7 @@ class GmailInboxAdapterTest {
                                         new MessagePart()
                                                 .setHeaders(
                                                         List.of(
-                                                                new com.google.api.services.gmail.model.MessagePartHeader()
+                                                                new MessagePartHeader()
                                                                         .setName("Delivered-To")
                                                                         .setValue(recipient)))));
         return get;
@@ -765,7 +769,7 @@ class GmailInboxAdapterTest {
                 .setRaw(
                         Base64.getUrlEncoder()
                                 .withoutPadding()
-                                .encodeToString(content.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                                .encodeToString(content.getBytes(StandardCharsets.UTF_8)));
     }
 
     private void prepareEligibleRaw(String id, Message raw) throws Exception {
@@ -786,7 +790,7 @@ class GmailInboxAdapterTest {
     }
 
     private HeaderAuthenticationEvidence evidence(
-            String id, List<com.google.api.services.gmail.model.MessagePartHeader> headers)
+            String id, List<MessagePartHeader> headers)
             throws Exception {
         Gmail.Users.Messages.Get get = mock(Gmail.Users.Messages.Get.class);
         when(messages.get("me", id)).thenReturn(get);
@@ -818,8 +822,8 @@ class GmailInboxAdapterTest {
                 new HttpResponseException.Builder(status, "Gmail failure", new HttpHeaders()), details);
     }
 
-    private com.google.api.services.gmail.model.MessagePartHeader header(String name, String value) {
-        return new com.google.api.services.gmail.model.MessagePartHeader()
+    private MessagePartHeader header(String name, String value) {
+        return new MessagePartHeader()
                 .setName(name)
                 .setValue(value);
     }
@@ -856,7 +860,7 @@ class GmailInboxAdapterTest {
                                             new MessagePart()
                                                     .setHeaders(
                                                             List.of(
-                                                                    new com.google.api.services.gmail.model.MessagePartHeader()
+                                                                    new MessagePartHeader()
                                                                             .setName("Delivered-To")
                                                                             .setValue("import@example.test")))));
             when(rawGet.setFormat("raw")).thenReturn(rawGet);

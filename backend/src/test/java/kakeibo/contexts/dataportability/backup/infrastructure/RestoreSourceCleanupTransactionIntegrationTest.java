@@ -1,5 +1,4 @@
 package kakeibo.contexts.dataportability.backup.infrastructure;
-
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -17,7 +16,9 @@ import kakeibo.contexts.dataportability.backup.domain.RestoreStatus;
 import kakeibo.contexts.dataportability.backup.domain.RestoreStrategy;
 import kakeibo.contexts.imports.application.port.BankSourceRegistryPort;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -67,7 +68,7 @@ class RestoreSourceCleanupTransactionIntegrationTest {
             transactions.executeWithoutResult(ignored -> context.publishEvent(event));
 
             verify(sourceRegistry).purgeSourceDocumentVersions(userId, cleanupTargets);
-            verify(restoreSessions).save(org.mockito.ArgumentMatchers.any(RestoreSession.class));
+            verify(restoreSessions).save(ArgumentMatchers.any(RestoreSession.class));
 
             clearInvocations(restoreSessions, sourceRegistry);
             transactions.executeWithoutResult(
@@ -78,8 +79,8 @@ class RestoreSourceCleanupTransactionIntegrationTest {
 
             verify(sourceRegistry, never())
                     .purgeSourceDocumentVersions(
-                            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-            verify(restoreSessions, never()).save(org.mockito.ArgumentMatchers.any());
+                            ArgumentMatchers.any(), ArgumentMatchers.any());
+            verify(restoreSessions, never()).save(ArgumentMatchers.any());
         }
     }
 
@@ -88,7 +89,7 @@ class RestoreSourceCleanupTransactionIntegrationTest {
     static class TransactionConfiguration {
 
         /** Supplies a transaction manager that exercises real Spring synchronization callbacks. */
-        @org.springframework.context.annotation.Bean
+        @Bean
         PlatformTransactionManager transactionManager() {
             return new TestTransactionManager();
         }

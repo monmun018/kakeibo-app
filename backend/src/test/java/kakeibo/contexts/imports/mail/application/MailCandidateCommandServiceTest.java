@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,6 +27,7 @@ import kakeibo.sharedkernel.domain.Currency;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.mockito.Mockito;
 
 class MailCandidateCommandServiceTest {
 
@@ -134,7 +134,7 @@ class MailCandidateCommandServiceTest {
         ImportedTransactionValidator validator = mock(ImportedTransactionValidator.class);
         when(candidates.findLockedByUserId(userId, candidateId))
                 .thenReturn(Optional.of(candidate(candidateId, "pending")));
-        org.mockito.Mockito.doThrow(new NotFoundException("Account not found"))
+        Mockito.doThrow(new NotFoundException("Account not found"))
                 .when(validator)
                 .validate(any());
         MailCandidateCommandService service =
@@ -156,7 +156,7 @@ class MailCandidateCommandServiceTest {
         ImportedTransactionValidator validator = mock(ImportedTransactionValidator.class);
         when(candidates.findLockedByUserId(userId, candidateId))
                 .thenReturn(Optional.of(candidate(candidateId, "pending")));
-        org.mockito.Mockito.doThrow(
+        Mockito.doThrow(
                         new IllegalArgumentException("Account currency must match transaction currency"))
                 .when(validator)
                 .validate(any());

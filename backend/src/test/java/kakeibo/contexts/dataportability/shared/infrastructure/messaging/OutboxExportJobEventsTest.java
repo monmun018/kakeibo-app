@@ -1,5 +1,4 @@
 package kakeibo.contexts.dataportability.shared.infrastructure.messaging;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -15,6 +14,7 @@ import kakeibo.contexts.dataportability.shared.domain.ExportType;
 import kakeibo.platform.messaging.outbox.OutboxEventEntity;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import tools.jackson.databind.ObjectMapper;
 
 class OutboxExportJobEventsTest {
@@ -38,7 +38,7 @@ class OutboxExportJobEventsTest {
 
         verify(repository)
                 .save(
-                        org.mockito.ArgumentMatchers.argThat(
+                        ArgumentMatchers.argThat(
                                 entity -> {
                                     assertThat(entity.getEventId()).isEqualTo(eventId);
                                     assertThat(entity.getEventType()).isEqualTo("ExportJobCompleted");
@@ -75,7 +75,7 @@ class OutboxExportJobEventsTest {
 
         verify(repository)
                 .save(
-                        org.mockito.ArgumentMatchers.argThat(
+                        ArgumentMatchers.argThat(
                                 entity -> {
                                     assertThat(entity.getEventId()).isEqualTo(eventId);
                                     assertThat(entity.getEventType()).isEqualTo("ExportJobFailed");

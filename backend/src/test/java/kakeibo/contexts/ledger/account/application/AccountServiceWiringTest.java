@@ -1,5 +1,4 @@
 package kakeibo.contexts.ledger.account.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -11,10 +10,12 @@ import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountJpaRepo
 import kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountDeletionOperationRepository;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountUsage;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
+import kakeibo.contexts.ledger.transaction.application.TransactionEvents;
 import kakeibo.contexts.ledger.transaction.application.TransactionQueryRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 class AccountServiceWiringTest {
@@ -37,12 +38,12 @@ class AccountServiceWiringTest {
                     TransactionJpaRepository.class, () -> mock(TransactionJpaRepository.class));
             context.registerBean(AccountJpaRepository.class, () -> mock(AccountJpaRepository.class));
             context.registerBean(
-                    tools.jackson.databind.ObjectMapper.class, () -> JsonMapper.builder().build());
+                    ObjectMapper.class, () -> JsonMapper.builder().build());
             context.registerBean(
                     AccountDeletionBackupVerifier.class, () -> mock(AccountDeletionBackupVerifier.class));
             context.registerBean(
-                    kakeibo.contexts.ledger.transaction.application.TransactionEvents.class,
-                    () -> mock(kakeibo.contexts.ledger.transaction.application.TransactionEvents.class));
+                    TransactionEvents.class,
+                    () -> mock(TransactionEvents.class));
             context.register(
                     AccountCommandService.class,
                     AccountQueryService.class,

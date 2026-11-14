@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -7,14 +6,18 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.port.EmailInboxPort;
+import kakeibo.contexts.imports.mail.application.port.EmailPage;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.GoogleVerificationClient;
@@ -75,10 +78,10 @@ class MailConnectionCommandServiceTest {
     @Test
     void checkVerificationAutomaticallyConfirmsWithGoogleAndAdvancesToSetupReady() {
         var connection = pendingConnection();
-        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(connection));
         when(inbox.search(ArgumentMatchers.any()))
                 .thenReturn(
-                        new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                        new EmailPage(
                                 List.of("gmail-id"), null));
         when(inbox.getMetadataBatch(List.of("gmail-id")))
                 .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
@@ -94,7 +97,7 @@ class MailConnectionCommandServiceTest {
                         ArgumentMatchers.any(),
                         ArgumentMatchers.any()))
                 .thenReturn(
-                        java.util.Optional.of(
+                        Optional.of(
                                 new MailVerificationRepository.VerificationSession(
                                         UUID.randomUUID(),
                                         connection.id(),
@@ -127,10 +130,10 @@ class MailConnectionCommandServiceTest {
     @Test
     void checkVerificationReturnsNotFoundWhenGoogleConfirmationFails() {
         var connection = pendingConnection();
-        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(connection));
         when(inbox.search(ArgumentMatchers.any()))
                 .thenReturn(
-                        new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                        new EmailPage(
                                 List.of("gmail-id"), null));
         when(inbox.getMetadataBatch(List.of("gmail-id")))
                 .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
@@ -149,9 +152,9 @@ class MailConnectionCommandServiceTest {
     @Test
     void checkVerificationReturnsNotFoundWhenNoMatchingEmailFound() {
         var connection = pendingConnection();
-        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(connection));
         when(inbox.search(ArgumentMatchers.any()))
-                .thenReturn(new kakeibo.contexts.imports.mail.application.port.EmailPage(List.of(), null));
+                .thenReturn(new EmailPage(List.of(), null));
 
         var result = service.checkVerification(USER_ID);
 
@@ -164,10 +167,10 @@ class MailConnectionCommandServiceTest {
     @Test
     void checkVerificationRejectsUntrustedSenderEvidence() {
         var connection = pendingConnection();
-        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(connection));
         when(inbox.search(ArgumentMatchers.any()))
                 .thenReturn(
-                        new kakeibo.contexts.imports.mail.application.port.EmailPage(
+                        new EmailPage(
                                 List.of("gmail-id"), null));
         when(inbox.getMetadataBatch(List.of("gmail-id")))
                 .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
@@ -191,7 +194,7 @@ class MailConnectionCommandServiceTest {
                         ConnectionStatus.SETUP_READY,
                         OffsetDateTime.parse("2026-08-08T22:00:00Z"),
                         null);
-        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(connection));
 
         service.markSetupComplete(USER_ID);
 
@@ -201,7 +204,7 @@ class MailConnectionCommandServiceTest {
     @Test
     void rotateUpdatesCurrentToRotatedAndIssuesNewAddress() {
         var initial = pendingConnection();
-        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(initial));
+        when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(initial));
         when(connections.create(
                         ArgumentMatchers.eq(USER_ID), ArgumentMatchers.anyString(), ArgumentMatchers.any()))
                 .thenAnswer(
@@ -229,7 +232,7 @@ class MailConnectionCommandServiceTest {
     void updateDefaultAccountPersistsOwnedJpyAccount() {
         UUID accountId = UUID.fromString("70000000-0000-0000-0000-000000000007");
         var connection = pendingConnection();
-        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(connection));
         when(accounts.requireOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.JPY));
 
         var result = serviceWithAccounts().updateDefaultAccount(USER_ID, accountId);
@@ -242,7 +245,7 @@ class MailConnectionCommandServiceTest {
     @Test
     void updateDefaultAccountRejectsNonJpyAccount() {
         UUID accountId = UUID.fromString("70000000-0000-0000-0000-000000000007");
-        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(pendingConnection()));
+        when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(pendingConnection()));
         when(accounts.requireOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.VND));
 
         assertThatThrownBy(() -> serviceWithAccounts().updateDefaultAccount(USER_ID, accountId))
@@ -260,7 +263,7 @@ class MailConnectionCommandServiceTest {
                         OffsetDateTime.parse("2026-08-08T22:00:00Z"),
                         null,
                         UUID.fromString("70000000-0000-0000-0000-000000000007"));
-        when(connections.findCurrent(USER_ID)).thenReturn(java.util.Optional.of(connection));
+        when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(connection));
 
         var result = serviceWithAccounts().updateDefaultAccount(USER_ID, null);
 
@@ -300,9 +303,9 @@ class MailConnectionCommandServiceTest {
                 currency,
                 null,
                 null,
-                java.math.BigDecimal.ZERO,
-                java.time.LocalDate.parse("2026-01-01"),
-                java.math.BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                LocalDate.parse("2026-01-01"),
+                BigDecimal.ZERO,
                 OffsetDateTime.parse("2026-01-01T00:00:00Z"),
                 OffsetDateTime.parse("2026-01-01T00:00:00Z"));
     }

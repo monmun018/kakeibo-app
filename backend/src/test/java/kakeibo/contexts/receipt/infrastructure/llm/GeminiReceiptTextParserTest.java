@@ -1,5 +1,4 @@
 package kakeibo.contexts.receipt.infrastructure.llm;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,6 +13,7 @@ import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedRec
 import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Tests resilience and deterministic fallback behavior in {@link GeminiReceiptTextParser}. */
@@ -123,7 +123,7 @@ class GeminiReceiptTextParserTest {
                 }
                 """;
 
-        tools.jackson.databind.JsonNode node = objectMapper.readTree(json);
+        JsonNode node = objectMapper.readTree(json);
         ParsedReceiptResult result = parser.parsePayload(node, json, new BigDecimal("0.90"));
 
         assertThat(result.merchantName()).isEqualTo("Seven-Eleven Japan");
@@ -190,7 +190,7 @@ class GeminiReceiptTextParserTest {
                 """;
 
         String sanitized = parser.sanitizeJsonPayload(jsonWithHugeNumbers);
-        tools.jackson.databind.JsonNode node = objectMapper.readTree(sanitized);
+        JsonNode node = objectMapper.readTree(sanitized);
         ParsedReceiptResult result =
                 parser.parsePayload(node, jsonWithHugeNumbers, new BigDecimal("0.85"));
 
@@ -228,7 +228,7 @@ class GeminiReceiptTextParserTest {
                 """;
 
         String sanitized = parser.sanitizeJsonPayload(lenientJson);
-        tools.jackson.databind.JsonNode node = parser.objectMapperForTesting().readTree(sanitized);
+        JsonNode node = parser.objectMapperForTesting().readTree(sanitized);
         ParsedReceiptResult result = parser.parsePayload(node, lenientJson, new BigDecimal("0.90"));
 
         assertThat(result.merchantName()).isEqualTo("Bách Hóa Xanh");
@@ -239,7 +239,7 @@ class GeminiReceiptTextParserTest {
 
     @Test
     void cleansMonetaryStringsWithCommasAndCurrencySymbols() throws Exception {
-        tools.jackson.databind.JsonNode node = objectMapper.readTree("\"  ¥1,234,567 円  \"");
+        JsonNode node = objectMapper.readTree("\"  ¥1,234,567 円  \"");
         BigDecimal parsed = parser.decimalOrNull(node);
 
         assertThat(parsed).isEqualTo(new BigDecimal("1234567.00"));
@@ -311,7 +311,7 @@ class GeminiReceiptTextParserTest {
                 }
                 """;
 
-        tools.jackson.databind.JsonNode node = objectMapper.readTree(json);
+        JsonNode node = objectMapper.readTree(json);
         ParsedReceiptResult result = parser.parsePayload(node, json, new BigDecimal("0.85"));
 
         assertThat(result.merchantName()).isEqualTo("Mysterious Store");

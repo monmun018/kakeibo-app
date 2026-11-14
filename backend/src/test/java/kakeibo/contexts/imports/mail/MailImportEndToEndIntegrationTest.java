@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -11,10 +10,13 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Currency;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import kakeibo.bootstrap.KakeiboApplication;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
@@ -49,7 +51,10 @@ import kakeibo.contexts.ledger.account.infrastructure.persistence.JpaAccountRepo
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.JpaCategoryRepository;
+import kakeibo.contexts.ledger.transaction.application.TransactionBudgetImpactChangedV1;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommandService;
+import kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1;
+import kakeibo.contexts.ledger.transaction.application.TransactionEvents;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionCommandLog;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionSourceRepository;
@@ -207,7 +212,7 @@ class MailImportEndToEndIntegrationTest {
                                                     review,
                                                     ready,
                                                     start)));
-            assertThat(ready.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
             start.countDown();
             assertThat(results.stream().map(this::resultOf).toList())
                     .containsExactlyInAnyOrder("CONFIRMED", "VERSION_CONFLICT");
@@ -355,15 +360,15 @@ class MailImportEndToEndIntegrationTest {
     }
 
     private MailCandidateCommandService candidateService() {
-        kakeibo.contexts.ledger.transaction.application.TransactionEvents noOpEvents =
-                new kakeibo.contexts.ledger.transaction.application.TransactionEvents() {
+        TransactionEvents noOpEvents =
+                new TransactionEvents() {
                     @Override
                     public void append(
-                            kakeibo.contexts.ledger.transaction.application.TransactionDeletedV1 event) {}
+                            TransactionDeletedV1 event) {}
 
                     @Override
                     public void append(
-                            kakeibo.contexts.ledger.transaction.application.TransactionBudgetImpactChangedV1
+                            TransactionBudgetImpactChangedV1
                                     event) {}
                 };
         TransactionCommandService ledger =
@@ -376,7 +381,7 @@ class MailImportEndToEndIntegrationTest {
                         new JpaAccountBalanceUpdater(accounts),
                         new JpaTransactionCommandLog(commands),
                         noOpEvents,
-                        java.time.Clock.systemUTC(),
+                        Clock.systemUTC(),
                         new UuidGenerator());
         return new MailCandidateCommandService(
                 new JpaMailCandidateRepository(entityManager, candidates),
@@ -415,7 +420,7 @@ class MailImportEndToEndIntegrationTest {
                 accounts.findById(fixture.accountId()).orElseThrow().getCurrentBalance());
     }
 
-    private <T> T read(java.util.concurrent.Callable<T> work) {
+    private <T> T read(Callable<T> work) {
         return inTransaction(
                 () -> {
                     entityManager.clear();
@@ -433,7 +438,7 @@ class MailImportEndToEndIntegrationTest {
      * Executes {@code work} in a {@code REQUIRES_NEW} transaction, propagating runtime exceptions and
      * wrapping checked exceptions in {@link RuntimeException}.
      */
-    private <T> T inTransaction(java.util.concurrent.Callable<T> work) {
+    private <T> T inTransaction(Callable<T> work) {
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         return transaction.execute(
@@ -530,7 +535,7 @@ class MailImportEndToEndIntegrationTest {
                     NOW.toLocalDate(),
                     "Mercari",
                     null,
-                    java.util.Map.of(),
+                    Map.of(),
                     null,
                     "posted");
         }

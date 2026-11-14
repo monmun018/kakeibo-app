@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.infrastructure.provider.mercari;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
@@ -52,27 +51,27 @@ class MercariProviderAdapterTest {
         assertThat(parsed.postingStatus()).isEqualTo(postingStatus);
     }
 
-    static Stream<org.junit.jupiter.params.provider.Arguments> supportedFixtures() {
+    static Stream<Arguments> supportedFixtures() {
         return Stream.of(
-                org.junit.jupiter.params.provider.Arguments.of(
+                Arguments.of(
                         "id-payment", "iD決済でお支払いがありました", "ID_PAYMENT", "ID-1001", "1000", "posted"),
-                org.junit.jupiter.params.provider.Arguments.of(
+                Arguments.of(
                         "mastercard-payment",
                         "Mastercardでお支払いがありました",
                         "MASTERCARD_PAYMENT",
                         "MC-1002",
                         "1000",
                         "posted"),
-                org.junit.jupiter.params.provider.Arguments.of(
+                Arguments.of(
                         "code-payment", "コード決済でお支払いがありました", "CODE_PAYMENT", "CODE-1003", "1000", "posted"),
-                org.junit.jupiter.params.provider.Arguments.of(
+                Arguments.of(
                         "online-payment",
                         "ネット決済でお支払いがありました",
                         "ONLINE_PAYMENT",
                         "ONLINE-1004",
                         "1000",
                         "posted"),
-                org.junit.jupiter.params.provider.Arguments.of(
+                Arguments.of(
                         "mercard-authorization",
                         "メルカードのご利用がありました",
                         "MERCARD_AUTHORIZATION",

@@ -1,8 +1,9 @@
-package kakeibo.contexts.receipt;
+package kakeibo.contexts.receipt.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -11,9 +12,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import kakeibo.contexts.receipt.application.ReceiptReadyForReviewV1;
-import kakeibo.contexts.receipt.application.ReceiptRepository;
-import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.AssetDeclaration;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.ReceiptUploadManifest;
 import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
@@ -32,12 +30,32 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(classes = ReceiptUploadIntentTest.TestConfig.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ReceiptUploadIntentTest {
+
+    @Container
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
 
     static class CapturingReceiptEventOutboxPort implements ReceiptEventOutboxPort {
         final List<JobQueuedEvent> queuedJobs = new CopyOnWriteArrayList<>();
@@ -56,6 +74,8 @@ class ReceiptUploadIntentTest {
 
     @SpringBootConfiguration
     @EnableAutoConfiguration(exclude = {RabbitAutoConfiguration.class})
+    @EntityScan(basePackages = "kakeibo.contexts.receipt.infrastructure.persistence")
+    @EnableJpaRepositories(basePackages = "kakeibo.contexts.receipt.infrastructure.persistence")
     @Import({
         ReceiptUploadIntentService.class,
         ReceiptObjectStorage.class,
@@ -96,7 +116,7 @@ class ReceiptUploadIntentTest {
         UUID receiptId = manifest.receiptId();
         UUID intentId = manifest.intents().get(0).intentId();
 
-        byte[] content = "test-image-binary-content".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] content = "test-image-binary-content".getBytes(StandardCharsets.UTF_8);
         intentService.storeStagingAsset(ownerId, receiptId, intentId, content);
 
         // Complete upload

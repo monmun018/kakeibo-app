@@ -1,8 +1,8 @@
 package kakeibo.platform.config;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class MailImportPropertiesTest {
@@ -26,7 +26,7 @@ class MailImportPropertiesTest {
     @Test
     void enabledConfigurationRejectsNonHostVerificationAllowlistEntries() {
         MailImportProperties properties = configuredProperties();
-        properties.setVerificationAllowedHosts(java.util.List.of("https://mail.google.com"));
+        properties.setVerificationAllowedHosts(List.of("https://mail.google.com"));
 
         assertThatThrownBy(properties::validateEnabledConfiguration)
                 .isInstanceOf(IllegalStateException.class);
@@ -39,7 +39,7 @@ class MailImportPropertiesTest {
         properties.setOauthClientId("client-id");
         properties.setOauthClientSecret("client-secret");
         properties.setOauthRefreshToken("refresh-token");
-        properties.setVerificationAllowedHosts(java.util.List.of("mail.google.com"));
+        properties.setVerificationAllowedHosts(List.of("mail.google.com"));
         return properties;
     }
 }

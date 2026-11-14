@@ -1,9 +1,11 @@
 package kakeibo.contexts.imports.mail.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.Currency;
 import java.util.List;
+import java.util.Map;
 import kakeibo.contexts.imports.mail.application.port.ExternalEmail;
 import kakeibo.contexts.imports.mail.application.port.MailImportProvider;
 import kakeibo.contexts.imports.mail.application.port.Parsed;
@@ -71,13 +73,13 @@ class MailMessageProcessorTest {
                 provider,
                 "PURCHASE",
                 "transaction-id",
-                new java.math.BigDecimal("100"),
-                java.util.Currency.getInstance("JPY"),
+                new BigDecimal("100"),
+                Currency.getInstance("JPY"),
                 occurredAt,
                 occurredAt.toLocalDate(),
                 "Merchant",
                 "CARD",
-                java.util.Map.of(),
+                Map.of(),
                 null,
                 "posted");
     }

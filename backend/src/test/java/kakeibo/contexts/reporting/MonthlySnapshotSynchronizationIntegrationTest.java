@@ -4,13 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -38,6 +45,7 @@ import kakeibo.contexts.ledger.category.application.CategoryCommandService.Updat
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryEntity;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.CategoryJpaRepository;
 import kakeibo.contexts.ledger.category.infrastructure.persistence.JpaCategoryRepository;
+import kakeibo.contexts.ledger.transaction.application.DeleteEntryCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordEntryCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordImportedTransactionCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordTransferCommand;
@@ -56,6 +64,7 @@ import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransac
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.JpaTransactionWriteFactRepository;
 import kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionJpaRepository;
 import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
+import kakeibo.contexts.reporting.application.MonthlySnapshotRepository;
 import kakeibo.contexts.reporting.application.MonthlySnapshotRepository.CategorySnapshot;
 import kakeibo.contexts.reporting.application.MonthlySnapshotRepository.CurrencySnapshot;
 import kakeibo.contexts.reporting.infrastructure.integration.MonthlySnapshotRebuildConsumer;
@@ -65,6 +74,8 @@ import kakeibo.contexts.reporting.infrastructure.persistence.MonthlyCurrencySnap
 import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -84,6 +95,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
@@ -120,10 +132,18 @@ class MonthlySnapshotSynchronizationIntegrationTest {
     private static final OffsetDateTime NOW =
             OffsetDateTime.of(2026, 8, 12, 10, 0, 0, 0, ZoneOffset.UTC);
 
-    private static final PostgresTestHarness POSTGRES = PostgresTestHarness.start();
+    private static final PostgresTestHarness POSTGRES = PostgresTestHarness.startOrNull();
+
+    @BeforeAll
+    static void requirePostgres() {
+        Assumptions.assumeTrue(
+                POSTGRES != null, "Neither Docker nor local PostgreSQL binaries are available");
+    }
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
+        Assumptions.assumeTrue(
+                POSTGRES != null, "Neither Docker nor local PostgreSQL binaries are available");
         registry.add("spring.datasource.url", POSTGRES::jdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::username);
         registry.add("spring.datasource.password", POSTGRES::password);
@@ -208,8 +228,7 @@ class MonthlySnapshotSynchronizationIntegrationTest {
 
         // Step 3: Delete the last remaining transaction in August -> August snapshots must be purged
         transactionCommands.deleteEntry(
-                new kakeibo.contexts.ledger.transaction.application.DeleteEntryCommand(
-                        userId, "cmd-delete-1", recorded.transactionId()));
+                new DeleteEntryCommand(userId, "cmd-delete-1", recorded.transactionId()));
 
         assertThat(snapshotCommands.currencySnapshots(userId, august)).isEmpty();
         assertThat(snapshotCommands.categorySnapshots(userId, august)).isEmpty();
@@ -610,13 +629,13 @@ class MonthlySnapshotSynchronizationIntegrationTest {
         // Step 3: Execute V45 migration SQL script
         String v45Sql =
                 new String(
-                        java.util.Objects.requireNonNull(
+                        Objects.requireNonNull(
                                         getClass()
                                                 .getClassLoader()
                                                 .getResourceAsStream(
                                                         "db/migration/V45__rebuild_monthly_reporting_snapshots.sql"))
                                 .readAllBytes(),
-                        java.nio.charset.StandardCharsets.UTF_8);
+                        StandardCharsets.UTF_8);
         jdbc.execute(v45Sql);
 
         // Step 4: Verify orphaned July row is gone and August snapshot matches active ledger
@@ -716,8 +735,7 @@ class MonthlySnapshotSynchronizationIntegrationTest {
             return new InstrumentableMonthlySnapshotRepository(delegate);
         }
 
-        static class InstrumentableMonthlySnapshotRepository
-                implements kakeibo.contexts.reporting.application.MonthlySnapshotRepository {
+        static class InstrumentableMonthlySnapshotRepository implements MonthlySnapshotRepository {
 
             private final JpaMonthlySnapshotRepository delegate;
             private final AtomicInteger rebuildCounter = new AtomicInteger();
@@ -750,13 +768,13 @@ class MonthlySnapshotSynchronizationIntegrationTest {
             }
 
             @Override
-            public void rebuildMonths(UUID userId, java.util.Collection<LocalDate> txnDates) {
+            public void rebuildMonths(UUID userId, Collection<LocalDate> txnDates) {
                 delegate.rebuildMonths(userId, txnDates);
             }
 
             @Override
             public void purgeAndRebuildUserMonths(
-                    UUID userId, java.util.Collection<YearMonth> monthsToRebuild) {
+                    UUID userId, Collection<YearMonth> monthsToRebuild) {
                 if (failNext.compareAndSet(true, false)) {
                     throw new IllegalStateException("Simulated snapshot rebuild failure");
                 }
@@ -787,9 +805,15 @@ class MonthlySnapshotSynchronizationIntegrationTest {
      */
     private record PostgresTestHarness(String jdbcUrl, String username, String password) {
 
-        static PostgresTestHarness start() {
+        /**
+         * Provisions a PostgreSQL test instance by first attempting a Testcontainers PostgreSQL 18
+         * container and falling back to an ephemeral local {@code initdb} cluster when Docker is
+         * unavailable. Returns {@code null} when neither Docker nor local PostgreSQL binaries exist
+         * so JUnit assumptions can skip the suite cleanly.
+         */
+        static PostgresTestHarness startOrNull() {
             try {
-                if (org.testcontainers.DockerClientFactory.instance().isDockerAvailable()) {
+                if (DockerClientFactory.instance().isDockerAvailable()) {
                     PostgreSQLContainer container =
                             new PostgreSQLContainer("postgres:18-alpine")
                                     .withDatabaseName("kakeibo_monthly_snapshot_sync")
@@ -802,19 +826,25 @@ class MonthlySnapshotSynchronizationIntegrationTest {
             } catch (Throwable ignored) {
                 // Fall through to ephemeral local PostgreSQL cluster
             }
-            return startLocalPostgresCluster();
+            return startLocalPostgresClusterOrNull();
         }
 
-        private static PostgresTestHarness startLocalPostgresCluster() {
+        /**
+         * Initializes and starts an isolated temporary PostgreSQL cluster on an ephemeral port,
+         * registers a {@code pg_catalog.uuidv7()} shim when running on PostgreSQL < 18, and installs
+         * a JVM shutdown hook to stop the cluster immediately at test exit. Returns {@code null} if
+         * no local PostgreSQL binary directory is found, or throws {@link IllegalStateException} if
+         * cluster initialization fails.
+         */
+        private static PostgresTestHarness startLocalPostgresClusterOrNull() {
+            String pgBinDir = resolvePgBinDir();
+            if (pgBinDir == null) {
+                return null;
+            }
             try {
-                String pgBinDir = resolvePgBinDir();
-                if (pgBinDir == null) {
-                    org.junit.jupiter.api.Assumptions.assumeTrue(
-                            false, "Neither Docker nor local PostgreSQL binaries are available");
-                }
-                java.nio.file.Path dataDir = java.nio.file.Files.createTempDirectory("kakeibo-pg-test-");
+                Path dataDir = Files.createTempDirectory("kakeibo-pg-test-");
                 int port;
-                try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
+                try (ServerSocket socket = new ServerSocket(0)) {
                     port = socket.getLocalPort();
                 }
                 runCommand(
@@ -849,6 +879,21 @@ class MonthlySnapshotSynchronizationIntegrationTest {
                                 "-U",
                                 "kakeibo",
                                 "kakeibo_monthly_snapshot_sync"));
+                runCommand(
+                        List.of(
+                                pgBinDir + "/psql",
+                                "-h",
+                                "127.0.0.1",
+                                "-p",
+                                String.valueOf(port),
+                                "-U",
+                                "kakeibo",
+                                "-d",
+                                "kakeibo_monthly_snapshot_sync",
+                                "-c",
+                                "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'uuidv7') THEN "
+                                        + "CREATE FUNCTION pg_catalog.uuidv7() RETURNS uuid LANGUAGE sql AS 'SELECT gen_random_uuid()'; "
+                                        + "END IF; END $$;"));
                 Runtime.getRuntime()
                         .addShutdownHook(
                                 new Thread(
@@ -879,19 +924,29 @@ class MonthlySnapshotSynchronizationIntegrationTest {
                     List.of(
                             "/opt/homebrew/opt/postgresql@18/bin",
                             "/usr/local/opt/postgresql@18/bin",
-                            "/usr/lib/postgresql/18/bin")) {
-                if (java.nio.file.Files.isExecutable(java.nio.file.Paths.get(candidate, "initdb"))) {
+                            "/usr/lib/postgresql/18/bin",
+                            "/opt/homebrew/opt/postgresql@17/bin",
+                            "/usr/local/opt/postgresql@17/bin",
+                            "/usr/lib/postgresql/17/bin",
+                            "/opt/homebrew/opt/postgresql@16/bin",
+                            "/usr/local/opt/postgresql@16/bin",
+                            "/usr/lib/postgresql/16/bin")) {
+                if (Files.isExecutable(Paths.get(candidate, "initdb"))) {
                     return candidate;
                 }
             }
             return null;
         }
 
+        /**
+         * Executes an external command synchronously with merged stdout/stderr and throws {@link
+         * IllegalStateException} containing the exit code and captured output when the process exits
+         * with a non-zero status.
+         */
         private static void runCommand(List<String> command) throws Exception {
             Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
             String output =
-                    new String(
-                            process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                    new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             int exitCode = process.waitFor();
             if (exitCode != 0) {
                 throw new IllegalStateException(

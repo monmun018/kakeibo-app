@@ -1,5 +1,4 @@
 package kakeibo.contexts.dataportability.csv.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,9 +10,11 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.dataportability.csv.domain.CsvColumnMapping;
@@ -124,7 +125,7 @@ class CsvImportCommandServiceTest {
                         "UTF-8",
                         ',',
                         objectMapper.writeValueAsString(
-                                java.util.Map.of(
+                                Map.of(
                                         "txnDateColumn", "Date",
                                         "amountColumn", "Amount",
                                         "typeColumn", "Type",
@@ -150,7 +151,7 @@ class CsvImportCommandServiceTest {
         when(fileStorage.openInputStream("/tmp/test.csv"))
                 .thenReturn(new ByteArrayInputStream(csvBytes));
         when(fileStorage.resolvePath(eq(sessionId), eq("error_report.csv")))
-                .thenReturn(java.nio.file.Path.of("/tmp/error_report.csv"));
+                .thenReturn(Path.of("/tmp/error_report.csv"));
         when(fileStorage.openOutputStream(any())).thenReturn(new ByteArrayOutputStream());
 
         when(accountQueries.listByUser(any()))

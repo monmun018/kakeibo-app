@@ -1,8 +1,8 @@
 package kakeibo.contexts.imports.mail.infrastructure.gmail;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.util.List;
 import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.platform.config.MailImportProperties;
@@ -38,7 +38,7 @@ class LiveGmailReleaseGateTest {
                                 FreshGmailInboxAdapterFactory.configured(properties, decoder, meters),
                                 ConfiguredLiveOAuthGrant.refresher(properties, meters),
                                 ConfiguredLiveOAuthGrant.tokenInfoInspector(),
-                                java.time.Clock.systemUTC())
+                                Clock.systemUTC())
                         .runAllConfiguredScenarios();
 
         assertThat(evidence)

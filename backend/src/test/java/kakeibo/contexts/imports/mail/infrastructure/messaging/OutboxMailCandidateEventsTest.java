@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.mail.infrastructure.messaging;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -13,6 +12,7 @@ import kakeibo.contexts.imports.mail.application.port.MailImportCandidateReadyV1
 import kakeibo.platform.messaging.outbox.OutboxEventEntity;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import tools.jackson.databind.ObjectMapper;
 
 class OutboxMailCandidateEventsTest {
@@ -36,7 +36,7 @@ class OutboxMailCandidateEventsTest {
 
         verify(repository)
                 .save(
-                        org.mockito.ArgumentMatchers.argThat(
+                        ArgumentMatchers.argThat(
                                 entity -> {
                                     assertThat(entity.getEventId()).isEqualTo(eventId);
                                     assertThat(entity.getEventType()).isEqualTo("MailImportCandidateReady");

@@ -1,5 +1,4 @@
 package kakeibo.platform.observability;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -7,9 +6,12 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import kakeibo.contexts.imports.mail.application.MailImportAccountCurrencyMismatchException;
 import kakeibo.contexts.imports.mail.application.MailImportInvalidCandidateReviewException;
 import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
+import kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException;
+import kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class MutationMetricsAspectTest {
 
@@ -91,7 +93,7 @@ class MutationMetricsAspectTest {
 
         assertThatThrownBy(proxy::categoryHasTransactions)
                 .isInstanceOf(
-                        kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException.class);
+                        CategoryHasTransactionsException.class);
 
         assertThat(
                         registry
@@ -110,7 +112,7 @@ class MutationMetricsAspectTest {
         SampleMutationApi proxy = proxied(registry);
 
         assertThatThrownBy(proxy::dataIntegrityViolation)
-                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+                .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(
                         registry
@@ -130,7 +132,7 @@ class MutationMetricsAspectTest {
 
         assertThatThrownBy(proxy::accountCurrencyCannotChange)
                 .isInstanceOf(
-                        kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException.class);
+                        AccountCurrencyCannotChangeException.class);
 
         assertThat(
                         registry
@@ -207,17 +209,17 @@ class MutationMetricsAspectTest {
 
         @MutationAction("sample.category_delete")
         public String categoryHasTransactions() {
-            throw new kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException();
+            throw new CategoryHasTransactionsException();
         }
 
         @MutationAction("sample.data_conflict")
         public String dataIntegrityViolation() {
-            throw new org.springframework.dao.DataIntegrityViolationException("foreign key violation");
+            throw new DataIntegrityViolationException("foreign key violation");
         }
 
         @MutationAction("sample.account_update")
         public String accountCurrencyCannotChange() {
-            throw new kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException();
+            throw new AccountCurrencyCannotChangeException();
         }
 
         @MutationAction("sample.mail_currency")

@@ -1,5 +1,4 @@
 package kakeibo.contexts.receipt.infrastructure.ocr;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -16,6 +15,7 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import tools.jackson.databind.ObjectMapper;
 
 class LocalOcrProcessorEvidenceTest {
@@ -26,9 +26,9 @@ class LocalOcrProcessorEvidenceTest {
         ImageOcrAdapter adapter = mock(ImageOcrAdapter.class);
         when(storage.read("receipts/a.jpg")).thenReturn("Store\n2026-09-11\nTOTAL ¥1,343".getBytes());
         when(adapter.recognize(
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.eq("a.jpg"),
-                        org.mockito.ArgumentMatchers.any()))
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.eq("a.jpg"),
+                        ArgumentMatchers.any()))
                 .thenReturn(
                         new ImageOcrAdapter.ImageOcrResult(
                                 "Store\n2026-09-11\nTOTAL ¥1,343",
@@ -67,9 +67,9 @@ class LocalOcrProcessorEvidenceTest {
         ImageOcrAdapter adapter = mock(ImageOcrAdapter.class);
         when(storage.read("receipts/a.jpg")).thenReturn("Store TOTAL 10".getBytes());
         when(adapter.recognize(
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any()))
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.any()))
                 .thenReturn(
                         new ImageOcrAdapter.ImageOcrResult(
                                 "Store TOTAL 10",

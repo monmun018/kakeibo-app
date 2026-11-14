@@ -1,4 +1,4 @@
-package kakeibo.contexts.receipt;
+package kakeibo.contexts.receipt.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -9,17 +9,10 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.receipt.application.ReceiptDraftRepository;
-import kakeibo.contexts.receipt.application.ReceiptJsonCodec;
-import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.EvidenceItem;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.ExtractedItem;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.ReceiptExtractionResult;
 import kakeibo.contexts.receipt.application.ReceiptOrchestrationWorker.RunLeaseFencedException;
-import kakeibo.contexts.receipt.application.ReceiptRepository;
-import kakeibo.contexts.receipt.application.ReceiptRunLeaseManager;
-import kakeibo.contexts.receipt.application.ReceiptRunRepository;
-import kakeibo.contexts.receipt.application.ReceiptUserEventCursorService;
 import kakeibo.contexts.receipt.domain.model.Receipt;
 import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.model.ReceiptRun;
@@ -39,15 +32,37 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(classes = ReceiptRunLeaseTest.TestConfig.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ReceiptRunLeaseTest {
+
+    @Container
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
 
     @SpringBootConfiguration
     @EnableAutoConfiguration(exclude = {RabbitAutoConfiguration.class})
+    @EntityScan(basePackages = "kakeibo.contexts.receipt.infrastructure.persistence")
+    @EnableJpaRepositories(basePackages = "kakeibo.contexts.receipt.infrastructure.persistence")
     @Import({
         ReceiptRunLeaseManager.class,
         ReceiptOrchestrationWorker.class,

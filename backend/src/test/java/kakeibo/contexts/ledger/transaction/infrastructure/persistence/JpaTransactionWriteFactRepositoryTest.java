@@ -1,5 +1,4 @@
 package kakeibo.contexts.ledger.transaction.infrastructure.persistence;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -8,11 +7,15 @@ import static org.mockito.Mockito.when;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import java.time.OffsetDateTime;
+import java.util.Collections;
 import java.util.UUID;
+import kakeibo.contexts.ledger.account.application.AccountArchivedException;
 import kakeibo.contexts.ledger.account.infrastructure.persistence.AccountEntity;
 import kakeibo.contexts.ledger.transaction.domain.TransactionWriteFacts;
 import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class JpaTransactionWriteFactRepositoryTest {
@@ -36,9 +39,9 @@ class JpaTransactionWriteFactRepositoryTest {
         when(categoryQuery.setParameter("categoryId", categoryId)).thenReturn(categoryQuery);
         when(categoryQuery.setParameter("userId", userId)).thenReturn(categoryQuery);
         when(accountQuery.getResultList())
-                .thenReturn(java.util.Collections.singletonList(new Object[] {accountId, "JPY", null}));
+                .thenReturn(Collections.singletonList(new Object[] {accountId, "JPY", null}));
         when(categoryQuery.getResultList())
-                .thenReturn(java.util.Collections.singletonList(new Object[] {categoryId, "EXPENSE"}));
+                .thenReturn(Collections.singletonList(new Object[] {categoryId, "EXPENSE"}));
         AccountEntity managedAccount = new AccountEntity();
         managedAccount.setId(accountId);
         when(entityManager.find(AccountEntity.class, accountId)).thenReturn(managedAccount);
@@ -68,13 +71,13 @@ class JpaTransactionWriteFactRepositoryTest {
         when(accountQuery.setParameter("userId", userId)).thenReturn(accountQuery);
         when(accountQuery.getResultList())
                 .thenReturn(
-                        java.util.Collections.singletonList(
-                                new Object[] {accountId, "JPY", java.time.OffsetDateTime.now()}));
+                        Collections.singletonList(
+                                new Object[] {accountId, "JPY", OffsetDateTime.now()}));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(
+        Assertions.assertThatThrownBy(
                         () ->
                                 new JpaTransactionWriteFactRepository(entityManager)
                                         .lockOwned(userId, accountId, null))
-                .isInstanceOf(kakeibo.contexts.ledger.account.application.AccountArchivedException.class);
+                .isInstanceOf(AccountArchivedException.class);
     }
 }

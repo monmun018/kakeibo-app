@@ -1,5 +1,4 @@
 package kakeibo.contexts.ledger.transaction.infrastructure.persistence;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,6 +12,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import kakeibo.bootstrap.KakeiboApplication;
 import kakeibo.contexts.identity.user.infrastructure.persistence.UserEntity;
@@ -232,7 +232,7 @@ class ImportedTransactionFreshFactPersistenceTest {
     }
 
     /** Executes work in one committed transaction on the calling thread. */
-    private <T> T inTransaction(java.util.concurrent.Callable<T> work) {
+    private <T> T inTransaction(Callable<T> work) {
         return new TransactionTemplate(transactionManager)
                 .execute(
                         status -> {

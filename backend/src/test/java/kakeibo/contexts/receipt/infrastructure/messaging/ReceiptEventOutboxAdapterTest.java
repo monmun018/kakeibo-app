@@ -1,5 +1,4 @@
 package kakeibo.contexts.receipt.infrastructure.messaging;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,6 +15,7 @@ import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
 import kakeibo.platform.messaging.outbox.OutboxEventEntity;
 import kakeibo.platform.messaging.outbox.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import tools.jackson.databind.ObjectMapper;
 
 class ReceiptEventOutboxAdapterTest {
@@ -77,7 +77,7 @@ class ReceiptEventOutboxAdapterTest {
 
         verify(repository)
                 .save(
-                        org.mockito.ArgumentMatchers.argThat(
+                        ArgumentMatchers.argThat(
                                 saved -> {
                                     assertEquals(eventId, saved.getEventId());
                                     assertEquals("ReceiptReadyForReview", saved.getEventType());

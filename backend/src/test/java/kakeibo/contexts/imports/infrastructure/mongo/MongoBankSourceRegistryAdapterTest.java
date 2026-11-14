@@ -1,5 +1,4 @@
 package kakeibo.contexts.imports.infrastructure.mongo;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.mongodb.client.MongoClient;
@@ -17,6 +16,7 @@ import kakeibo.contexts.imports.application.port.BankSourceRegistryPort.BatchRes
 import kakeibo.contexts.imports.application.port.BankSourceRegistryPort.DuplicateCheckResult;
 import kakeibo.contexts.imports.application.port.BankSourceRegistryPort.SourceReservationItem;
 import kakeibo.contexts.imports.application.port.BankSourceRegistryPort.StaleReconciliationResult;
+import org.assertj.core.api.Assertions;
 import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -130,14 +130,14 @@ class MongoBankSourceRegistryAdapterTest {
         SourceReservationItem itemTampered =
                 new SourceReservationItem(
                         "doc-integrity", "hash-orig", Map.of("summary", "デビット", "amount", "99999"));
-        org.assertj.core.api.Assertions.assertThatThrownBy(
+        Assertions.assertThatThrownBy(
                         () ->
                                 adapter.reserveBatch(userId, accountId, providerCode, owner, List.of(itemTampered)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("SOURCE_INTEGRITY_ERROR");
 
         // Attempt with same docId but wrong user
-        org.assertj.core.api.Assertions.assertThatThrownBy(
+        Assertions.assertThatThrownBy(
                         () ->
                                 adapter.reserveBatch(
                                         UUID.randomUUID(), accountId, providerCode, owner, List.of(itemOriginal)))

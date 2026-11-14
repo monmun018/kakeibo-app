@@ -1,5 +1,4 @@
 package kakeibo.contexts.ledger.account.application;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -20,6 +19,7 @@ import kakeibo.contexts.ledger.account.domain.WalletAccount;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
 import kakeibo.contexts.ledger.transaction.application.TransactionQueryRepository;
 import kakeibo.sharedkernel.domain.Currency;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -144,7 +144,7 @@ class AccountArchiveServiceTest {
         var command =
                 new AccountCommandService.UpdateAccountCommand(
                         userId, accountId, null, null, null, null, null, new BigDecimal("999"));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> commandService.update(command))
+        Assertions.assertThatThrownBy(() -> commandService.update(command))
                 .isInstanceOf(AccountArchivedException.class);
         verify(accounts, never()).save(any());
     }
