@@ -25,31 +25,31 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "auth_security_events")
 public class AuthSecurityEventEntity {
 
-  @Id
-  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-  private UUID id;
+    @Id
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+    private UUID id;
 
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "family_id")
-  private RefreshTokenFamilyEntity family;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "family_id")
+    private RefreshTokenFamilyEntity family;
 
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "user_id", nullable = false)
-  private UserEntity user;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private UserEntity user;
 
-  @Column(name = "event_type", nullable = false, length = 80)
-  private String eventType;
+    @Column(name = "event_type", nullable = false, length = 80)
+    private String eventType;
 
-  @Column(length = 120)
-  private String reason;
+    @Column(length = 120)
+    private String reason;
 
-  @Column(name = "correlation_id", length = 120)
-  private String correlationId;
+    @Column(name = "correlation_id", length = 120)
+    private String correlationId;
 
-  @Column(nullable = false, columnDefinition = "jsonb")
-  @JdbcTypeCode(SqlTypes.JSON)
-  private String metadata = "{}";
+    @Column(nullable = false, columnDefinition = "jsonb")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private String metadata = "{}";
 
-  @Column(name = "occurred_at", nullable = false)
-  private OffsetDateTime occurredAt;
+    @Column(name = "occurred_at", nullable = false)
+    private OffsetDateTime occurredAt;
 }

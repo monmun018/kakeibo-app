@@ -9,9 +9,17 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 class GoogleIdTokenVerifierTest {
 
+    private static final long VALID_TOKEN_LIFETIME_SECONDS = 300L;
+    private static final long EXPIRED_TOKEN_OFFSET_SECONDS = 60L;
+
     @Test
     void validatorAcceptsValidGoogleTokenClaims() {
-        Jwt jwt = buildJwt("client-id", Instant.now().plusSeconds(300), "user@example.com", true);
+        Jwt jwt =
+                buildJwt(
+                        "client-id",
+                        Instant.now().plusSeconds(VALID_TOKEN_LIFETIME_SECONDS),
+                        "user@example.com",
+                        true);
 
         assertThat(GoogleIdTokenVerifier.buildValidator("client-id").validate(jwt).hasErrors())
                 .isFalse();
@@ -19,7 +27,12 @@ class GoogleIdTokenVerifierTest {
 
     @Test
     void validatorRejectsWrongAudience() {
-        Jwt jwt = buildJwt("other-client-id", Instant.now().plusSeconds(300), "user@example.com", true);
+        Jwt jwt =
+                buildJwt(
+                        "other-client-id",
+                        Instant.now().plusSeconds(VALID_TOKEN_LIFETIME_SECONDS),
+                        "user@example.com",
+                        true);
 
         assertThat(GoogleIdTokenVerifier.buildValidator("client-id").validate(jwt).hasErrors())
                 .isTrue();
@@ -27,7 +40,12 @@ class GoogleIdTokenVerifierTest {
 
     @Test
     void validatorRejectsExpiredToken() {
-        Jwt jwt = buildJwt("client-id", Instant.now().minusSeconds(60), "user@example.com", true);
+        Jwt jwt =
+                buildJwt(
+                        "client-id",
+                        Instant.now().minusSeconds(EXPIRED_TOKEN_OFFSET_SECONDS),
+                        "user@example.com",
+                        true);
 
         assertThat(GoogleIdTokenVerifier.buildValidator("client-id").validate(jwt).hasErrors())
                 .isTrue();
@@ -35,7 +53,12 @@ class GoogleIdTokenVerifierTest {
 
     @Test
     void validatorRejectsMissingEmail() {
-        Jwt jwt = buildJwt("client-id", Instant.now().plusSeconds(300), null, true);
+        Jwt jwt =
+                buildJwt(
+                        "client-id",
+                        Instant.now().plusSeconds(VALID_TOKEN_LIFETIME_SECONDS),
+                        null,
+                        true);
 
         assertThat(GoogleIdTokenVerifier.buildValidator("client-id").validate(jwt).hasErrors())
                 .isTrue();
@@ -43,17 +66,26 @@ class GoogleIdTokenVerifierTest {
 
     @Test
     void validatorRejectsUnverifiedEmail() {
-        Jwt jwt = buildJwt("client-id", Instant.now().plusSeconds(300), "user@example.com", false);
+        Jwt jwt =
+                buildJwt(
+                        "client-id",
+                        Instant.now().plusSeconds(VALID_TOKEN_LIFETIME_SECONDS),
+                        "user@example.com",
+                        false);
 
         assertThat(GoogleIdTokenVerifier.buildValidator("client-id").validate(jwt).hasErrors())
                 .isTrue();
     }
 
+    /**
+     * Builds a synthetic Google JWT with standard issuer/subject claims, setting {@code issuedAt}
+     * in the past for unexpired tokens or before {@code expiresAt} for expired tokens.
+     */
     private Jwt buildJwt(String audience, Instant expiresAt, String email, boolean emailVerified) {
         Instant issuedAt =
                 expiresAt.isAfter(Instant.now())
-                        ? Instant.now().minusSeconds(60)
-                        : expiresAt.minusSeconds(300);
+                        ? Instant.now().minusSeconds(EXPIRED_TOKEN_OFFSET_SECONDS)
+                        : expiresAt.minusSeconds(VALID_TOKEN_LIFETIME_SECONDS);
         Jwt.Builder builder =
                 Jwt.withTokenValue("token")
                         .header("alg", "RS256")

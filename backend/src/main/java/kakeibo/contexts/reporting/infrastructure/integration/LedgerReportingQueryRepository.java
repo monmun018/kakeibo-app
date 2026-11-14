@@ -12,25 +12,25 @@ import org.springframework.stereotype.Component;
 @Component
 public class LedgerReportingQueryRepository implements ReportingQueryRepository {
 
-  private final TransactionQueryRepository transactions;
+    private final TransactionQueryRepository transactions;
 
-  public LedgerReportingQueryRepository(TransactionQueryRepository transactions) {
-    this.transactions = transactions;
-  }
+    public LedgerReportingQueryRepository(TransactionQueryRepository transactions) {
+        this.transactions = transactions;
+    }
 
-  @Override
-  public List<ReportingTransactionRow> findForMonth(
-      UUID userId, LocalDate fromDate, LocalDate toDate) {
-    return transactions.findForCalendar(userId, fromDate, toDate, null, null, null).stream()
-        .filter(tx -> !"account_deletion_transfer".equalsIgnoreCase(tx.originKind()))
-        .map(
-            tx ->
-                new ReportingTransactionRow(
-                    tx.categoryId(),
-                    tx.type().name().toLowerCase(Locale.ROOT),
-                    tx.amount(),
-                    tx.currency(),
-                    tx.txnDate()))
-        .toList();
-  }
+    @Override
+    public List<ReportingTransactionRow> findForMonth(
+            UUID userId, LocalDate fromDate, LocalDate toDate) {
+        return transactions.findForCalendar(userId, fromDate, toDate, null, null, null).stream()
+                .filter(tx -> !"account_deletion_transfer".equalsIgnoreCase(tx.originKind()))
+                .map(
+                        tx ->
+                                new ReportingTransactionRow(
+                                        tx.categoryId(),
+                                        tx.type().name().toLowerCase(Locale.ROOT),
+                                        tx.amount(),
+                                        tx.currency(),
+                                        tx.txnDate()))
+                .toList();
+    }
 }

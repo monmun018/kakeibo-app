@@ -22,27 +22,31 @@ import kakeibo.contexts.notifications.domain.NotificationType;
  * @param readAt timestamp when the notification was marked read, or null if unread
  */
 public record NotificationView(
-    UUID id,
-    NotificationType type,
-    NotificationCategory category,
-    NotificationPriority priority,
-    Map<String, Object> contentParams,
-    NotificationActionType actionType,
-    Map<String, Object> actionParams,
-    OffsetDateTime createdAt,
-    OffsetDateTime readAt) {
+        UUID id,
+        NotificationType type,
+        NotificationCategory category,
+        NotificationPriority priority,
+        Map<String, Object> contentParams,
+        NotificationActionType actionType,
+        Map<String, Object> actionParams,
+        OffsetDateTime createdAt,
+        OffsetDateTime readAt) {
 
-  public NotificationView {
-    contentParams = contentParams != null ? Map.copyOf(contentParams) : Map.of();
-    actionParams = actionParams != null ? Map.copyOf(actionParams) : Map.of();
-  }
+    /**
+     * Normalizes {@code null} parameter maps to empty maps and defensively copies supplied maps to
+     * immutable maps.
+     */
+    public NotificationView {
+        contentParams = contentParams != null ? Map.copyOf(contentParams) : Map.of();
+        actionParams = actionParams != null ? Map.copyOf(actionParams) : Map.of();
+    }
 
-  /**
-   * Returns true when this notification has been marked as read.
-   *
-   * @return true if readAt is present
-   */
-  public boolean read() {
-    return readAt != null;
-  }
+    /**
+     * Returns true when this notification has been marked as read.
+     *
+     * @return true if readAt is present
+     */
+    public boolean read() {
+        return readAt != null;
+    }
 }

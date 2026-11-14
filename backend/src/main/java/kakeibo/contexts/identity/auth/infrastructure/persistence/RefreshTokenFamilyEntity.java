@@ -22,27 +22,28 @@ import lombok.Setter;
 @Table(name = "refresh_token_families")
 public class RefreshTokenFamilyEntity {
 
-  @Id private UUID id;
+    @Id
+    private UUID id;
 
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "user_id", nullable = false)
-  private UserEntity user;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private UserEntity user;
 
-  @Column(name = "created_at", nullable = false)
-  private OffsetDateTime createdAt;
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
 
-  @Column(name = "idle_expires_at", nullable = false)
-  private OffsetDateTime idleExpiresAt;
+    @Column(name = "idle_expires_at", nullable = false)
+    private OffsetDateTime idleExpiresAt;
 
-  @Column(name = "absolute_expires_at", nullable = false)
-  private OffsetDateTime absoluteExpiresAt;
+    @Column(name = "absolute_expires_at", nullable = false)
+    private OffsetDateTime absoluteExpiresAt;
 
-  @Column(name = "last_rotated_at", nullable = false)
-  private OffsetDateTime lastRotatedAt;
+    @Column(name = "last_rotated_at", nullable = false)
+    private OffsetDateTime lastRotatedAt;
 
-  @Column(name = "revoked_at")
-  private OffsetDateTime revokedAt;
+    @Column(name = "revoked_at")
+    private OffsetDateTime revokedAt;
 
-  @Column(name = "revocation_reason", length = 80)
-  private String revocationReason;
+    @Column(name = "revocation_reason", length = 80)
+    private String revocationReason;
 }

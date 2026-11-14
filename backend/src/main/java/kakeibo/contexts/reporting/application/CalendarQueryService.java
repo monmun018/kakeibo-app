@@ -20,214 +20,214 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CalendarQueryService {
 
-  private static final int TOP_CATEGORIES_LIMIT = 3;
+    private static final int TOP_CATEGORIES_LIMIT = 3;
 
-  private final TransactionQueryRepository transactionReadPort;
-  private final ReportingCategoryQuery reportingCategoryQuery;
-  private final AccountQueryService accountQueries;
+    private final TransactionQueryRepository transactionReadPort;
+    private final ReportingCategoryQuery reportingCategoryQuery;
+    private final AccountQueryService accountQueries;
 
-  public CalendarQueryService(
-      TransactionQueryRepository transactionReadPort,
-      ReportingCategoryQuery reportingCategoryQuery,
-      AccountQueryService accountQueries) {
-    this.transactionReadPort = transactionReadPort;
-    this.reportingCategoryQuery = reportingCategoryQuery;
-    this.accountQueries = accountQueries;
-  }
-
-  /**
-   * Builds the aggregated calendar month view with daily totals and top expense categories.
-   *
-   * @param userId user identifier
-   * @param month target calendar month
-   * @param accountId optional account filter
-   * @param categoryId optional category filter
-   * @param type optional transaction type filter
-   * @return calendar month summary result
-   */
-  @Transactional(readOnly = true)
-  public CalendarMonthResult calendarMonth(
-      UUID userId, YearMonth month, UUID accountId, UUID categoryId, TransactionType type) {
-    LocalDate from = month.atDay(1);
-    LocalDate to = month.atEndOfMonth();
-
-    List<TransactionQueryRepository.ReadTransactionRow> txs =
-        transactionReadPort.findForCalendar(userId, from, to, accountId, categoryId, type);
-
-    Map<UUID, ReportingCategoryQuery.CategoryView> categoriesById =
-        reportingCategoryQuery.listByUser(userId).stream()
-            .collect(
-                Collectors.toMap(ReportingCategoryQuery.CategoryView::id, category -> category));
-
-    Map<LocalDate, List<TransactionQueryRepository.ReadTransactionRow>> byDay =
-        txs.stream()
-            .collect(Collectors.groupingBy(TransactionQueryRepository.ReadTransactionRow::txnDate));
-
-    List<CalendarDayAggregateResult> days =
-        byDay.entrySet().stream()
-            .map(entry -> buildDay(entry.getKey(), entry.getValue(), categoriesById))
-            .sorted((a, b) -> a.date().compareTo(b.date()))
-            .toList();
-    return new CalendarMonthResult(month.toString(), days);
-  }
-
-  /**
-   * Retrieves detailed transaction item projections for a single calendar day.
-   *
-   * @param userId user identifier
-   * @param date target calendar date
-   * @param accountId optional account filter
-   * @param categoryId optional category filter
-   * @param type optional transaction type filter
-   * @return detailed calendar day transaction items
-   */
-  @Transactional(readOnly = true)
-  public CalendarDayResult calendarDay(
-      UUID userId, LocalDate date, UUID accountId, UUID categoryId, TransactionType type) {
-    List<TransactionQueryRepository.ReadTransactionRow> txs =
-        transactionReadPort.findForCalendar(userId, date, date, accountId, categoryId, type);
-
-    BigDecimal income = BigDecimal.ZERO;
-    BigDecimal expense = BigDecimal.ZERO;
-    long transferCount = 0;
-    for (TransactionQueryRepository.ReadTransactionRow tx : txs) {
-      if ("account_deletion_transfer".equalsIgnoreCase(tx.originKind())) {
-        continue;
-      }
-      switch (tx.type()) {
-        case INCOME -> income = income.add(tx.amount());
-        case EXPENSE -> expense = expense.add(tx.amount().abs());
-        default -> transferCount++;
-      }
+    public CalendarQueryService(
+            TransactionQueryRepository transactionReadPort,
+            ReportingCategoryQuery reportingCategoryQuery,
+            AccountQueryService accountQueries) {
+        this.transactionReadPort = transactionReadPort;
+        this.reportingCategoryQuery = reportingCategoryQuery;
+        this.accountQueries = accountQueries;
     }
 
-    Map<UUID, String> accountNames =
-        accountQueries.listByUser(new ListAccountsQuery(userId)).stream()
-            .collect(
-                Collectors.toMap(
-                    AccountQueryService.AccountResult::id,
-                    AccountQueryService.AccountResult::name));
-    Map<UUID, String> categoryNames =
-        reportingCategoryQuery.listByUser(userId).stream()
-            .collect(
-                Collectors.toMap(
-                    ReportingCategoryQuery.CategoryView::id,
-                    ReportingCategoryQuery.CategoryView::name));
+    /**
+     * Builds the aggregated calendar month view with daily totals and top expense categories.
+     *
+     * @param userId user identifier
+     * @param month target calendar month
+     * @param accountId optional account filter
+     * @param categoryId optional category filter
+     * @param type optional transaction type filter
+     * @return calendar month summary result
+     */
+    @Transactional(readOnly = true)
+    public CalendarMonthResult calendarMonth(
+            UUID userId, YearMonth month, UUID accountId, UUID categoryId, TransactionType type) {
+        LocalDate from = month.atDay(1);
+        LocalDate to = month.atEndOfMonth();
 
-    List<CalendarDayTransactionResult> items =
-        txs.stream()
-            .sorted(
-                Comparator.comparing(TransactionQueryRepository.ReadTransactionRow::createdAt)
-                    .reversed())
-            .map(
-                tx ->
-                    new CalendarDayTransactionResult(
-                        tx.transactionId(),
-                        tx.type(),
-                        tx.accountId(),
-                        accountNames.getOrDefault(tx.accountId(), tx.accountId().toString()),
-                        tx.toAccountId(),
-                        tx.toAccountId() != null
-                            ? accountNames.getOrDefault(
-                                tx.toAccountId(), tx.toAccountId().toString())
-                            : null,
-                        tx.categoryId(),
-                        tx.categoryId() != null
-                            ? categoryNames.getOrDefault(
-                                tx.categoryId(), tx.categoryId().toString())
-                            : null,
-                        tx.amount(),
-                        tx.currency(),
-                        tx.txnDate(),
-                        tx.note(),
-                        tx.postingStatus(),
-                        tx.originKind(),
-                        tx.originAccountName(),
-                        tx.originTransferDirection()))
-            .toList();
+        List<TransactionQueryRepository.ReadTransactionRow> txs =
+                transactionReadPort.findForCalendar(userId, from, to, accountId, categoryId, type);
 
-    return new CalendarDayResult(
-        date, income, expense, income.subtract(expense), transferCount, items);
-  }
+        Map<UUID, ReportingCategoryQuery.CategoryView> categoriesById =
+                reportingCategoryQuery.listByUser(userId).stream()
+                        .collect(
+                                Collectors.toMap(ReportingCategoryQuery.CategoryView::id, category -> category));
 
-  private CalendarDayAggregateResult buildDay(
-      LocalDate date,
-      List<TransactionQueryRepository.ReadTransactionRow> rows,
-      Map<UUID, ReportingCategoryQuery.CategoryView> categoriesById) {
-    BigDecimal income = BigDecimal.ZERO;
-    BigDecimal expense = BigDecimal.ZERO;
-    long transferCount = 0;
-    long incomeCount = 0;
-    long expenseCount = 0;
-    Map<UUID, CategoryAccumulator> byCategory = new LinkedHashMap<>();
-    for (TransactionQueryRepository.ReadTransactionRow tx : rows) {
-      if ("account_deletion_transfer".equalsIgnoreCase(tx.originKind())) {
-        continue;
-      }
-      switch (tx.type()) {
-        case INCOME -> {
-          income = income.add(tx.amount());
-          incomeCount++;
+        Map<LocalDate, List<TransactionQueryRepository.ReadTransactionRow>> byDay =
+                txs.stream()
+                        .collect(Collectors.groupingBy(TransactionQueryRepository.ReadTransactionRow::txnDate));
+
+        List<CalendarDayAggregateResult> days =
+                byDay.entrySet().stream()
+                        .map(entry -> buildDay(entry.getKey(), entry.getValue(), categoriesById))
+                        .sorted((a, b) -> a.date().compareTo(b.date()))
+                        .toList();
+        return new CalendarMonthResult(month.toString(), days);
+    }
+
+    /**
+     * Retrieves detailed transaction item projections for a single calendar day.
+     *
+     * @param userId user identifier
+     * @param date target calendar date
+     * @param accountId optional account filter
+     * @param categoryId optional category filter
+     * @param type optional transaction type filter
+     * @return detailed calendar day transaction items
+     */
+    @Transactional(readOnly = true)
+    public CalendarDayResult calendarDay(
+            UUID userId, LocalDate date, UUID accountId, UUID categoryId, TransactionType type) {
+        List<TransactionQueryRepository.ReadTransactionRow> txs =
+                transactionReadPort.findForCalendar(userId, date, date, accountId, categoryId, type);
+
+        BigDecimal income = BigDecimal.ZERO;
+        BigDecimal expense = BigDecimal.ZERO;
+        long transferCount = 0;
+        for (TransactionQueryRepository.ReadTransactionRow tx : txs) {
+            if ("account_deletion_transfer".equalsIgnoreCase(tx.originKind())) {
+                continue;
+            }
+            switch (tx.type()) {
+                case INCOME -> income = income.add(tx.amount());
+                case EXPENSE -> expense = expense.add(tx.amount().abs());
+                default -> transferCount++;
+            }
         }
-        case EXPENSE -> {
-          expense = expense.add(tx.amount().abs());
-          expenseCount++;
-          UUID txCategoryId = tx.categoryId();
-          if (txCategoryId != null) {
-            byCategory
-                .computeIfAbsent(txCategoryId, CategoryAccumulator::new)
-                .add(tx.amount().abs());
-          }
+
+        Map<UUID, String> accountNames =
+                accountQueries.listByUser(new ListAccountsQuery(userId)).stream()
+                        .collect(
+                                Collectors.toMap(
+                                        AccountQueryService.AccountResult::id,
+                                        AccountQueryService.AccountResult::name));
+        Map<UUID, String> categoryNames =
+                reportingCategoryQuery.listByUser(userId).stream()
+                        .collect(
+                                Collectors.toMap(
+                                        ReportingCategoryQuery.CategoryView::id,
+                                        ReportingCategoryQuery.CategoryView::name));
+
+        List<CalendarDayTransactionResult> items =
+                txs.stream()
+                        .sorted(
+                                Comparator.comparing(TransactionQueryRepository.ReadTransactionRow::createdAt)
+                                        .reversed())
+                        .map(
+                                tx ->
+                                        new CalendarDayTransactionResult(
+                                                tx.transactionId(),
+                                                tx.type(),
+                                                tx.accountId(),
+                                                accountNames.getOrDefault(tx.accountId(), tx.accountId().toString()),
+                                                tx.toAccountId(),
+                                                tx.toAccountId() != null
+                                                        ? accountNames.getOrDefault(
+                                                                tx.toAccountId(), tx.toAccountId().toString())
+                                                        : null,
+                                                tx.categoryId(),
+                                                tx.categoryId() != null
+                                                        ? categoryNames.getOrDefault(
+                                                                tx.categoryId(), tx.categoryId().toString())
+                                                        : null,
+                                                tx.amount(),
+                                                tx.currency(),
+                                                tx.txnDate(),
+                                                tx.note(),
+                                                tx.postingStatus(),
+                                                tx.originKind(),
+                                                tx.originAccountName(),
+                                                tx.originTransferDirection()))
+                        .toList();
+
+        return new CalendarDayResult(
+                date, income, expense, income.subtract(expense), transferCount, items);
+    }
+
+    private CalendarDayAggregateResult buildDay(
+            LocalDate date,
+            List<TransactionQueryRepository.ReadTransactionRow> rows,
+            Map<UUID, ReportingCategoryQuery.CategoryView> categoriesById) {
+        BigDecimal income = BigDecimal.ZERO;
+        BigDecimal expense = BigDecimal.ZERO;
+        long transferCount = 0;
+        long incomeCount = 0;
+        long expenseCount = 0;
+        Map<UUID, CategoryAccumulator> byCategory = new LinkedHashMap<>();
+        for (TransactionQueryRepository.ReadTransactionRow tx : rows) {
+            if ("account_deletion_transfer".equalsIgnoreCase(tx.originKind())) {
+                continue;
+            }
+            switch (tx.type()) {
+                case INCOME -> {
+                    income = income.add(tx.amount());
+                    incomeCount++;
+                }
+                case EXPENSE -> {
+                    expense = expense.add(tx.amount().abs());
+                    expenseCount++;
+                    UUID txCategoryId = tx.categoryId();
+                    if (txCategoryId != null) {
+                        byCategory
+                                .computeIfAbsent(txCategoryId, CategoryAccumulator::new)
+                                .add(tx.amount().abs());
+                    }
+                }
+                default -> transferCount++;
+            }
         }
-        default -> transferCount++;
-      }
-    }
-    List<TopCategoryResult> top =
-        byCategory.values().stream()
-            .sorted(
-                Comparator.comparing(CategoryAccumulator::amount, Comparator.reverseOrder())
-                    .thenComparing(CategoryAccumulator::categoryId))
-            .limit(TOP_CATEGORIES_LIMIT)
-            .map(
-                acc -> {
-                  ReportingCategoryQuery.CategoryView view = categoriesById.get(acc.categoryId);
-                  String name = view != null ? view.name() : "";
-                  String color = view != null ? view.color() : null;
-                  return new TopCategoryResult(acc.categoryId, name, color, acc.count, acc.amount);
-                })
-            .toList();
-    return new CalendarDayAggregateResult(
-        date,
-        income,
-        expense,
-        income.subtract(expense),
-        transferCount,
-        incomeCount,
-        expenseCount,
-        rows.size(),
-        top);
-  }
-
-  private static final class CategoryAccumulator {
-    private final UUID categoryId;
-    private BigDecimal amount = BigDecimal.ZERO;
-    private int count = 0;
-
-    CategoryAccumulator(UUID categoryId) {
-      this.categoryId = categoryId;
+        List<TopCategoryResult> top =
+                byCategory.values().stream()
+                        .sorted(
+                                Comparator.comparing(CategoryAccumulator::amount, Comparator.reverseOrder())
+                                        .thenComparing(CategoryAccumulator::categoryId))
+                        .limit(TOP_CATEGORIES_LIMIT)
+                        .map(
+                                acc -> {
+                                    ReportingCategoryQuery.CategoryView view = categoriesById.get(acc.categoryId);
+                                    String name = view != null ? view.name() : "";
+                                    String color = view != null ? view.color() : null;
+                                    return new TopCategoryResult(acc.categoryId, name, color, acc.count, acc.amount);
+                                })
+                        .toList();
+        return new CalendarDayAggregateResult(
+                date,
+                income,
+                expense,
+                income.subtract(expense),
+                transferCount,
+                incomeCount,
+                expenseCount,
+                rows.size(),
+                top);
     }
 
-    void add(BigDecimal value) {
-      amount = amount.add(value);
-      count++;
-    }
+    private static final class CategoryAccumulator {
+        private final UUID categoryId;
+        private BigDecimal amount = BigDecimal.ZERO;
+        private int count = 0;
 
-    UUID categoryId() {
-      return categoryId;
-    }
+        CategoryAccumulator(UUID categoryId) {
+            this.categoryId = categoryId;
+        }
 
-    BigDecimal amount() {
-      return amount;
+        void add(BigDecimal value) {
+            amount = amount.add(value);
+            count++;
+        }
+
+        UUID categoryId() {
+            return categoryId;
+        }
+
+        BigDecimal amount() {
+            return amount;
+        }
     }
-  }
 }

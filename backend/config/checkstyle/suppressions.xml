@@ -53,44 +53,6 @@
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]persistence[\\/]ExportJobEntity\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]persistence[\\/]ExportJobJpaRepository\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]persistence[\\/]JpaExportJobRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]AuthCommandService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]AuthEmailAlreadyRegisteredException\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]AuthGoogleFailedException\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]AuthInvalidCredentialsException\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]AuthRateLimitedException\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]AuthRateLimiter\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]PasswordHasher\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]RefreshGrantException\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]RefreshReplayCipher\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]RefreshTokenHasher\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]RefreshTokenRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]RefreshTokenRotationService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]domain[\\/]RefreshTokenFamily\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]SpringSecurityPasswordHasher\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]AuthSecurityEventEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]ExpiredRefreshReplayCleanup\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]JpaRefreshTokenRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]RefreshRotationRequestEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]RefreshRotationRequestJpaRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]RefreshTokenEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]RefreshTokenFamilyEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]RefreshTokenFamilyJpaRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]RefreshTokenJpaRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]passwordreset[\\/]application[\\/]PasswordResetCommandService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]passwordreset[\\/]application[\\/]PasswordResetTokenRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]passwordreset[\\/]infrastructure[\\/]persistence[\\/]JpaPasswordResetTokenRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]passwordreset[\\/]infrastructure[\\/]persistence[\\/]PasswordResetTokenEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]passwordreset[\\/]infrastructure[\\/]persistence[\\/]PasswordResetTokenJpaRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]profile[\\/]application[\\/]IdentityHealthQueryService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]profile[\\/]application[\\/]ProfileCommandService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]profile[\\/]application[\\/]ProfileQueryService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]profile[\\/]application[\\/]UserProfileResult\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]user[\\/]application[\\/]IdentityUserDirectory\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]user[\\/]domain[\\/]DuplicateIdentityEmailException\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]user[\\/]domain[\\/]IdentityUserRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]user[\\/]infrastructure[\\/]persistence[\\/]JpaIdentityUserRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]user[\\/]infrastructure[\\/]persistence[\\/]UserEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]user[\\/]infrastructure[\\/]persistence[\\/]UserJpaRepository\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]application[\\/]mufg[\\/]MufgCommitResult\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]application[\\/]mufg[\\/]MufgImportService\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]application[\\/]port[\\/]BankSourceRegistryPort\.java$"/>
@@ -310,21 +272,6 @@
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]ledger[\\/]transaction[\\/]infrastructure[\\/]persistence[\\/]TransactionSourceMetadataEntity\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]ledger[\\/]transaction[\\/]infrastructure[\\/]persistence[\\/]TransactionSourceMetadataRepository\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]ledger[\\/]transaction[\\/]infrastructure[\\/]persistence[\\/]TransactionTypeMapper\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]application[\\/]NotificationCommandService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]application[\\/]NotificationPage\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]application[\\/]NotificationProjection\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]application[\\/]NotificationProjectionService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]application[\\/]NotificationQueryService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]application[\\/]NotificationRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]application[\\/]NotificationRetentionService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]application[\\/]NotificationView\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]infrastructure[\\/]maintenance[\\/]NotificationRetentionJob\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]infrastructure[\\/]maintenance[\\/]NotificationRetentionProperties\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]infrastructure[\\/]messaging[\\/]NotificationEventMapper\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]infrastructure[\\/]messaging[\\/]NotificationProjectionConsumer\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]infrastructure[\\/]persistence[\\/]JpaNotificationRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]infrastructure[\\/]persistence[\\/]NotificationEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]infrastructure[\\/]persistence[\\/]NotificationJpaRepository\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]application[\\/]ReceiptAssetRepository\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]application[\\/]ReceiptAuditTrail\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]application[\\/]ReceiptCommandRepository\.java$"/>
@@ -465,27 +412,6 @@
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]infrastructure[\\/]persistence[\\/]ReceiptUploadIntentEntity\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]infrastructure[\\/]persistence[\\/]ReceiptUploadIntentJpaRepository\.java$"/>
     <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]infrastructure[\\/]storage[\\/]S3ReceiptStorageAdapter\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]CalendarQueryService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]CashflowQueryService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]CashflowRangeResult\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]FxConfig\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]FxConversionService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]MonthlySnapshotCommandService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]MonthlySnapshotRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]MonthlySummaryQueryService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]NetWorthQueryService\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]NetWorthResult\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]ReportingCategoryQuery\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]ReportingQueryRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]integration[\\/]AccountDeletedReportRebuildConsumer\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]integration[\\/]LedgerReportingCategoryQuery\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]integration[\\/]LedgerReportingQueryRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]integration[\\/]MonthlySnapshotRebuildConsumer\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]persistence[\\/]JpaMonthlySnapshotRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]persistence[\\/]MonthlyCategorySnapshotEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]persistence[\\/]MonthlyCategorySnapshotRepository\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]persistence[\\/]MonthlyCurrencySnapshotEntity\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]main[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]persistence[\\/]MonthlyCurrencySnapshotRepository\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]BackupExportServiceTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]application[\\/]RestoreCommandServiceTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]backup[\\/]infrastructure[\\/]BackupAccountDeletionVerifierTest\.java$"/>
@@ -504,20 +430,6 @@
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]ExportFileCleanupTaskTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]ExportJobWorkerTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]dataportability[\\/]shared[\\/]infrastructure[\\/]messaging[\\/]OutboxExportJobEventsTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]AuthCommandServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]AuthRateLimiterTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]RefreshGrantExceptionTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]RefreshReplayCipherTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]RefreshTokenHasherTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]application[\\/]RefreshTokenRotationServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]domain[\\/]RefreshTokenFamilyTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]ExpiredRefreshReplayCleanupTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]RefreshTokenRotationConcurrencyTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]auth[\\/]infrastructure[\\/]persistence[\\/]RefreshTokenSchemaContractTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]passwordreset[\\/]application[\\/]PasswordResetCommandServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]profile[\\/]application[\\/]ProfileCommandServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]profile[\\/]application[\\/]ProfileQueryServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]identity[\\/]user[\\/]infrastructure[\\/]persistence[\\/]JpaIdentityUserRepositoryTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]application[\\/]mufg[\\/]MufgImportServiceTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]application[\\/]rules[\\/]BankImportRuleServiceTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]imports[\\/]domain[\\/]mufg[\\/]MufgSourceNormalizerTest\.java$"/>
@@ -615,13 +527,6 @@
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]ledger[\\/]transaction[\\/]infrastructure[\\/]persistence[\\/]JpaTransactionWriteFactRepositoryTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]ledger[\\/]transaction[\\/]infrastructure[\\/]persistence[\\/]PostingStatusMapperTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]ledger[\\/]transaction[\\/]infrastructure[\\/]persistence[\\/]TransactionTypeMapperTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]application[\\/]NotificationCommandServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]application[\\/]NotificationQueryServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]application[\\/]NotificationRetentionServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]infrastructure[\\/]messaging[\\/]NotificationEventMapperTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]infrastructure[\\/]messaging[\\/]NotificationProjectionConsumerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]infrastructure[\\/]messaging[\\/]NotificationProjectionIntegrationTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]notifications[\\/]infrastructure[\\/]persistence[\\/]NotificationPersistenceIntegrationTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]ReceiptEndToEndIntegrationTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]ReceiptEventSequenceTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]ReceiptEventStreamTest\.java$"/>
@@ -653,12 +558,4 @@
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]infrastructure[\\/]persistence[\\/]ReceiptJsonPersistenceMappingTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]infrastructure[\\/]persistence[\\/]ReceiptPersistenceMapperTest\.java$"/>
     <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]receipt[\\/]infrastructure[\\/]persistence[\\/]ReceiptRepositoryAdaptersTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]MonthlySnapshotSynchronizationIntegrationTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]CalendarQueryServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]CashflowQueryServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]MonthlySnapshotCommandServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]MonthlySummaryQueryServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]application[\\/]NetWorthQueryServiceTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]integration[\\/]AccountDeletedReportRebuildConsumerTest\.java$"/>
-    <suppress checks="Indentation" files="src[\\/]test[\\/]java[\\/]kakeibo[\\/]contexts[\\/]reporting[\\/]infrastructure[\\/]integration[\\/]MonthlySnapshotRebuildConsumerTest\.java$"/>
 </suppressions>

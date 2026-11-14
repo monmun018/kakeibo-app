@@ -23,45 +23,45 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class NetWorthQueryServiceTest {
 
-  @Mock private AccountQueryService accountQueries;
-  @Mock private IdentityUserDirectory identityUserDirectory;
-  @Mock private FxConversionService fxConversionService;
+    @Mock private AccountQueryService accountQueries;
+    @Mock private IdentityUserDirectory identityUserDirectory;
+    @Mock private FxConversionService fxConversionService;
 
-  @InjectMocks private NetWorthQueryService netWorthQueryService;
+    @InjectMocks private NetWorthQueryService netWorthQueryService;
 
-  @Test
-  void netWorth_calculatesTotalInUserBaseCurrency() {
-    UUID userId = UUID.randomUUID();
-    UUID accountId = UUID.randomUUID();
+    @Test
+    void netWorth_calculatesTotalInUserBaseCurrency() {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
 
-    AccountResult account =
-        new AccountResult(
-            accountId,
-            userId,
-            "Bank Account",
-            AccountType.BANK,
-            Currency.JPY,
-            "icon",
-            "color",
-            new BigDecimal("50000"),
-            null,
-            new BigDecimal("50000"),
-            null,
-            null);
+        AccountResult account =
+                new AccountResult(
+                        accountId,
+                        userId,
+                        "Bank Account",
+                        AccountType.BANK,
+                        Currency.JPY,
+                        "icon",
+                        "color",
+                        new BigDecimal("50000"),
+                        null,
+                        new BigDecimal("50000"),
+                        null,
+                        null);
 
-    IdentityUserDirectory.IdentityUserView userView =
-        new IdentityUserDirectory.IdentityUserView(userId, "JPY");
+        IdentityUserDirectory.IdentityUserView userView =
+                new IdentityUserDirectory.IdentityUserView(userId, "JPY");
 
-    when(identityUserDirectory.findUserById(userId)).thenReturn(Optional.of(userView));
-    when(fxConversionService.convert(any(BigDecimal.class), eq("JPY"), eq("JPY")))
-        .thenAnswer(invocation -> invocation.getArgument(0));
-    when(accountQueries.listByUser(any())).thenReturn(List.of(account));
+        when(identityUserDirectory.findUserById(userId)).thenReturn(Optional.of(userView));
+        when(fxConversionService.convert(any(BigDecimal.class), eq("JPY"), eq("JPY")))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(accountQueries.listByUser(any())).thenReturn(List.of(account));
 
-    NetWorthResult result = netWorthQueryService.netWorth(userId);
+        NetWorthResult result = netWorthQueryService.netWorth(userId);
 
-    assertThat(result.baseCurrency()).isEqualTo("JPY");
-    assertThat(result.total()).isEqualByComparingTo("50000");
-    assertThat(result.accounts()).hasSize(1);
-    assertThat(result.accounts().getFirst().name()).isEqualTo("Bank Account");
-  }
+        assertThat(result.baseCurrency()).isEqualTo("JPY");
+        assertThat(result.total()).isEqualByComparingTo("50000");
+        assertThat(result.accounts()).hasSize(1);
+        assertThat(result.accounts().getFirst().name()).isEqualTo("Bank Account");
+    }
 }

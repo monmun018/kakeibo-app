@@ -352,8 +352,7 @@ class DomainEventOutboxPublisherJobTest {
     }
 
     @Test
-    void
-            onInterruptedExceptionRestoresInterruptFlagMarksFailedAndStopsProcessingRemainingCandidates() {
+    void onInterruptedExceptionRestoresInterruptFlagMarksFailedAndStopsRemainingCandidates() {
         OutboxEventEntity firstEvent = event("ledger.budget-impact.changed.v1", "{\"txId\":\"1\"}");
         OutboxEventEntity secondEvent = event("receipt.review.ready.v1", "{\"receiptId\":\"2\"}");
 

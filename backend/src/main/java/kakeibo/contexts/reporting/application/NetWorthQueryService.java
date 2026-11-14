@@ -20,56 +20,57 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NetWorthQueryService {
 
-  private final AccountQueryService accountQueries;
-  private final IdentityUserDirectory identityUserDirectory;
-  private final FxConversionService fxConversionService;
+    private final AccountQueryService accountQueries;
+    private final IdentityUserDirectory identityUserDirectory;
+    private final FxConversionService fxConversionService;
 
-  public NetWorthQueryService(
-      AccountQueryService accountQueries,
-      IdentityUserDirectory identityUserDirectory,
-      FxConversionService fxConversionService) {
-    this.accountQueries = accountQueries;
-    this.identityUserDirectory = identityUserDirectory;
-    this.fxConversionService = fxConversionService;
-  }
-
-  /**
-   * Computes current net worth and per-account balances in user base currency.
-   *
-   * @param userId user identifier
-   * @return net worth summary including total and per-account items
-   */
-  @Transactional(readOnly = true)
-  public NetWorthResult netWorth(UUID userId) {
-    IdentityUserView user =
-        identityUserDirectory
-            .findUserById(userId)
-            .orElseThrow(() -> new NotFoundException("User not found"));
-    String baseCurrency =
-        user.baseCurrency() != null && !user.baseCurrency().isBlank()
-            ? user.baseCurrency().trim().toUpperCase()
-            : fxConversionService.baseCurrency();
-
-    List<AccountResult> accounts = accountQueries.listByUser(new ListAccountsQuery(userId));
-    BigDecimal total = BigDecimal.ZERO;
-    List<NetWorthResult.AccountBalance> items = new ArrayList<>(accounts.size());
-    for (AccountResult account : accounts) {
-      BigDecimal balance =
-          account.currentBalance() != null ? account.currentBalance() : BigDecimal.ZERO;
-      BigDecimal balanceInBase =
-          fxConversionService.convert(balance, account.currency().code(), baseCurrency);
-      total = total.add(balanceInBase);
-      items.add(
-          new NetWorthResult.AccountBalance(
-              account.id(),
-              account.name(),
-              account.type().name().toLowerCase(),
-              account.currency().code(),
-              account.icon(),
-              account.color(),
-              balance,
-              balanceInBase));
+    /** Creates the service with account, identity, and FX conversion collaborators. */
+    public NetWorthQueryService(
+            AccountQueryService accountQueries,
+            IdentityUserDirectory identityUserDirectory,
+            FxConversionService fxConversionService) {
+        this.accountQueries = accountQueries;
+        this.identityUserDirectory = identityUserDirectory;
+        this.fxConversionService = fxConversionService;
     }
-    return new NetWorthResult(baseCurrency, total, items);
-  }
+
+    /**
+     * Computes current net worth and per-account balances in user base currency.
+     *
+     * @param userId user identifier
+     * @return net worth summary including total and per-account items
+     */
+    @Transactional(readOnly = true)
+    public NetWorthResult netWorth(UUID userId) {
+        IdentityUserView user =
+                identityUserDirectory
+                        .findUserById(userId)
+                        .orElseThrow(() -> new NotFoundException("User not found"));
+        String baseCurrency =
+                user.baseCurrency() != null && !user.baseCurrency().isBlank()
+                        ? user.baseCurrency().trim().toUpperCase()
+                        : fxConversionService.baseCurrency();
+
+        List<AccountResult> accounts = accountQueries.listByUser(new ListAccountsQuery(userId));
+        BigDecimal total = BigDecimal.ZERO;
+        List<NetWorthResult.AccountBalance> items = new ArrayList<>(accounts.size());
+        for (AccountResult account : accounts) {
+            BigDecimal balance =
+                    account.currentBalance() != null ? account.currentBalance() : BigDecimal.ZERO;
+            BigDecimal balanceInBase =
+                    fxConversionService.convert(balance, account.currency().code(), baseCurrency);
+            total = total.add(balanceInBase);
+            items.add(
+                    new NetWorthResult.AccountBalance(
+                            account.id(),
+                            account.name(),
+                            account.type().name().toLowerCase(),
+                            account.currency().code(),
+                            account.icon(),
+                            account.color(),
+                            balance,
+                            balanceInBase));
+        }
+        return new NetWorthResult(baseCurrency, total, items);
+    }
 }

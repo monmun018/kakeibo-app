@@ -10,10 +10,10 @@ import org.springframework.data.repository.query.Param;
 
 /** Spring Data access for refresh families, including their pessimistic lock query. */
 public interface RefreshTokenFamilyJpaRepository
-    extends JpaRepository<RefreshTokenFamilyEntity, UUID> {
+        extends JpaRepository<RefreshTokenFamilyEntity, UUID> {
 
-  /** Acquires the exclusive family lock after its refresh-token lock has been obtained. */
-  @Lock(LockModeType.PESSIMISTIC_WRITE)
-  @Query("select f from RefreshTokenFamilyEntity f where f.id = :familyId")
-  Optional<RefreshTokenFamilyEntity> findByIdForUpdate(@Param("familyId") UUID familyId);
+    /** Acquires the exclusive family lock after its refresh-token lock has been obtained. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select f from RefreshTokenFamilyEntity f where f.id = :familyId")
+    Optional<RefreshTokenFamilyEntity> findByIdForUpdate(@Param("familyId") UUID familyId);
 }

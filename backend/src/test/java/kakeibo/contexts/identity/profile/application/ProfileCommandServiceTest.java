@@ -18,65 +18,65 @@ import org.junit.jupiter.api.Test;
 
 class ProfileCommandServiceTest {
 
-  private final IdentityUserRepository identityUserRepository = mock(IdentityUserRepository.class);
-  private final PasswordHasher passwordEncoder = mock(PasswordHasher.class);
+    private final IdentityUserRepository identityUserRepository = mock(IdentityUserRepository.class);
+    private final PasswordHasher passwordEncoder = mock(PasswordHasher.class);
 
-  private ProfileCommandService service;
+    private ProfileCommandService service;
 
-  @BeforeEach
-  void setUp() {
-    service = new ProfileCommandService(identityUserRepository, passwordEncoder);
-  }
+    @BeforeEach
+    void setUp() {
+        service = new ProfileCommandService(identityUserRepository, passwordEncoder);
+    }
 
-  @Test
-  void changePasswordRequiresCurrentPasswordForExistingPasswordUsers() {
-    UUID userId = UUID.randomUUID();
-    IdentityUser user =
-        new IdentityUser(
-            userId,
-            "user@example.com",
-            "User",
-            "hashed-password",
-            null,
-            "USER",
-            "VND",
-            OffsetDateTime.now().minusDays(30),
-            OffsetDateTime.now().minusDays(1));
+    @Test
+    void changePasswordRequiresCurrentPasswordForExistingPasswordUsers() {
+        UUID userId = UUID.randomUUID();
+        IdentityUser user =
+                new IdentityUser(
+                        userId,
+                        "user@example.com",
+                        "User",
+                        "hashed-password",
+                        null,
+                        "USER",
+                        "VND",
+                        OffsetDateTime.now().minusDays(30),
+                        OffsetDateTime.now().minusDays(1));
 
-    when(identityUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(identityUserRepository.findById(userId)).thenReturn(Optional.of(user));
 
-    assertThatThrownBy(
-            () ->
-                service.changePassword(
-                    new ProfileCommandService.ChangePasswordCommand(userId, "", "new-password")))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessage("Current password is incorrect");
-  }
+        assertThatThrownBy(
+                        () ->
+                                service.changePassword(
+                                        new ProfileCommandService.ChangePasswordCommand(userId, "", "new-password")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Current password is incorrect");
+    }
 
-  @Test
-  void changePasswordAllowsInitialPasswordForGoogleOnlyUsers() {
-    UUID userId = UUID.randomUUID();
-    IdentityUser user =
-        new IdentityUser(
-            userId,
-            "user@example.com",
-            "User",
-            null,
-            "google-subject",
-            "USER",
-            "VND",
-            OffsetDateTime.now().minusDays(30),
-            OffsetDateTime.now().minusDays(1));
+    @Test
+    void changePasswordAllowsInitialPasswordForGoogleOnlyUsers() {
+        UUID userId = UUID.randomUUID();
+        IdentityUser user =
+                new IdentityUser(
+                        userId,
+                        "user@example.com",
+                        "User",
+                        null,
+                        "google-subject",
+                        "USER",
+                        "VND",
+                        OffsetDateTime.now().minusDays(30),
+                        OffsetDateTime.now().minusDays(1));
 
-    when(identityUserRepository.findById(userId)).thenReturn(Optional.of(user));
-    when(passwordEncoder.hash("new-password")).thenReturn("encoded-password");
+        when(identityUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(passwordEncoder.hash("new-password")).thenReturn("encoded-password");
 
-    assertThatCode(
-            () ->
-                service.changePassword(
-                    new ProfileCommandService.ChangePasswordCommand(userId, null, "new-password")))
-        .doesNotThrowAnyException();
+        assertThatCode(
+                        () ->
+                                service.changePassword(
+                                        new ProfileCommandService.ChangePasswordCommand(userId, null, "new-password")))
+                .doesNotThrowAnyException();
 
-    verify(identityUserRepository).save(any(IdentityUser.class));
-  }
+        verify(identityUserRepository).save(any(IdentityUser.class));
+    }
 }

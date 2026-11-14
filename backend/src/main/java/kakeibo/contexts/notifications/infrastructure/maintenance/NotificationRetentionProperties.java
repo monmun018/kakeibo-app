@@ -11,35 +11,35 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 public class NotificationRetentionProperties {
 
-  @Min(1)
-  private int retentionDays = 90;
+    @Min(1)
+    private int retentionDays = 90;
 
-  private String cleanupCron = "0 15 3 * * *";
+    private String cleanupCron = "0 15 3 * * *";
 
-  @Min(1)
-  private int cleanupBatchSize = 500;
+    @Min(1)
+    private int cleanupBatchSize = 500;
 
-  public int getRetentionDays() {
-    return retentionDays;
-  }
+    public int getRetentionDays() {
+        return retentionDays;
+    }
 
-  public void setRetentionDays(int retentionDays) {
-    this.retentionDays = retentionDays;
-  }
+    public void setRetentionDays(int retentionDays) {
+        this.retentionDays = retentionDays;
+    }
 
-  public String getCleanupCron() {
-    return cleanupCron;
-  }
+    public String getCleanupCron() {
+        return cleanupCron;
+    }
 
-  public void setCleanupCron(String cleanupCron) {
-    this.cleanupCron = cleanupCron;
-  }
+    public void setCleanupCron(String cleanupCron) {
+        this.cleanupCron = cleanupCron;
+    }
 
-  public int getCleanupBatchSize() {
-    return cleanupBatchSize;
-  }
+    public int getCleanupBatchSize() {
+        return cleanupBatchSize;
+    }
 
-  public void setCleanupBatchSize(int cleanupBatchSize) {
-    this.cleanupBatchSize = cleanupBatchSize;
-  }
+    public void setCleanupBatchSize(int cleanupBatchSize) {
+        this.cleanupBatchSize = cleanupBatchSize;
+    }
 }

@@ -6,6 +6,7 @@ import java.util.UUID;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.domain.Currency;
 
+/** Transaction item projection for calendar-day reporting, including transfer, posting-status, and origin fields. */
 public record CalendarDayTransactionResult(
     UUID transactionId,
     TransactionType type,
