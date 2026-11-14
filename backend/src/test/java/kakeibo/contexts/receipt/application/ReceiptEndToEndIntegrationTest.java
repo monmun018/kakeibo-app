@@ -7,7 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import kakeibo.bootstrap.KakeiboApplication;
-import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftPatchCommand;
+import kakeibo.contexts.receipt.application.ReceiptDraftCommandService.UpdateDraftPatchCommand;
 import kakeibo.contexts.receipt.domain.ReceiptConfirmCommand;
 import kakeibo.contexts.receipt.domain.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.ReceiptState;
@@ -45,7 +45,9 @@ class ReceiptEndToEndIntegrationTest {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
     }
 
-    @Autowired private ReceiptCommandService commandService;
+    @Autowired private ReceiptDraftCommandService draftCommandService;
+
+    @Autowired private ReceiptPostingCommandService postingCommandService;
 
     @Autowired private ReceiptJpaRepository receiptRepo;
 
@@ -110,7 +112,7 @@ class ReceiptEndToEndIntegrationTest {
                         List.of());
 
         ReceiptDraft updated =
-                commandService.patchDraft(receiptId, ownerUuid, 1L, patch, "idem-patch-1");
+                draftCommandService.patchDraft(receiptId, ownerUuid, 1L, patch, "idem-patch-1");
         assertThat(updated.getVersion()).isEqualTo(2L);
         assertThat(updated.getMerchantName()).isEqualTo("FamilyMart");
         assertThat(updated.getTotalAmount()).isEqualByComparingTo(new BigDecimal("750.00"));
@@ -126,7 +128,9 @@ class ReceiptEndToEndIntegrationTest {
                         categoryId,
                         "Snacks & drinks");
 
-        UUID txId = commandService.confirmReceipt(receiptId, ownerId, confirmCommand, "idem-confirm-1");
+        UUID txId =
+                postingCommandService.confirmReceipt(
+                        receiptId, ownerId, confirmCommand, "idem-confirm-1");
         assertThat(txId).isNotNull();
 
         // Step 4: Verify receipt state transitioned to POSTED
@@ -153,7 +157,8 @@ class ReceiptEndToEndIntegrationTest {
         // Step 7: Verify lost response replay returns identical transactionId without duplicating
         // posting
         UUID replayTxId =
-                commandService.confirmReceipt(receiptId, ownerId, confirmCommand, "idem-confirm-1");
+                postingCommandService.confirmReceipt(
+                        receiptId, ownerId, confirmCommand, "idem-confirm-1");
         assertThat(replayTxId).isEqualTo(txId);
 
         int recheckPostingCount =

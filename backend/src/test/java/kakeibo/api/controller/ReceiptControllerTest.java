@@ -16,11 +16,13 @@ import java.util.UUID;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ConfirmReceiptRequest;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ConfirmReceiptResponse;
 import kakeibo.api.contract.receipt.ReceiptOcrDtos.ReceiptDraftResponse;
-import kakeibo.contexts.receipt.application.ReceiptCommandService;
+import kakeibo.contexts.receipt.application.ReceiptDraftCommandService;
+import kakeibo.contexts.receipt.application.ReceiptPostingCommandService;
 import kakeibo.contexts.receipt.application.ReceiptQueryService;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.BoundingBoxResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDraftResult;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptEvidenceResult;
+import kakeibo.contexts.receipt.application.ReceiptUploadCommandService;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
 import kakeibo.contexts.receipt.domain.ReceiptConfirmCommand;
 import kakeibo.platform.security.UserPrincipal;
@@ -31,7 +33,9 @@ import tools.jackson.databind.ObjectMapper;
 
 class ReceiptControllerTest {
 
-    private ReceiptCommandService commandService;
+    private ReceiptUploadCommandService uploadCommandService;
+    private ReceiptDraftCommandService draftCommandService;
+    private ReceiptPostingCommandService postingCommandService;
     private ReceiptQueryService queryService;
     private ReceiptUploadIntentService uploadIntentService;
     private ObjectMapper objectMapper;
@@ -43,12 +47,20 @@ class ReceiptControllerTest {
 
     @BeforeEach
     void setUp() {
-        commandService = mock(ReceiptCommandService.class);
+        uploadCommandService = mock(ReceiptUploadCommandService.class);
+        draftCommandService = mock(ReceiptDraftCommandService.class);
+        postingCommandService = mock(ReceiptPostingCommandService.class);
         queryService = mock(ReceiptQueryService.class);
         uploadIntentService = mock(ReceiptUploadIntentService.class);
         objectMapper = new ObjectMapper();
         controller =
-                new ReceiptController(commandService, queryService, uploadIntentService, objectMapper);
+                new ReceiptController(
+                        uploadCommandService,
+                        draftCommandService,
+                        postingCommandService,
+                        queryService,
+                        uploadIntentService,
+                        objectMapper);
     }
 
     @Test
@@ -57,7 +69,7 @@ class ReceiptControllerTest {
         UUID categoryId = UUID.randomUUID();
         UUID txId = UUID.randomUUID();
 
-        when(commandService.confirmReceipt(
+        when(postingCommandService.confirmReceipt(
                         eq(receiptId), eq(userId), eq(3L), any(ReceiptConfirmCommand.class), any()))
                 .thenReturn(txId);
 
@@ -77,7 +89,7 @@ class ReceiptControllerTest {
 
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().transactionId()).isEqualTo(txId);
-        verify(commandService)
+        verify(postingCommandService)
                 .confirmReceipt(
                         eq(receiptId), eq(userId), eq(3L), any(ReceiptConfirmCommand.class), eq("idem-1"));
     }
