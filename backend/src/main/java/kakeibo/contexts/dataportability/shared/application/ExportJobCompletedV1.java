@@ -14,24 +14,24 @@ import kakeibo.contexts.dataportability.shared.domain.ExportType;
  * @param occurredAt timestamp when the export job was marked completed
  */
 public record ExportJobCompletedV1(
-    UUID eventId, UUID userId, UUID exportJobId, ExportType exportType, OffsetDateTime occurredAt) {
+        UUID eventId, UUID userId, UUID exportJobId, ExportType exportType, OffsetDateTime occurredAt) {
 
-  /** Enforces non-null invariants for durable domain event serialization. */
-  public ExportJobCompletedV1 {
-    if (eventId == null) {
-      throw new IllegalArgumentException("eventId is required");
+    /** Enforces non-null invariants for durable domain event serialization. */
+    public ExportJobCompletedV1 {
+        if (eventId == null) {
+            throw new IllegalArgumentException("eventId is required");
+        }
+        if (userId == null) {
+            throw new IllegalArgumentException("userId is required");
+        }
+        if (exportJobId == null) {
+            throw new IllegalArgumentException("exportJobId is required");
+        }
+        if (exportType == null) {
+            throw new IllegalArgumentException("exportType is required");
+        }
+        if (occurredAt == null) {
+            throw new IllegalArgumentException("occurredAt is required");
+        }
     }
-    if (userId == null) {
-      throw new IllegalArgumentException("userId is required");
-    }
-    if (exportJobId == null) {
-      throw new IllegalArgumentException("exportJobId is required");
-    }
-    if (exportType == null) {
-      throw new IllegalArgumentException("exportType is required");
-    }
-    if (occurredAt == null) {
-      throw new IllegalArgumentException("occurredAt is required");
-    }
-  }
 }

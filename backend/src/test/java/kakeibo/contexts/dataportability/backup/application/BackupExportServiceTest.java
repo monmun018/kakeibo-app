@@ -18,24 +18,24 @@ import org.mockito.ArgumentCaptor;
 
 class BackupExportServiceTest {
 
-  @Test
-  @DisplayName("Should queue full backup export job with JSON_ZIP format")
-  void shouldQueueBackupJob() {
-    ExportJobRepository repo = mock(ExportJobRepository.class);
-    when(repo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    @Test
+    @DisplayName("Should queue full backup export job with JSON_ZIP format")
+    void shouldQueueBackupJob() {
+        ExportJobRepository repo = mock(ExportJobRepository.class);
+        when(repo.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-    BackupExportService service = new BackupExportService(repo);
-    UUID userId = UUID.randomUUID();
+        BackupExportService service = new BackupExportService(repo);
+        UUID userId = UUID.randomUUID();
 
-    ExportJob job = service.queueBackup(userId);
+        ExportJob job = service.queueBackup(userId);
 
-    assertThat(job.userId()).isEqualTo(userId);
-    assertThat(job.exportType()).isEqualTo(ExportType.BACKUP);
-    assertThat(job.format()).isEqualTo(ExportFormat.JSON_ZIP);
-    assertThat(job.status()).isEqualTo(ExportStatus.QUEUED);
+        assertThat(job.userId()).isEqualTo(userId);
+        assertThat(job.exportType()).isEqualTo(ExportType.BACKUP);
+        assertThat(job.format()).isEqualTo(ExportFormat.JSON_ZIP);
+        assertThat(job.status()).isEqualTo(ExportStatus.QUEUED);
 
-    ArgumentCaptor<ExportJob> captor = ArgumentCaptor.forClass(ExportJob.class);
-    verify(repo).save(captor.capture());
-    assertThat(captor.getValue().exportType()).isEqualTo(ExportType.BACKUP);
-  }
+        ArgumentCaptor<ExportJob> captor = ArgumentCaptor.forClass(ExportJob.class);
+        verify(repo).save(captor.capture());
+        assertThat(captor.getValue().exportType()).isEqualTo(ExportType.BACKUP);
+    }
 }

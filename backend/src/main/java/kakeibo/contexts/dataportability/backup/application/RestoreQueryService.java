@@ -15,45 +15,45 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RestoreQueryService {
 
-  private final RestoreSessionRepository restoreSessions;
+    private final RestoreSessionRepository restoreSessions;
 
-  /** Constructs the restore query service. */
-  public RestoreQueryService(RestoreSessionRepository restoreSessions) {
-    this.restoreSessions = restoreSessions;
-  }
+    /** Constructs the restore query service. */
+    public RestoreQueryService(RestoreSessionRepository restoreSessions) {
+        this.restoreSessions = restoreSessions;
+    }
 
-  /** Finds a specific restore session belonging to the user. */
-  @Transactional(readOnly = true)
-  public Optional<RestoreSessionSummary> getSession(UUID userId, UUID sessionId) {
-    return restoreSessions.findByIdAndUserId(sessionId, userId).map(this::toSummary);
-  }
+    /** Finds a specific restore session belonging to the user. */
+    @Transactional(readOnly = true)
+    public Optional<RestoreSessionSummary> getSession(UUID userId, UUID sessionId) {
+        return restoreSessions.findByIdAndUserId(sessionId, userId).map(this::toSummary);
+    }
 
-  /** Lists past restore sessions for the user. */
-  @Transactional(readOnly = true)
-  public List<RestoreSessionSummary> listHistory(UUID userId, int limit) {
-    return restoreSessions.findByUserId(userId, limit).stream().map(this::toSummary).toList();
-  }
+    /** Lists past restore sessions for the user. */
+    @Transactional(readOnly = true)
+    public List<RestoreSessionSummary> listHistory(UUID userId, int limit) {
+        return restoreSessions.findByUserId(userId, limit).stream().map(this::toSummary).toList();
+    }
 
-  private RestoreSessionSummary toSummary(RestoreSession session) {
-    return new RestoreSessionSummary(
-        session.id(),
-        session.strategy(),
-        session.status(),
-        session.manifestJson(),
-        session.previewJson(),
-        session.errorMessage(),
-        session.createdAt(),
-        session.completedAt());
-  }
+    private RestoreSessionSummary toSummary(RestoreSession session) {
+        return new RestoreSessionSummary(
+                session.id(),
+                session.strategy(),
+                session.status(),
+                session.manifestJson(),
+                session.previewJson(),
+                session.errorMessage(),
+                session.createdAt(),
+                session.completedAt());
+    }
 
-  /** Summary view of a restore session. */
-  public record RestoreSessionSummary(
-      UUID id,
-      RestoreStrategy strategy,
-      RestoreStatus status,
-      String manifestJson,
-      String previewJson,
-      String errorMessage,
-      OffsetDateTime createdAt,
-      OffsetDateTime completedAt) {}
+    /** Summary view of a restore session. */
+    public record RestoreSessionSummary(
+            UUID id,
+            RestoreStrategy strategy,
+            RestoreStatus status,
+            String manifestJson,
+            String previewJson,
+            String errorMessage,
+            OffsetDateTime createdAt,
+            OffsetDateTime completedAt) {}
 }

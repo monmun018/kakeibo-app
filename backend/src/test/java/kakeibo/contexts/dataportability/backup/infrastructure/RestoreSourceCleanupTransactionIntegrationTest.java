@@ -28,86 +28,86 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class RestoreSourceCleanupTransactionIntegrationTest {
 
-  @Test
-  void cleanupEventRunsAfterCommitButNotAfterRollback() {
-    RestoreSessionRepository restoreSessions = mock(RestoreSessionRepository.class);
-    BankSourceRegistryPort sourceRegistry = mock(BankSourceRegistryPort.class);
-    UUID sessionId = UUID.randomUUID();
-    UUID userId = UUID.randomUUID();
-    Map<String, String> cleanupTargets = Map.of("stale-doc", "1785542400000|COMMITTED");
-    RestoreSession pendingSession =
-        new RestoreSession(
-                sessionId,
-                userId,
-                RestoreStrategy.CLEAN_RESTORE,
-                RestoreStatus.VALIDATED,
-                "{}",
-                "{}",
-                "/tmp/backup.zip",
-                null,
-                OffsetDateTime.now(),
-                null,
-                OffsetDateTime.now().plusHours(1))
-            .markCleanupPending(RestoreStrategy.CLEAN_RESTORE, cleanupTargets);
-    when(restoreSessions.findById(sessionId)).thenReturn(Optional.of(pendingSession));
+    @Test
+    void cleanupEventRunsAfterCommitButNotAfterRollback() {
+        RestoreSessionRepository restoreSessions = mock(RestoreSessionRepository.class);
+        BankSourceRegistryPort sourceRegistry = mock(BankSourceRegistryPort.class);
+        UUID sessionId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Map<String, String> cleanupTargets = Map.of("stale-doc", "1785542400000|COMMITTED");
+        RestoreSession pendingSession =
+                new RestoreSession(
+                                sessionId,
+                                userId,
+                                RestoreStrategy.CLEAN_RESTORE,
+                                RestoreStatus.VALIDATED,
+                                "{}",
+                                "{}",
+                                "/tmp/backup.zip",
+                                null,
+                                OffsetDateTime.now(),
+                                null,
+                                OffsetDateTime.now().plusHours(1))
+                        .markCleanupPending(RestoreStrategy.CLEAN_RESTORE, cleanupTargets);
+        when(restoreSessions.findById(sessionId)).thenReturn(Optional.of(pendingSession));
 
-    try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
-      context.register(TransactionConfiguration.class);
-      context.registerBean(RestoreSessionRepository.class, () -> restoreSessions);
-      context.registerBean(BankSourceRegistryPort.class, () -> sourceRegistry);
-      context.registerBean(
-          RestoreSourceCleanupTask.class,
-          () -> new RestoreSourceCleanupTask(restoreSessions, sourceRegistry));
-      context.refresh();
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.register(TransactionConfiguration.class);
+            context.registerBean(RestoreSessionRepository.class, () -> restoreSessions);
+            context.registerBean(BankSourceRegistryPort.class, () -> sourceRegistry);
+            context.registerBean(
+                    RestoreSourceCleanupTask.class,
+                    () -> new RestoreSourceCleanupTask(restoreSessions, sourceRegistry));
+            context.refresh();
 
-      TransactionTemplate transactions =
-          new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
-      RestoreSourceCleanupRequested event = new RestoreSourceCleanupRequested(sessionId);
+            TransactionTemplate transactions =
+                    new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            RestoreSourceCleanupRequested event = new RestoreSourceCleanupRequested(sessionId);
 
-      transactions.executeWithoutResult(ignored -> context.publishEvent(event));
+            transactions.executeWithoutResult(ignored -> context.publishEvent(event));
 
-      verify(sourceRegistry).purgeSourceDocumentVersions(userId, cleanupTargets);
-      verify(restoreSessions).save(org.mockito.ArgumentMatchers.any(RestoreSession.class));
+            verify(sourceRegistry).purgeSourceDocumentVersions(userId, cleanupTargets);
+            verify(restoreSessions).save(org.mockito.ArgumentMatchers.any(RestoreSession.class));
 
-      clearInvocations(restoreSessions, sourceRegistry);
-      transactions.executeWithoutResult(
-          status -> {
-            context.publishEvent(event);
-            status.setRollbackOnly();
-          });
+            clearInvocations(restoreSessions, sourceRegistry);
+            transactions.executeWithoutResult(
+                    status -> {
+                        context.publishEvent(event);
+                        status.setRollbackOnly();
+                    });
 
-      verify(sourceRegistry, never())
-          .purgeSourceDocumentVersions(
-              org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-      verify(restoreSessions, never()).save(org.mockito.ArgumentMatchers.any());
-    }
-  }
-
-  @Configuration
-  @EnableTransactionManagement
-  static class TransactionConfiguration {
-
-    /** Supplies a transaction manager that exercises real Spring synchronization callbacks. */
-    @org.springframework.context.annotation.Bean
-    PlatformTransactionManager transactionManager() {
-      return new TestTransactionManager();
-    }
-  }
-
-  static class TestTransactionManager extends AbstractPlatformTransactionManager {
-
-    @Override
-    protected Object doGetTransaction() {
-      return new Object();
+            verify(sourceRegistry, never())
+                    .purgeSourceDocumentVersions(
+                            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+            verify(restoreSessions, never()).save(org.mockito.ArgumentMatchers.any());
+        }
     }
 
-    @Override
-    protected void doBegin(Object transaction, TransactionDefinition definition) {}
+    @Configuration
+    @EnableTransactionManagement
+    static class TransactionConfiguration {
 
-    @Override
-    protected void doCommit(DefaultTransactionStatus status) {}
+        /** Supplies a transaction manager that exercises real Spring synchronization callbacks. */
+        @org.springframework.context.annotation.Bean
+        PlatformTransactionManager transactionManager() {
+            return new TestTransactionManager();
+        }
+    }
 
-    @Override
-    protected void doRollback(DefaultTransactionStatus status) {}
-  }
+    static class TestTransactionManager extends AbstractPlatformTransactionManager {
+
+        @Override
+        protected Object doGetTransaction() {
+            return new Object();
+        }
+
+        @Override
+        protected void doBegin(Object transaction, TransactionDefinition definition) {}
+
+        @Override
+        protected void doCommit(DefaultTransactionStatus status) {}
+
+        @Override
+        protected void doRollback(DefaultTransactionStatus status) {}
+    }
 }

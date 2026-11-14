@@ -15,62 +15,67 @@ import org.springframework.stereotype.Component;
 @Component
 public class ExportFileStorage {
 
-  private final Path baseStorageDir;
+    private final Path baseStorageDir;
 
-  /** Initializes the storage directory from configuration. */
-  public ExportFileStorage(
-      @Value("${kakeibo.export.storage-dir:./runtime/exports}") String storageDir) {
-    this.baseStorageDir = Paths.get(storageDir).toAbsolutePath().normalize();
-    try {
-      Files.createDirectories(this.baseStorageDir);
-    } catch (IOException ex) {
-      throw new IllegalStateException(
-          "Failed to initialize export storage directory at: " + storageDir, ex);
+    /** Initializes the storage directory from configuration. */
+    public ExportFileStorage(
+            @Value("${kakeibo.export.storage-dir:./runtime/exports}") String storageDir) {
+        this.baseStorageDir = Paths.get(storageDir).toAbsolutePath().normalize();
+        try {
+            Files.createDirectories(this.baseStorageDir);
+        } catch (IOException ex) {
+            throw new IllegalStateException(
+                    "Failed to initialize export storage directory at: " + storageDir, ex);
+        }
     }
-  }
 
-  /** Resolves and returns the full Path for a specific job and filename. */
-  public Path resolvePath(UUID jobId, String filename) {
-    return baseStorageDir.resolve(jobId.toString() + "_" + filename);
-  }
-
-  /** Opens an OutputStream to write the export payload for a job. */
-  public OutputStream openOutputStream(Path targetPath) throws IOException {
-    Path parent = targetPath.getParent();
-    if (parent != null) {
-      Files.createDirectories(parent);
+    /** Resolves and returns the full Path for a specific job and filename. */
+    public Path resolvePath(UUID jobId, String filename) {
+        return baseStorageDir.resolve(jobId.toString() + "_" + filename);
     }
-    return Files.newOutputStream(
-        targetPath,
-        StandardOpenOption.CREATE,
-        StandardOpenOption.TRUNCATE_EXISTING,
-        StandardOpenOption.WRITE);
-  }
 
-  /** Opens an InputStream to read a stored export file. */
-  public InputStream openInputStream(String filePath) throws IOException {
-    Path path = Paths.get(filePath);
-    if (!Files.exists(path)) {
-      throw new IllegalArgumentException("Export file does not exist: " + filePath);
+    /** Opens an OutputStream to write the export payload for a job. */
+    public OutputStream openOutputStream(Path targetPath) throws IOException {
+        Path parent = targetPath.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        return Files.newOutputStream(
+                targetPath,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING,
+                StandardOpenOption.WRITE);
     }
-    return Files.newInputStream(path, StandardOpenOption.READ);
-  }
 
-  /** Gets the byte size of a stored file. */
-  public long getFileSize(String filePath) throws IOException {
-    Path path = Paths.get(filePath);
-    return Files.size(path);
-  }
+    /**
+     * Opens an existing stored export file for reading.
+     *
+     * @throws IllegalArgumentException if {@code filePath} does not exist
+     * @throws IOException if opening the underlying file stream fails
+     */
+    public InputStream openInputStream(String filePath) throws IOException {
+        Path path = Paths.get(filePath);
+        if (!Files.exists(path)) {
+            throw new IllegalArgumentException("Export file does not exist: " + filePath);
+        }
+        return Files.newInputStream(path, StandardOpenOption.READ);
+    }
 
-  /** Deletes an export file if present. */
-  public boolean deleteIfExists(String filePath) {
-    if (filePath == null || filePath.isBlank()) {
-      return false;
+    /** Gets the byte size of a stored file. */
+    public long getFileSize(String filePath) throws IOException {
+        Path path = Paths.get(filePath);
+        return Files.size(path);
     }
-    try {
-      return Files.deleteIfExists(Paths.get(filePath));
-    } catch (IOException ex) {
-      return false;
+
+    /** Deletes an export file if present. */
+    public boolean deleteIfExists(String filePath) {
+        if (filePath == null || filePath.isBlank()) {
+            return false;
+        }
+        try {
+            return Files.deleteIfExists(Paths.get(filePath));
+        } catch (IOException ex) {
+            return false;
+        }
     }
-  }
 }

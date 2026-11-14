@@ -25,56 +25,59 @@ import org.mockito.ArgumentCaptor;
 
 class RestoreSourceCleanupTaskTest {
 
-  private RestoreSessionRepository restoreSessions;
-  private BankSourceRegistryPort sourceRegistry;
-  private RestoreSourceCleanupTask cleanupTask;
+    private static final int CLEANUP_RETRY_BATCH_SIZE = 50;
 
-  @BeforeEach
-  void setUp() {
-    restoreSessions = mock(RestoreSessionRepository.class);
-    sourceRegistry = mock(BankSourceRegistryPort.class);
-    cleanupTask = new RestoreSourceCleanupTask(restoreSessions, sourceRegistry);
-  }
+    private RestoreSessionRepository restoreSessions;
+    private BankSourceRegistryPort sourceRegistry;
+    private RestoreSourceCleanupTask cleanupTask;
 
-  @Test
-  void cleanupFailureRemainsPendingAndScheduledRetryCommitsSession() throws Exception {
-    UUID userId = UUID.randomUUID();
-    UUID sessionId = UUID.randomUUID();
-    Map<String, String> cleanupTargets = Map.of("stale-doc", "1785542400000|COMMITTED");
-    RestoreSession session =
-        pendingSession(sessionId, userId)
-            .markCleanupPending(RestoreStrategy.CLEAN_RESTORE, cleanupTargets);
+    @BeforeEach
+    void setUp() {
+        restoreSessions = mock(RestoreSessionRepository.class);
+        sourceRegistry = mock(BankSourceRegistryPort.class);
+        cleanupTask = new RestoreSourceCleanupTask(restoreSessions, sourceRegistry);
+    }
 
-    when(restoreSessions.findById(sessionId)).thenReturn(Optional.of(session));
-    when(restoreSessions.findCleanupPendingSessions(50)).thenReturn(List.of(session));
-    doThrow(new IllegalStateException("Mongo unavailable"))
-        .doNothing()
-        .when(sourceRegistry)
-        .purgeSourceDocumentVersions(userId, cleanupTargets);
+    @Test
+    void cleanupFailureRemainsPendingAndScheduledRetryCommitsSession() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        Map<String, String> cleanupTargets = Map.of("stale-doc", "1785542400000|COMMITTED");
+        RestoreSession session =
+                pendingSession(sessionId, userId)
+                        .markCleanupPending(RestoreStrategy.CLEAN_RESTORE, cleanupTargets);
 
-    cleanupTask.handleCleanupRequested(new RestoreSourceCleanupRequested(sessionId));
-    verify(restoreSessions, never()).save(any());
+        when(restoreSessions.findById(sessionId)).thenReturn(Optional.of(session));
+        when(restoreSessions.findCleanupPendingSessions(CLEANUP_RETRY_BATCH_SIZE))
+                .thenReturn(List.of(session));
+        doThrow(new IllegalStateException("Mongo unavailable"))
+                .doNothing()
+                .when(sourceRegistry)
+                .purgeSourceDocumentVersions(userId, cleanupTargets);
 
-    cleanupTask.runCleanupRetries();
+        cleanupTask.handleCleanupRequested(new RestoreSourceCleanupRequested(sessionId));
+        verify(restoreSessions, never()).save(any());
 
-    ArgumentCaptor<RestoreSession> saved = ArgumentCaptor.forClass(RestoreSession.class);
-    verify(restoreSessions).save(saved.capture());
-    assertThat(saved.getValue().status()).isEqualTo(RestoreStatus.COMMITTED);
-    assertThat(saved.getValue().completedAt()).isNotNull();
-  }
+        cleanupTask.runCleanupRetries();
 
-  private RestoreSession pendingSession(UUID sessionId, UUID userId) {
-    return new RestoreSession(
-        sessionId,
-        userId,
-        RestoreStrategy.CLEAN_RESTORE,
-        RestoreStatus.CLEANUP_PENDING,
-        "{}",
-        "{}",
-        "/tmp/backup.zip",
-        null,
-        OffsetDateTime.now(),
-        null,
-        OffsetDateTime.now().minusMinutes(1));
-  }
+        ArgumentCaptor<RestoreSession> saved = ArgumentCaptor.forClass(RestoreSession.class);
+        verify(restoreSessions).save(saved.capture());
+        assertThat(saved.getValue().status()).isEqualTo(RestoreStatus.COMMITTED);
+        assertThat(saved.getValue().completedAt()).isNotNull();
+    }
+
+    private RestoreSession pendingSession(UUID sessionId, UUID userId) {
+        return new RestoreSession(
+                sessionId,
+                userId,
+                RestoreStrategy.CLEAN_RESTORE,
+                RestoreStatus.CLEANUP_PENDING,
+                "{}",
+                "{}",
+                "/tmp/backup.zip",
+                null,
+                OffsetDateTime.now(),
+                null,
+                OffsetDateTime.now().minusMinutes(1));
+    }
 }
