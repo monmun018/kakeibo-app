@@ -9,13 +9,9 @@
 
 ## Các khoảng trống hiện tại
 
-### Dashboard vẫn mang tính beta
-- Dashboard hiện vẫn dựa nhiều vào hành vi kiểu mock trong frontend hiện tại.
-- Người dùng nên coi nó là chưa hoàn chỉnh so với các màn hình reporting.
-
-### Receipt OCR chưa sẵn sàng production
-- Luồng này đã được thiết kế và triển khai một phần.
-- Cấu hình OCR/parser mặc định trong codebase hiện tại vẫn còn mang tính placeholder.
+### Receipt OCR phụ thuộc cấu hình và kết quả kiểm chứng của release
+- Khả năng nhận dạng thực tế phụ thuộc OCR profile và dịch vụ được cấu hình. Cấu hình Spring mặc định dùng adapter `noop`, còn manifest production chọn `self-host` theo mặc định.
+- Khi đánh giá một release, kiểm tra profile và kết quả smoke hoặc acceptance của chính cấu hình được triển khai. Xem [hồ sơ kiểm chứng Receipt OCR](../../30_operations/receipt-ocr-validation/README.md).
 
 ### Độ bao phủ của PDF import chưa đầy đủ
 - Suica là profile được hỗ trợ rõ ràng nhất.
@@ -33,9 +29,9 @@
 - Một số kiểm tra tích hợp, idempotency, concurrency, và migration quan trọng vẫn còn thiếu hoặc chưa đầy đủ.
 
 ## Cần xác nhận
-- Có nên tiếp tục để hành vi mock của dashboard xuất hiện trong tài liệu sản phẩm hay chuyển nó sang release note nội bộ.
 - Có nên mô tả import theo bề mặt người dùng là chỉ hỗ trợ Suica trong giai đoạn hiện tại hay không.
 
 ## Tài liệu liên quan
+- [Dashboard và dữ liệu tổng quan](../../20_engineering/frontend/dashboard-actionable-overview-spec.md)
 - [capability-map.md](../domain/capability-map.md)
 - [receipt-and-imports-technical-debt.md](../../20_engineering/backend/receipt-and-imports-technical-debt.md)

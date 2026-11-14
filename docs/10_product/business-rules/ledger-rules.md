@@ -15,7 +15,7 @@
 
 ### Số dư đầu kỳ
 - Một account mới có thể được khởi tạo với opening balance.
-- Giá trị này phải được coi là một ledger event, không phải chỉnh trực tiếp vào trường balance.
+- Opening balance là baseline của account tại ngày hiệu lực. Số dư hiện tại được tính từ baseline và tác động của các giao dịch ledger. Thao tác thiết lập baseline không tạo giao dịch thu hoặc chi.
 
 ### Thay đổi số dư thủ công
 - Việc hiệu chỉnh thủ công nên được biểu diễn bằng adjustment transaction.
@@ -33,7 +33,7 @@
 - Category dạng income không nên dùng cho expense entry.
 - Category dạng expense không nên dùng cho income entry.
 
-### Các luồng nhạy cảm exactly-once
+### Chống tạo trùng khi retry
 - Các thao tác kiểu confirm như xác nhận receipt draft hoặc gửi command cần tránh tạo trùng dữ liệu tài chính.
 - Idempotency và transaction safety là bắt buộc ở các luồng người dùng có thể retry.
 

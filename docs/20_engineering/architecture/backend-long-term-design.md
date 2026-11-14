@@ -59,7 +59,7 @@ Read thông thường dùng dữ liệu đã commit trên primary để giữ re
 
 ## Guardrail
 
-Architecture checks bảo vệ các điều sau:
+Các mục tiêu để bổ sung và duy trì architecture checks gồm:
 
 - module khác không truy cập persistence nội bộ của module sở hữu;
 - application/controller không bypass boundary đã công bố;

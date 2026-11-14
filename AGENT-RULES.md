@@ -4,22 +4,18 @@
 
 This policy defines orchestration behavior for cross-provider coding work. It is portable: it does not define this repository's domain model, architecture, language, framework, branch strategy, or hosting provider.
 
-For this repository, the GitHub Issue and its Kakeibo Project item are the workflow source of truth. The Issue records scope, decisions, progress, verification, and risks; the Project status records the lifecycle state. Codex Desktop is the primary architect, orchestrator, verifier, and reviewer. Antigravity, invoked through `tools/agy-worker`, is an optional bounded implementation path; Codex may implement directly or use native skills when that is the clearest or safest route. Codex owns the final technical judgment and decides completion. A `WorkerResult.status` of `succeeded` means the external worker completed its invocation; it is **not** evidence that the task is complete or correct.
+Section 2 covers the Kakeibo Issue and Project workflow. The worker instructions apply when delegating to Antigravity through `tools/agy-worker`. Codex may implement directly or use native skills. Codex owns the final review and verifies the actual diff and test results independently of the worker's exit status.
 
 Repository and project instructions remain authoritative for project conventions. Apply instructions conceptually in this order: user requirements and safety constraints; applicable repository/project instructions; then this orchestration policy. Where this policy conflicts with a project-specific architecture or convention, follow the project-specific instruction and retain this policy's verification and isolation gates where possible.
 
 ## 2. Issue and Project lifecycle
 
-Every non-trivial change follows this lifecycle, with the Issue and Kakeibo Project kept synchronized:
+1. Select or create an Issue that records the change's scope and acceptance criteria. Add it to the Kakeibo Project and set it to `In progress` when implementation starts.
+2. Record decisions, blockers, and material scope or risk changes on that Issue. Link to the PR or CI run when it already contains the evidence.
+3. Open a PR with `Closes #<issue-number>`. Include verification results and any relevant migration, configuration, and rollout impact. Set the Project item to `In review` when the PR is ready for review.
+4. After merge, verify that the linked Issue is closed and the Project item is `Done`. If automation misses either transition, synchronize it after confirming the merged result.
 
-1. Select or create the GitHub Issue that defines the work. Confirm its acceptance criteria, prohibited changes, and verification commands.
-2. Add the Issue to the Kakeibo Project and set the item to `In progress` before implementation begins.
-3. Implement in the approved isolated worktree, either directly in Codex, with native skills, or through the optional bounded worker path.
-4. Record meaningful progress on the Issue. At minimum, each progress comment includes `Status`, `Changes`, `Verification`, and `Risks/Blockers` (use `None` when there are none).
-5. Prepare and open a pull request that references the Issue with the exact closing syntax `Closes #<issue-number>`; when the PR is opened or review is requested, set the Project item to `In review`.
-6. After merge, confirm the Issue is closed by the pull request and set the Project item to `Done` (or the repository's equivalent completed status). If the Issue did not close automatically, close it after confirming the merged result.
-
-Every workflow milestone and every material change must be logged on the corresponding GitHub Issue, including status transitions, implementation progress, verification, review findings, fixes, blockers, and merge/closure confirmation. Issue #106 is the current record for this workflow. At minimum, each such Issue comment includes `Status`, `Changes`, `Verification`, and `Risks/Blockers` (use `None` when there are none). The Project status must not be used as a substitute for Issue detail, and chat or worker output must not become a competing source of truth. When implementation is blocked, document the blocker in the Issue and leave the Project item in the status that accurately reflects the work.
+[#106](https://github.com/monmun018/kakeibo-app/issues/106) records the introduction of this workflow. Track current changes on their corresponding Issues.
 
 ## 3. Role ownership
 
@@ -35,11 +31,11 @@ The optional worker MUST NOT be assigned unresolved architecture, ambiguous requ
 
 ## 4. Delegation decision
 
-For every meaningful production-code change, Codex MUST choose an explicit implementation path: direct Codex work, a native skill, or the optional worker. Use the worker when the desired end state, boundaries, and verification are clear and delegation provides useful leverage. Good bounded jobs include implementing an approved service, moving a defined package mapping, repetitive API migration, mapper/repository implementation, known caller updates, a bounded endpoint, straightforward tests, and concrete review fixes.
+Use the optional worker when the desired end state, boundaries, and verification are clear and delegation provides useful leverage. Good bounded jobs include implementing an approved service, moving a defined package mapping, repetitive API migration, mapper/repository implementation, known caller updates, a bounded endpoint, straightforward tests, and concrete review fixes.
 
 Keep work with Codex until ambiguity is resolved when it concerns architecture, unclear requirements, domain invariants, security, transaction boundaries, distributed consistency, cross-context contracts, or debugging with an unknown root cause.
 
-Codex MAY implement directly for any task whose ownership, risk, or size makes that appropriate, including a genuinely small edit, emergency containment, a task unsafe to expose to the worker, work requiring unavailable worker capabilities, or when delegation overhead exceeds implementation cost. Native skills are also valid when they fit the task. For non-trivial direct production work, record the reason in the Issue comment or task report.
+Codex may implement directly whenever that fits the scope, risk, and available tools.
 
 ## 5. Task decomposition rules
 
@@ -74,7 +70,7 @@ If a preflight item fails, Codex MUST diagnose or obtain the needed decision bef
 
 ## 7. Git worktree lifecycle
 
-Writer agents MUST use a dedicated disposable Git worktree. Codex and Antigravity MUST NEVER concurrently write the same worktree.
+Give each delegated writer a dedicated Git worktree. Use the worktree requested by the user or isolate direct work when the active checkout has unrelated edits. Allow one writer per worktree.
 
 1. Record the current branch and baseline commit.
 2. Create a collision-safe temporary branch/worktree, for example:
@@ -209,7 +205,7 @@ Antigravity is an external worker, not a native Codex subagent. Native Codex age
 
 When tools and environment permit, Codex SHOULD orchestrate end-to-end without requiring the user to relay prompts or results. Interrupt the user only for a real decision, permission, credential, destructive action, or unresolved requirement. Routine retries and verification do not require manual relay.
 
-Completion reporting MUST state what was delegated, worker result, verification run, important review findings, fixes applied, final status, and remaining risks/unverified areas.
+Report verification, important findings, and remaining risks or coverage gaps. Include the worker result when a worker was used.
 
 ## 20. Definition of done
 
@@ -250,15 +246,14 @@ Absent a project value, use safe generic defaults: explicit worktree, no invente
 
 ## 23. Anti-patterns
 
-Do not: have Codex immediately code a large delegable change; let Antigravity choose architecture from ambiguity; share the main worktree; trust worker success without verification/review; blindly retry; send full chat transcripts; parse raw conversation instead of the wrapper contract; merge without diff review; treat worktrees as security sandboxes; make users relay routine messages; delegate giant vague refactors; or let worker cost/model decisions alter domain architecture.
+Do not: let Antigravity choose architecture from ambiguity; share the main worktree; trust worker success without verification/review; blindly retry; send full chat transcripts; parse raw conversation instead of the wrapper contract; merge without diff review; treat worktrees as security sandboxes; make users relay routine messages; delegate giant vague refactors; or let worker cost/model decisions alter domain architecture.
 
 ## 24. Minimal AGENTS.md integration
 
 ```md
 ## Cross-agent orchestration
 
-Before non-trivial implementation work, read and follow `./AGENT-RULES.md`.
-This repository's `AGENTS.md` and other project-specific instructions remain authoritative.
-For conflicts involving project architecture, conventions, or verification, follow project-specific instructions.
-Use `AGENT-RULES.md` for provider orchestration and verification behavior; do not duplicate it here.
+Follow the Issue and Project lifecycle in `AGENT-RULES.md` for implementation.
+Use its worker instructions when delegating to an external worker.
+Project-specific architecture, conventions, and verification remain in `AGENTS.md`.
 ```
