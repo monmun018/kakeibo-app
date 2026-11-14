@@ -187,7 +187,15 @@ public class CsvImportCommandService {
     }
 
     /**
-     * Commits valid transaction rows to the Ledger and isolates invalid rows into an Error Report.
+     * Parses the uploaded CSV payload, records valid rows in Ledger transactions within a single
+     * transaction, and collects row-level failures into an optional error report.
+     *
+     * <p>When {@code unmatchedStrategy} is {@code AUTO_CREATE}, missing accounts and categories are
+     * created via {@link AccountCommandService#createAccount} and {@link CategoryCommandService} and
+     * exceptions from reference creation or payload reading propagate and roll back the session
+     * transaction. Failures thrown while recording individual Ledger entries or transfers are caught
+     * and recorded in {@code invalidRows}. Generating {@code error_report.csv} is best effort: if
+     * writing the report fails, commit completion proceeds with {@code hasErrorReport=false}.
      */
     @Transactional
     public CommitResult commitImport(UUID userId, UUID sessionId) {
@@ -323,6 +331,13 @@ public class CsvImportCommandService {
         }
     }
 
+    /**
+     * Resolves the source account ID for {@code row}, falling back to {@code fallbackAccount} when
+     * the account name is blank or missing after lookup. When {@code unmatchedStrategy} is {@code
+     * AUTO_CREATE}, creates the account via {@link AccountCommandService#createAccount} and stores
+     * it in {@code accountsByName}. Returns {@code null} and appends a validation failure to {@code
+     * invalidRows} when no account can be resolved.
+     */
     private UUID resolveSourceAccountId(
             UUID userId,
             CsvImportSession session,
@@ -343,7 +358,7 @@ public class CsvImportCommandService {
         }
         if (session.unmatchedStrategy() == UnmatchedFieldStrategy.AUTO_CREATE) {
             var created =
-                    accountCommands.create(
+                    accountCommands.createAccount(
                             new CreateAccountCommand(
                                     userId,
                                     row.accountName().trim(),
@@ -362,6 +377,12 @@ public class CsvImportCommandService {
         return null;
     }
 
+    /**
+     * Resolves the destination account ID required for transfer rows. When {@code unmatchedStrategy}
+     * is {@code AUTO_CREATE}, creates the destination account and caches it in {@code
+     * accountsByName}. Returns {@code null} and appends a failure to {@code invalidRows} if the
+     * target account name is blank or cannot be matched without auto-creation.
+     */
     private UUID resolveTransferTargetAccountId(
             UUID userId,
             CsvImportSession session,
@@ -379,7 +400,7 @@ public class CsvImportCommandService {
         }
         if (session.unmatchedStrategy() == UnmatchedFieldStrategy.AUTO_CREATE) {
             var created =
-                    accountCommands.create(
+                    accountCommands.createAccount(
                             new CreateAccountCommand(
                                     userId,
                                     row.toAccountName().trim(),
@@ -396,6 +417,13 @@ public class CsvImportCommandService {
         return null;
     }
 
+    /**
+     * Resolves a category ID for non-transfer rows, caching auto-created categories in {@code
+     * categoriesByName}. Returns {@code null} as an accepted absence for transfer rows or blank
+     * category names without modifying {@code invalidRows}; returns {@code null} and appends an
+     * error to {@code invalidRows} only when a non-blank category fails lookup, cannot be
+     * auto-created, and {@code session.targetCategoryId()} is unset.
+     */
     private UUID resolveCategoryId(
             UUID userId,
             CsvImportSession session,

@@ -200,6 +200,9 @@ public class TransactionCommandService
                         PostingStatus.POSTED,
                         now);
         Transaction saved = transactions.save(transaction);
+        if (command.source() != null) {
+            sources.upsert(saved.id(), defaultSourceTimes(command.source(), now));
+        }
         balances.apply(saved.balanceImpact(), now);
         publishReportRebuild(command.userId(), saved.transactionDate());
         return commandLog.record(command.userId(), "RECORD_TRANSFER", commandKey, saved.id(), now);
@@ -332,8 +335,31 @@ public class TransactionCommandService
                 userId, transactionId, null, rawDate, rawAmount, baseType, rawCounterparty, rawDescription);
     }
 
+    /** {@inheritDoc} */
+    @Override
+    @Transactional
+    public UUID resetImportedTransaction(ResetImportedTransactionCommand command) {
+        return resetTransactionFromSource(
+                command.userId(),
+                command.transactionId(),
+                command.sourceAccountId(),
+                command.transactionDate(),
+                command.amount(),
+                command.baseType(),
+                command.counterpartyName(),
+                command.description());
+    }
+
     /**
-     * Restores source-controlled fields and optionally moves the transaction to its source account.
+     * Restores source-controlled fields of an imported transaction, optionally moves it back to
+     * {@code sourceAccountId}, and resets its source mode to {@code STRICT}.
+     *
+     * <p>When {@code baseType} is {@code INCOME}, the transaction becomes an income entry keeping its
+     * existing category only if it is an owned {@code INCOME} category. Otherwise, an existing
+     * {@code TRANSFER} stays a transfer only when its destination account differs from the restored
+     * source account and shares the same currency; in all other cases it is normalized to an {@code
+     * EXPENSE}, retaining its category only if it is an owned {@code EXPENSE} category. Any non-blank
+     * user note is preserved; otherwise {@code rawDescription} is used.
      */
     @Transactional
     public UUID resetTransactionFromSource(
@@ -370,62 +396,12 @@ public class TransactionCommandService
         }
         OffsetDateTime now = OffsetDateTime.now(clock);
 
-        TransactionType targetType;
-        UUID targetToAccountId = null;
-        Currency targetToAccountCurrency = null;
-        UUID targetCategoryId = null;
-        CategoryType targetCategoryType = null;
-
-        if (baseType == TransactionType.INCOME) {
-            targetType = TransactionType.INCOME;
-            targetToAccountId = null;
-            targetToAccountCurrency = null;
-            if (current.categoryId() != null) {
-                Optional<Category> catOpt = categories.findOwned(userId, current.categoryId());
-                if (catOpt.isPresent() && catOpt.get().type() == CategoryType.INCOME) {
-                    targetCategoryId = current.categoryId();
-                    targetCategoryType = CategoryType.INCOME;
-                }
-            }
-        } else {
-            if (current.type() == TransactionType.TRANSFER
-                    && current.toAccountId() != null
-                    && !current.toAccountId().equals(restoredAccountId)) {
-                targetType = TransactionType.TRANSFER;
-                targetToAccountId = current.toAccountId();
-                WalletAccount targetAccount = accounts.requireOwned(userId, targetToAccountId);
-                if (targetAccount.isArchived()) {
-                    throw new AccountArchivedException(targetAccount.id());
-                }
-                if (targetAccount.currency() == account.currency()) {
-                    targetToAccountCurrency = targetAccount.currency();
-                    targetCategoryId = null;
-                    targetCategoryType = null;
-                } else {
-                    targetType = TransactionType.EXPENSE;
-                    targetToAccountId = null;
-                    targetToAccountCurrency = null;
-                    if (current.categoryId() != null) {
-                        Optional<Category> catOpt = categories.findOwned(userId, current.categoryId());
-                        if (catOpt.isPresent() && catOpt.get().type() == CategoryType.EXPENSE) {
-                            targetCategoryId = current.categoryId();
-                            targetCategoryType = CategoryType.EXPENSE;
-                        }
-                    }
-                }
-            } else {
-                targetType = TransactionType.EXPENSE;
-                targetToAccountId = null;
-                targetToAccountCurrency = null;
-                if (current.categoryId() != null) {
-                    Optional<Category> catOpt = categories.findOwned(userId, current.categoryId());
-                    if (catOpt.isPresent() && catOpt.get().type() == CategoryType.EXPENSE) {
-                        targetCategoryId = current.categoryId();
-                        targetCategoryType = CategoryType.EXPENSE;
-                    }
-                }
-            }
-        }
+        ResetTarget target = resolveResetTarget(userId, current, account, baseType);
+        TransactionType targetType = target.type();
+        UUID targetToAccountId = target.toAccountId();
+        Currency targetToAccountCurrency = target.toAccountCurrency();
+        UUID targetCategoryId = target.categoryId();
+        CategoryType targetCategoryType = target.categoryType();
 
         String preservedNote =
                 current.note() != null && !current.note().isBlank() ? current.note() : rawDescription;
@@ -725,7 +701,7 @@ public class TransactionCommandService
                 .orElseThrow(() -> new NotFoundException("Category not found"));
     }
 
-    /** Fills absent source observation timestamps from the accepted Ledger timestamp. */
+    /** Fills absent source observation timestamps while preserving extended provenance fields. */
     private TransactionSource defaultSourceTimes(
             TransactionSource source, OffsetDateTime acceptedAt) {
         return new TransactionSource(
@@ -740,22 +716,22 @@ public class TransactionCommandService
                 source.dedupeKey(),
                 source.rawPayloadJson(),
                 source.firstSeenAt() != null ? source.firstSeenAt() : acceptedAt,
-                source.lastSeenAt() != null ? source.lastSeenAt() : acceptedAt);
+                source.lastSeenAt() != null ? source.lastSeenAt() : acceptedAt,
+                source.providerCode(),
+                source.sourceDocumentRef(),
+                source.sourceMode());
     }
 
     /** Emits a budget impact event if the transaction is an expense with an associated category. */
     private void emitBudgetImpactIfExpense(Transaction transaction, OffsetDateTime occurredAt) {
-        // Step 1: Verify transaction qualifies as an expense with a category
         if (transaction.type() != TransactionType.EXPENSE || transaction.categoryId() == null) {
             return;
         }
 
-        // Step 2: Extract formatted YearMonth and construct affected period list
         String month = YearMonth.from(transaction.transactionDate()).toString();
         List<AffectedBudgetPeriodV1> periods =
                 List.of(new AffectedBudgetPeriodV1(transaction.categoryId(), month));
 
-        // Step 3: Append the versioned integration event
         events.append(
                 new TransactionBudgetImpactChangedV1(
                         ids.generate(), transaction.id(), transaction.userId(), periods, occurredAt));
@@ -767,7 +743,6 @@ public class TransactionCommandService
      */
     private void emitBudgetImpactOnUpdate(
             Transaction current, Transaction updated, OffsetDateTime occurredAt) {
-        // Step 1: Collect eligible expense category periods from before and after update
         List<AffectedBudgetPeriodV1> periods = new ArrayList<>();
         if (current.type() == TransactionType.EXPENSE && current.categoryId() != null) {
             periods.add(
@@ -780,12 +755,10 @@ public class TransactionCommandService
                             updated.categoryId(), YearMonth.from(updated.transactionDate()).toString()));
         }
 
-        // Step 2: Skip event emission if neither side affected any expense budget
         if (periods.isEmpty()) {
             return;
         }
 
-        // Step 3: Compute deterministic de-duplicated sorted union
         List<AffectedBudgetPeriodV1> sortedUnique =
                 periods.stream()
                         .distinct()
@@ -794,11 +767,69 @@ public class TransactionCommandService
                                         .thenComparing(AffectedBudgetPeriodV1::month))
                         .toList();
 
-        // Step 4: Append the versioned integration event
         events.append(
                 new TransactionBudgetImpactChangedV1(
                         ids.generate(), updated.id(), updated.userId(), sortedUnique, occurredAt));
     }
+
+    /** Resolves target type, transfer destination, and compatible category when resetting a source transaction. */
+    private ResetTarget resolveResetTarget(
+            UUID userId,
+            Transaction current,
+            WalletAccount restoredAccount,
+            TransactionType baseType) {
+        if (baseType == TransactionType.INCOME) {
+            UUID incomeCategoryId =
+                    resolveCompatibleCategoryId(userId, current.categoryId(), CategoryType.INCOME);
+            return new ResetTarget(
+                    TransactionType.INCOME,
+                    null,
+                    null,
+                    incomeCategoryId,
+                    incomeCategoryId != null ? CategoryType.INCOME : null);
+        }
+
+        if (current.type() == TransactionType.TRANSFER
+                && current.toAccountId() != null
+                && !current.toAccountId().equals(restoredAccount.id())) {
+            WalletAccount targetAccount = accounts.requireOwned(userId, current.toAccountId());
+            if (targetAccount.isArchived()) {
+                throw new AccountArchivedException(targetAccount.id());
+            }
+            if (targetAccount.currency() == restoredAccount.currency()) {
+                return new ResetTarget(
+                        TransactionType.TRANSFER, targetAccount.id(), targetAccount.currency(), null, null);
+            }
+        }
+
+        UUID expenseCategoryId =
+                resolveCompatibleCategoryId(userId, current.categoryId(), CategoryType.EXPENSE);
+        return new ResetTarget(
+                TransactionType.EXPENSE,
+                null,
+                null,
+                expenseCategoryId,
+                expenseCategoryId != null ? CategoryType.EXPENSE : null);
+    }
+
+    /** Retains {@code categoryId} only when it is owned by {@code userId} and matches {@code expectedType}. */
+    private UUID resolveCompatibleCategoryId(UUID userId, UUID categoryId, CategoryType expectedType) {
+        if (categoryId == null) {
+            return null;
+        }
+        return categories
+                .findOwned(userId, categoryId)
+                .filter(category -> category.type() == expectedType)
+                .map(Category::id)
+                .orElse(null);
+    }
+
+    private record ResetTarget(
+            TransactionType type,
+            UUID toAccountId,
+            Currency toAccountCurrency,
+            UUID categoryId,
+            CategoryType categoryType) {}
 
     /**
      * Publishes an in-transaction event signaling that monthly reporting projections for the affected

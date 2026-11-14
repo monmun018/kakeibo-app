@@ -2,7 +2,6 @@ package kakeibo.contexts.identity.auth.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -19,15 +18,16 @@ import kakeibo.contexts.identity.auth.application.AuthCommandService.GoogleLogin
 import kakeibo.contexts.identity.auth.application.AuthCommandService.LoginCommand;
 import kakeibo.contexts.identity.auth.application.AuthCommandService.LogoutCommand;
 import kakeibo.contexts.identity.auth.application.AuthCommandService.RegisterCommand;
+import kakeibo.contexts.identity.user.application.UserRegisteredEvent;
 import kakeibo.contexts.identity.user.domain.DuplicateIdentityEmailException;
 import kakeibo.contexts.identity.user.domain.IdentityUser;
 import kakeibo.contexts.identity.user.domain.IdentityUserRepository;
-import kakeibo.contexts.ledger.category.application.DefaultCategoryProvisioner;
 import kakeibo.platform.security.GoogleIdTokenVerifier;
 import kakeibo.platform.security.GoogleIdTokenVerifier.GoogleIdentity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
+import org.springframework.context.ApplicationEventPublisher;
 
 class AuthCommandServiceTest {
 
@@ -37,8 +37,7 @@ class AuthCommandServiceTest {
     private static final UUID FAMILY_ID = UUID.fromString("90000000-0000-0000-0000-000000000009");
 
     private final IdentityUserRepository identityUserRepository = mock(IdentityUserRepository.class);
-    private final DefaultCategoryProvisioner defaultCategoryProvisioner =
-            mock(DefaultCategoryProvisioner.class);
+    private final ApplicationEventPublisher applicationEvents = mock(ApplicationEventPublisher.class);
     private final PasswordHasher passwordEncoder = mock(PasswordHasher.class);
     private final GoogleIdTokenVerifier googleIdTokenVerifier = mock(GoogleIdTokenVerifier.class);
     private final RefreshTokenRotationService refreshTokenRotationService =
@@ -52,7 +51,7 @@ class AuthCommandServiceTest {
         authCommandService =
                 new AuthCommandService(
                         identityUserRepository,
-                        defaultCategoryProvisioner,
+                        applicationEvents,
                         passwordEncoder,
                         googleIdTokenVerifier,
                         refreshTokenRotationService,
@@ -110,7 +109,7 @@ class AuthCommandServiceTest {
         assertThat(result.accessTokenExpiresAt()).isEqualTo(ACCESS_EXPIRES_AT);
         assertThat(result.refreshTokenExpiresAt()).isEqualTo(REFRESH_EXPIRES_AT);
         verify(identityUserRepository, never()).save(any());
-        verify(defaultCategoryProvisioner, never()).provisionDefaults(any(), any());
+        verify(applicationEvents, never()).publishEvent(any());
     }
 
     @Test
@@ -150,7 +149,7 @@ class AuthCommandServiceTest {
 
         assertThat(result.accessToken()).isEqualTo("access-token");
         verify(identityUserRepository).save(any(IdentityUser.class));
-        verify(defaultCategoryProvisioner, never()).provisionDefaults(any(), any());
+        verify(applicationEvents, never()).publishEvent(any());
     }
 
     @Test
@@ -178,7 +177,64 @@ class AuthCommandServiceTest {
                 authCommandService.googleLogin(new GoogleLoginCommand("google-id-token", "ja"));
 
         assertThat(result.accessToken()).isEqualTo("access-token");
-        verify(defaultCategoryProvisioner).provisionDefaults(eq(userId), eq("ja"));
+        verify(applicationEvents).publishEvent(new UserRegisteredEvent(userId, "ja"));
+    }
+
+    @Test
+    void registerPublishesUserRegisteredEventBeforeTokenIssuance() {
+        UUID userId = UUID.randomUUID();
+        IdentityUser createdUser =
+                new IdentityUser(
+                        userId,
+                        "new@example.com",
+                        "New User",
+                        "hashed",
+                        null,
+                        "USER",
+                        "VND",
+                        OffsetDateTime.now(),
+                        OffsetDateTime.now());
+        when(identityUserRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
+        when(passwordEncoder.hash("password123")).thenReturn("hashed");
+        when(identityUserRepository.save(any())).thenReturn(createdUser);
+
+        AuthResult result =
+                authCommandService.register(
+                        new RegisterCommand("New@Example.com", "password123", "New User", "vi", "127.0.0.1"));
+
+        assertThat(result.userId()).isEqualTo(userId);
+        verify(applicationEvents).publishEvent(new UserRegisteredEvent(userId, "vi"));
+    }
+
+    @Test
+    void registrationAbortsWithoutIssuingTokensWhenUserRegisteredListenerFails() {
+        UUID userId = UUID.randomUUID();
+        IdentityUser createdUser =
+                new IdentityUser(
+                        userId,
+                        "new@example.com",
+                        "New User",
+                        "hashed",
+                        null,
+                        "USER",
+                        "VND",
+                        OffsetDateTime.now(),
+                        OffsetDateTime.now());
+        when(identityUserRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
+        when(passwordEncoder.hash("password123")).thenReturn("hashed");
+        when(identityUserRepository.save(any())).thenReturn(createdUser);
+        doThrow(new IllegalStateException("category provisioning failed"))
+                .when(applicationEvents)
+                .publishEvent(new UserRegisteredEvent(userId, "vi"));
+
+        assertThatThrownBy(
+                        () ->
+                                authCommandService.register(
+                                        new RegisterCommand(
+                                                "new@example.com", "password123", "New User", "vi", "127.0.0.1")))
+                .isExactlyInstanceOf(IllegalStateException.class);
+
+        verify(refreshTokenRotationService, never()).createFamily(any());
     }
 
     @Test

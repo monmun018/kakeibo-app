@@ -20,7 +20,8 @@ import kakeibo.contexts.imports.mail.application.port.GoogleVerificationClient;
 import kakeibo.contexts.imports.mail.application.port.VerificationCheckResult;
 import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
 import kakeibo.contexts.imports.mail.domain.run.ImportWindow;
-import kakeibo.contexts.ledger.account.domain.AccountRepository;
+import kakeibo.contexts.ledger.account.application.AccountQueryService;
+import kakeibo.contexts.ledger.account.application.AccountQueryService.AccountResult;
 import kakeibo.platform.config.MailImportProperties;
 import kakeibo.sharedkernel.domain.Currency;
 import org.slf4j.Logger;
@@ -36,6 +37,9 @@ public class MailConnectionCommandService {
     private static final Logger log = LoggerFactory.getLogger(MailConnectionCommandService.class);
     private static final char[] BASE32 = "ABCDEFGHJKMNPQRSTVWXYZ234567".toCharArray();
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\\\"]+");
+    private static final long MAX_VERIFICATION_MESSAGE_BYTES = 1_048_576L;
+    private static final long VERIFICATION_TTL_MINUTES = 10L;
+    private static final int ALIAS_LENGTH = 20;
 
     private final MailConnectionRepository connections;
     private final MailVerificationRepository verifications;
@@ -43,7 +47,7 @@ public class MailConnectionCommandService {
     private final GoogleVerificationClient googleVerificationClient;
     private final MailImportProperties properties;
     private final Clock clock;
-    private final AccountRepository accounts;
+    private final AccountQueryService accountQueries;
     private final SecureRandom random = new SecureRandom();
     private final EmailRoutingResolver routing = new EmailRoutingResolver();
 
@@ -56,14 +60,14 @@ public class MailConnectionCommandService {
             GoogleVerificationClient googleVerificationClient,
             MailImportProperties properties,
             Clock clock,
-            AccountRepository accounts) {
+            AccountQueryService accountQueries) {
         this.connections = connections;
         this.verifications = verifications;
         this.inbox = inbox;
         this.googleVerificationClient = googleVerificationClient;
         this.properties = properties;
         this.clock = clock;
-        this.accounts = accounts;
+        this.accountQueries = accountQueries;
     }
 
     /** Creates a test-compatible workflow without account preference validation collaborators. */
@@ -98,31 +102,35 @@ public class MailConnectionCommandService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public VerificationCheckResult checkVerification(UUID userId) {
         enabled();
-        var c = current(userId);
-        String address = address(c.importId());
+        var connection = current(userId);
+        String address = address(connection.importId());
         var page =
-                inbox.search(new EmailSearchRequest(address, new ImportWindow(c.createdAt(), now()), null));
-        Optional<ExternalEmail> found = findEligibleRaw(page.externalMessageIds(), c, address);
-        if (found.isEmpty()) return new VerificationCheckResult(null, c.status(), false);
+                inbox.search(
+                        new EmailSearchRequest(address, new ImportWindow(connection.createdAt(), now()), null));
+        Optional<ExternalEmail> found = findEligibleRaw(page.externalMessageIds(), connection, address);
+        if (found.isEmpty()) {
+            return new VerificationCheckResult(null, connection.status(), false);
+        }
 
-        var e = found.orElseThrow();
-        var linkOpt = uri(e);
+        var verificationEmail = found.orElseThrow();
+        var linkOpt = uri(verificationEmail);
         if (linkOpt.isEmpty()) {
-            return new VerificationCheckResult(null, c.status(), false);
+            return new VerificationCheckResult(null, connection.status(), false);
         }
 
         URI link = linkOpt.get();
-        if (!trustedVerification(e, c)) {
+        if (!trustedVerification(verificationEmail, connection)) {
+            var evidence = verificationEmail.authenticationEvidence();
             log.warn(
                     "Verification email {} found for user {} but failed trust checks (sender={}, dkimPass={}, dmarcPass={}, dmarcAligned={}, ambiguous={})",
-                    e.externalMessageId(),
+                    verificationEmail.externalMessageId(),
                     userId,
-                    e.authenticationEvidence() != null ? e.authenticationEvidence().normalizedFrom() : null,
-                    e.authenticationEvidence() != null && e.authenticationEvidence().outerDkimPass(),
-                    e.authenticationEvidence() != null && e.authenticationEvidence().dmarcPass(),
-                    e.authenticationEvidence() != null && e.authenticationEvidence().dmarcAligned(),
-                    e.authenticationEvidence() == null || e.authenticationEvidence().identityAmbiguous());
-            return new VerificationCheckResult(null, c.status(), false);
+                    evidence != null ? evidence.normalizedFrom() : null,
+                    evidence != null && evidence.outerDkimPass(),
+                    evidence != null && evidence.dmarcPass(),
+                    evidence != null && evidence.dmarcAligned(),
+                    evidence == null || evidence.identityAmbiguous());
+            return new VerificationCheckResult(null, connection.status(), false);
         }
 
         if (!allowed(link)) {
@@ -130,34 +138,34 @@ public class MailConnectionCommandService {
                     "Verification link host '{}' for user {} is not allowed by redirect policy",
                     link.getHost(),
                     userId);
-            return new VerificationCheckResult(null, c.status(), false);
+            return new VerificationCheckResult(null, connection.status(), false);
         }
 
         boolean confirmed = googleVerificationClient.confirm(link);
         if (!confirmed) {
             log.warn("Google confirmation HTTP request failed for verification link: {}", link.getHost());
-            return new VerificationCheckResult(null, c.status(), false);
+            return new VerificationCheckResult(null, connection.status(), false);
         }
 
         // Persist verification session record for auditability
         verifications.recordVerificationIfCurrent(
-                c,
-                e.externalMessageId(),
-                e.internalDate(),
+                connection,
+                verificationEmail.externalMessageId(),
+                verificationEmail.internalDate(),
                 hash(link.toString()),
-                now().plusMinutes(10),
+                now().plusMinutes(VERIFICATION_TTL_MINUTES),
                 now());
 
         // Advance connection lifecycle directly to SETUP_READY
         connections.update(
                 new MailConnectionRepository.Connection(
-                        c.id(),
-                        c.userId(),
-                        c.importId(),
+                        connection.id(),
+                        connection.userId(),
+                        connection.importId(),
                         ConnectionStatus.SETUP_READY,
-                        c.createdAt(),
-                        c.rotatedAt(),
-                        c.defaultAccountId()));
+                        connection.createdAt(),
+                        connection.rotatedAt(),
+                        connection.defaultAccountId()));
 
         return new VerificationCheckResult(null, ConnectionStatus.SETUP_READY, true);
     }
@@ -222,14 +230,14 @@ public class MailConnectionCommandService {
         enabled();
         MailConnectionRepository.Connection current = current(userId);
         if (accountId != null) {
-            if (accounts == null) {
+            if (accountQueries == null) {
                 throw new IllegalStateException(
-                        "Account repository is required for default account updates");
+                        "Account query service is required for default account updates");
             }
-            try {
-                accounts.requireOwned(userId, accountId).assertSupports(Currency.JPY);
-            } catch (IllegalArgumentException exception) {
-                throw new MailImportAccountCurrencyMismatchException(exception);
+            AccountResult account = accountQueries.getOwned(userId, accountId);
+            if (!Currency.JPY.equals(account.currency())) {
+                throw new MailImportAccountCurrencyMismatchException(
+                        new IllegalArgumentException("Wallet currency must match transaction currency"));
             }
         }
         MailConnectionRepository.Connection updated =
@@ -254,8 +262,10 @@ public class MailConnectionCommandService {
     }
 
     private String alias() {
-        char[] value = new char[20];
-        for (int i = 0; i < 20; i++) value[i] = BASE32[random.nextInt(BASE32.length)];
+        char[] value = new char[ALIAS_LENGTH];
+        for (int i = 0; i < value.length; i++) {
+            value[i] = BASE32[random.nextInt(BASE32.length)];
+        }
         return new String(value);
     }
 
@@ -267,12 +277,16 @@ public class MailConnectionCommandService {
         if (!properties.isEnabled()) throw new MailImportFeatureDisabledException();
     }
 
-    private String address(String id) {
-        String m = properties.getMailboxAddress().trim();
-        int p = m.lastIndexOf('@');
-        if (p <= 0 || p == m.length() - 1)
+    private String address(String importId) {
+        String mailboxAddress = properties.getMailboxAddress().trim();
+        int atIndex = mailboxAddress.lastIndexOf('@');
+        if (atIndex <= 0 || atIndex == mailboxAddress.length() - 1) {
             throw new IllegalStateException("Mail Import is enabled but its mailbox address is invalid");
-        return m.substring(0, p) + "+" + id + m.substring(p);
+        }
+        return mailboxAddress.substring(0, atIndex)
+                + "+"
+                + importId
+                + mailboxAddress.substring(atIndex);
     }
 
     private Optional<URI> uri(ExternalEmail e) {
@@ -307,7 +321,7 @@ public class MailConnectionCommandService {
             ExternalEmailMetadata metadata,
             MailConnectionRepository.Connection connection,
             String address) {
-        return metadata.rawSizeBytes() <= 1_048_576L
+        return metadata.rawSizeBytes() <= MAX_VERIFICATION_MESSAGE_BYTES
                 && metadata.internalDate() != null
                 && metadata.internalDate().isAfter(connection.createdAt())
                 && routing.matches(metadata.normalizedDeliveryRecipients(), address);

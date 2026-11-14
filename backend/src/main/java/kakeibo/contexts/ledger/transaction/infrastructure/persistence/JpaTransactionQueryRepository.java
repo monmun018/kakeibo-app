@@ -4,10 +4,13 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import kakeibo.contexts.ledger.account.domain.AccountProvider;
 import kakeibo.contexts.ledger.transaction.application.TransactionQueryRepository;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.domain.Currency;
 import org.springframework.data.domain.PageRequest;
@@ -40,7 +43,7 @@ public final class JpaTransactionQueryRepository implements TransactionQueryRepo
     }
 
     @Override
-    public java.util.Optional<ReadTransactionRow> findById(UUID userId, UUID transactionId) {
+    public Optional<ReadTransactionRow> findById(UUID userId, UUID transactionId) {
         return transactions
                 .findByIdAndUserIdAndDeletedAtIsNull(transactionId, userId)
                 .map(
@@ -49,6 +52,45 @@ public final class JpaTransactionQueryRepository implements TransactionQueryRepo
                                     sources.findByTransactionId(tx.getId()).orElse(null);
                             return toRow(tx, sm);
                         });
+    }
+
+    @Override
+    public Optional<TransactionSource> findOwnedSource(UUID userId, UUID transactionId) {
+        return transactions
+                .findByIdAndUserIdAndDeletedAtIsNull(transactionId, userId)
+                .flatMap(tx -> sources.findByTransactionId(tx.getId()))
+                .map(JpaTransactionQueryRepository::toDomainSource);
+    }
+
+    @Override
+    public Optional<UUID> findTransactionIdBySourceDocumentRef(String sourceDocumentRef) {
+        return sources
+                .findFirstBySourceDocumentRef(sourceDocumentRef)
+                .map(entity -> entity.getTransaction().getId());
+    }
+
+    @Override
+    public Set<String> findReferencedSourceDocumentRefs(UUID userId) {
+        return sources.findReferencedSourceDocumentRefs(userId);
+    }
+
+    private static TransactionSource toDomainSource(TransactionSourceMetadataEntity entity) {
+        return new TransactionSource(
+                entity.getSourceType(),
+                entity.getProvider(),
+                entity.getProviderAccountRef(),
+                entity.getProviderTransactionId(),
+                entity.getProviderPendingId(),
+                entity.getImportSessionId(),
+                entity.getSourceFileHash(),
+                entity.getSourceRowHash(),
+                entity.getDedupeKey(),
+                entity.getRawPayloadJson(),
+                entity.getFirstSeenAt(),
+                entity.getLastSeenAt(),
+                entity.getProviderCode(),
+                entity.getSourceDocumentRef(),
+                entity.getSourceMode());
     }
 
     @Override

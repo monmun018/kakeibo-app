@@ -8,7 +8,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.sharedkernel.domain.Currency;
 import org.junit.jupiter.api.Test;
@@ -93,5 +96,21 @@ class TransactionQueryServiceTest {
                             assertThat(item.type()).isEqualTo(TransactionType.INCOME);
                             assertThat(item.amount()).isEqualByComparingTo("25");
                         });
+    }
+
+    @Test
+    void sourceQueriesDelegateToTransactionQueryRepository() {
+        UUID userId = UUID.randomUUID();
+        UUID txId = UUID.randomUUID();
+        TransactionSource expectedSource =
+                new TransactionSource((short) 101, "doc-123", (short) 2);
+        when(transactions.findOwnedSource(userId, txId)).thenReturn(Optional.of(expectedSource));
+        when(transactions.findTransactionIdBySourceDocumentRef("doc-123"))
+                .thenReturn(Optional.of(txId));
+        when(transactions.findReferencedSourceDocumentRefs(userId)).thenReturn(Set.of("doc-123"));
+
+        assertThat(queries.findOwnedSource(userId, txId)).contains(expectedSource);
+        assertThat(queries.findTransactionIdBySourceDocumentRef("doc-123")).contains(txId);
+        assertThat(queries.findReferencedSourceDocumentRefs(userId)).containsExactly("doc-123");
     }
 }

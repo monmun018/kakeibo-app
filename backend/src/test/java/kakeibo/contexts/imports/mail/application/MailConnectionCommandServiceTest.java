@@ -23,9 +23,9 @@ import kakeibo.contexts.imports.mail.application.port.ExternalEmailMetadata;
 import kakeibo.contexts.imports.mail.application.port.GoogleVerificationClient;
 import kakeibo.contexts.imports.mail.application.port.HeaderAuthenticationEvidence;
 import kakeibo.contexts.imports.mail.domain.connection.ConnectionStatus;
-import kakeibo.contexts.ledger.account.domain.AccountRepository;
+import kakeibo.contexts.ledger.account.application.AccountQueryService;
+import kakeibo.contexts.ledger.account.application.AccountQueryService.AccountResult;
 import kakeibo.contexts.ledger.account.domain.AccountType;
-import kakeibo.contexts.ledger.account.domain.WalletAccount;
 import kakeibo.platform.config.MailImportProperties;
 import kakeibo.sharedkernel.domain.Currency;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +41,7 @@ class MailConnectionCommandServiceTest {
     private final EmailInboxPort inbox = mock(EmailInboxPort.class);
     private final GoogleVerificationClient googleVerificationClient =
             mock(GoogleVerificationClient.class);
-    private final AccountRepository accounts = mock(AccountRepository.class);
+    private final AccountQueryService accountQueries = mock(AccountQueryService.class);
     private MailConnectionCommandService service;
 
     @BeforeEach
@@ -80,9 +80,7 @@ class MailConnectionCommandServiceTest {
         var connection = pendingConnection();
         when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(connection));
         when(inbox.search(ArgumentMatchers.any()))
-                .thenReturn(
-                        new EmailPage(
-                                List.of("gmail-id"), null));
+                .thenReturn(new EmailPage(List.of("gmail-id"), null));
         when(inbox.getMetadataBatch(List.of("gmail-id")))
                 .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
         when(inbox.getRawMessageBatch(List.of("gmail-id")))
@@ -132,9 +130,7 @@ class MailConnectionCommandServiceTest {
         var connection = pendingConnection();
         when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(connection));
         when(inbox.search(ArgumentMatchers.any()))
-                .thenReturn(
-                        new EmailPage(
-                                List.of("gmail-id"), null));
+                .thenReturn(new EmailPage(List.of("gmail-id"), null));
         when(inbox.getMetadataBatch(List.of("gmail-id")))
                 .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
         when(inbox.getRawMessageBatch(List.of("gmail-id")))
@@ -169,9 +165,7 @@ class MailConnectionCommandServiceTest {
         var connection = pendingConnection();
         when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(connection));
         when(inbox.search(ArgumentMatchers.any()))
-                .thenReturn(
-                        new EmailPage(
-                                List.of("gmail-id"), null));
+                .thenReturn(new EmailPage(List.of("gmail-id"), null));
         when(inbox.getMetadataBatch(List.of("gmail-id")))
                 .thenReturn(List.of(metadata(alias(), OffsetDateTime.parse("2026-08-08T23:00:00Z"))));
         when(inbox.getRawMessageBatch(List.of("gmail-id")))
@@ -233,7 +227,7 @@ class MailConnectionCommandServiceTest {
         UUID accountId = UUID.fromString("70000000-0000-0000-0000-000000000007");
         var connection = pendingConnection();
         when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(connection));
-        when(accounts.requireOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.JPY));
+        when(accountQueries.getOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.JPY));
 
         var result = serviceWithAccounts().updateDefaultAccount(USER_ID, accountId);
 
@@ -246,7 +240,7 @@ class MailConnectionCommandServiceTest {
     void updateDefaultAccountRejectsNonJpyAccount() {
         UUID accountId = UUID.fromString("70000000-0000-0000-0000-000000000007");
         when(connections.findCurrent(USER_ID)).thenReturn(Optional.of(pendingConnection()));
-        when(accounts.requireOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.VND));
+        when(accountQueries.getOwned(USER_ID, accountId)).thenReturn(account(accountId, Currency.VND));
 
         assertThatThrownBy(() -> serviceWithAccounts().updateDefaultAccount(USER_ID, accountId))
                 .isInstanceOf(MailImportAccountCurrencyMismatchException.class);
@@ -291,11 +285,11 @@ class MailConnectionCommandServiceTest {
                 googleVerificationClient,
                 properties,
                 Clock.fixed(Instant.parse("2026-08-09T00:00:00Z"), ZoneOffset.UTC),
-                accounts);
+                accountQueries);
     }
 
-    private WalletAccount account(UUID id, Currency currency) {
-        return new WalletAccount(
+    private AccountResult account(UUID id, Currency currency) {
+        return new AccountResult(
                 id,
                 USER_ID,
                 "Account",
