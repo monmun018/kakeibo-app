@@ -46,11 +46,13 @@ class AccountServiceWiringTest {
                     () -> mock(TransactionEvents.class));
             context.register(
                     AccountCommandService.class,
+                    AccountDeletionCommandService.class,
                     AccountQueryService.class,
                     JpaAccountUsage.class,
                     JpaAccountDeletionOperationRepository.class);
             context.refresh();
             assertThat(context.getBean(AccountCommandService.class)).isNotNull();
+            assertThat(context.getBean(AccountDeletionCommandService.class)).isNotNull();
             assertThat(context.getBean(AccountQueryService.class)).isNotNull();
         }
     }
