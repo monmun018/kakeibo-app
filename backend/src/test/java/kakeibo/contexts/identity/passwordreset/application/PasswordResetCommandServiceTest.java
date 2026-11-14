@@ -28,6 +28,7 @@ class PasswordResetCommandServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-08-12T03:00:00Z");
     private static final UUID USER_ID = UUID.fromString("10000000-0000-0000-0000-000000000001");
+    private static final long RESET_TOKEN_LIFETIME_SECONDS = 3600L;
 
     private final IdentityUserRepository users = mock(IdentityUserRepository.class);
     private final PasswordResetTokenRepository tokens = mock(PasswordResetTokenRepository.class);
@@ -64,7 +65,9 @@ class PasswordResetCommandServiceTest {
         verify(tokens).save(saved.capture());
         assertThat(saved.getValue().token()).isEqualTo(result.resetToken());
         assertThat(saved.getValue().expiresAt())
-                .isEqualTo(OffsetDateTime.ofInstant(NOW.plusSeconds(3600), ZoneOffset.UTC));
+                .isEqualTo(
+                        OffsetDateTime.ofInstant(
+                                NOW.plusSeconds(RESET_TOKEN_LIFETIME_SECONDS), ZoneOffset.UTC));
         assertThat(saved.getValue().used()).isFalse();
     }
 

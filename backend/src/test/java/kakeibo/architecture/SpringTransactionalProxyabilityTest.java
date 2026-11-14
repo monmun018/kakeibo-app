@@ -36,6 +36,7 @@ class SpringTransactionalProxyabilityTest {
                 .isEmpty();
     }
 
+    /** Loads the Spring bean class by name and fails the test with {@link AssertionError} if missing. */
     private Class<?> loadClass(String className) {
         try {
             return Class.forName(className);
@@ -44,6 +45,7 @@ class SpringTransactionalProxyabilityTest {
         }
     }
 
+    /** Returns {@code true} if {@code type} or any of its declared methods carries {@link Transactional}. */
     private boolean hasTransactionalContract(Class<?> type) {
         return type.isAnnotationPresent(Transactional.class)
                 || Arrays.stream(type.getDeclaredMethods())

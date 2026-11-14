@@ -125,6 +125,12 @@ class ApiEndpointContractTest {
         assertThat(actual).isEqualTo(new TreeSet<>(EXPECTED_ENDPOINTS));
     }
 
+    /**
+     * Collects HTTP verb and normalized path pairs declared on a controller class and its handler methods.
+     *
+     * @param endpoints target set receiving formatted {@code METHOD /path} endpoint signatures
+     * @param controllerClass controller class to inspect for Spring request-mapping annotations
+     */
     private void collectControllerEndpoints(Set<String> endpoints, Class<?> controllerClass) {
         String[] classPaths = extractPaths(controllerClass.getAnnotation(RequestMapping.class));
         for (Method method : controllerClass.getDeclaredMethods()) {
@@ -158,6 +164,12 @@ class ApiEndpointContractTest {
         }
     }
 
+    /**
+     * Extracts mapped route paths from a Spring request-mapping annotation, falling back to {@code value} when {@code path} is empty.
+     *
+     * @param annotation Spring mapping annotation instance to inspect via reflection
+     * @return extracted route strings, or an empty array when neither attribute defines paths
+     */
     private String[] extractPaths(Annotation annotation) {
         if (annotation == null) {
             return new String[] {""};

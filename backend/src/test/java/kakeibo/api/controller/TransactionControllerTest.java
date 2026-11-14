@@ -49,7 +49,6 @@ class TransactionControllerTest {
 
     @Test
     void getReturnsTransactionWhenFound() {
-        // Step 1: Arrange read projection item
         UUID accountId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
         TransactionReadItem item =
@@ -68,10 +67,8 @@ class TransactionControllerTest {
                         null);
         when(transactionQueries.get(userId, transactionId)).thenReturn(item);
 
-        // Step 2: Invoke controller get endpoint
         ResponseEntity<TransactionReadResponse> response = controller.get(principal, transactionId);
 
-        // Step 3: Assert response details
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().transactionId()).isEqualTo(transactionId);
@@ -83,11 +80,9 @@ class TransactionControllerTest {
 
     @Test
     void getPropagatesNotFoundExceptionWhenTransactionNotFound() {
-        // Step 1: Arrange query service throwing NotFoundException
         when(transactionQueries.get(userId, transactionId))
                 .thenThrow(new NotFoundException("Transaction not found"));
 
-        // Step 2 & 3: Invoke controller and verify exception propagation
         assertThatThrownBy(() -> controller.get(principal, transactionId))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Transaction not found");

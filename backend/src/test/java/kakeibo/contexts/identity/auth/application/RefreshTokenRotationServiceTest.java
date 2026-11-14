@@ -62,13 +62,10 @@ class RefreshTokenRotationServiceTest {
         when(store.lockByTokenHash(hasher.hash(rawToken)))
                 .thenReturn(
                         Optional.of(
-                                tokenState(
-                                        NOW.plus(Duration.ofHours(22)),
-                                        NOW.plus(Duration.ofHours(22)),
-                                        ABSOLUTE_EXPIRES_AT,
-                                        null,
-                                        null,
-                                        null)));
+                                tokenState()
+                                        .idleExpiresAt(NOW.plus(Duration.ofHours(22)))
+                                        .absoluteExpiresAt(ABSOLUTE_EXPIRES_AT)
+                                        .build()));
 
         service =
                 new RefreshTokenRotationService(
@@ -221,19 +218,19 @@ class RefreshTokenRotationServiceTest {
         when(store.lockByTokenHash(hasher.hash(rawToken)))
                 .thenReturn(
                         Optional.of(
-                                tokenState(
-                                        NOW.minusSeconds(1),
-                                        NOW.minusSeconds(1),
-                                        ABSOLUTE_EXPIRES_AT,
-                                        null,
-                                        null,
-                                        null)));
+                                tokenState()
+                                        .idleExpiresAt(NOW.minusSeconds(1))
+                                        .absoluteExpiresAt(ABSOLUTE_EXPIRES_AT)
+                                        .build()));
         assertCode(RefreshGrantException.Code.SESSION_IDLE_EXPIRED);
 
         when(store.lockByTokenHash(hasher.hash(rawToken)))
                 .thenReturn(
                         Optional.of(
-                                tokenState(NOW.minusSeconds(1), NOW.minusSeconds(1), NOW, null, null, null)));
+                                tokenState()
+                                        .idleExpiresAt(NOW.minusSeconds(1))
+                                        .absoluteExpiresAt(NOW)
+                                        .build()));
         assertCode(RefreshGrantException.Code.SESSION_ABSOLUTE_EXPIRED);
     }
 
@@ -248,13 +245,11 @@ class RefreshTokenRotationServiceTest {
         when(store.lockByTokenHash(hasher.hash(rawToken)))
                 .thenReturn(
                         Optional.of(
-                                tokenState(
-                                        NOW.plus(Duration.ofHours(24)),
-                                        NOW.plus(Duration.ofHours(24)),
-                                        ABSOLUTE_EXPIRES_AT,
-                                        NOW,
-                                        null,
-                                        null)));
+                                tokenState()
+                                        .idleExpiresAt(NOW.plus(Duration.ofHours(24)))
+                                        .absoluteExpiresAt(ABSOLUTE_EXPIRES_AT)
+                                        .consumedAt(NOW)
+                                        .build()));
         when(store.findReplayByConsumedTokenId(TOKEN_ID))
                 .thenReturn(
                         Optional.of(
@@ -275,26 +270,49 @@ class RefreshTokenRotationServiceTest {
                         exception -> assertThat(exception.code()).isEqualTo(expected));
     }
 
-    private static LockedRefreshToken tokenState(
-            Instant tokenExpiresAt,
-            Instant idleExpiresAt,
-            Instant absoluteExpiresAt,
-            Instant consumedAt,
-            Instant tokenRevokedAt,
-            Instant familyRevokedAt) {
-        return new LockedRefreshToken(
-                TOKEN_ID,
-                FAMILY_ID,
-                USER_ID,
-                "rotation@example.com",
-                "USER",
-                TOKEN_JTI,
-                0,
-                tokenExpiresAt,
-                idleExpiresAt,
-                absoluteExpiresAt,
-                consumedAt,
-                tokenRevokedAt,
-                familyRevokedAt);
+    private static TokenStateBuilder tokenState() {
+        return new TokenStateBuilder();
+    }
+
+    /**
+     * Fluent builder for {@link LockedRefreshToken} test fixtures with explicit field names.
+     */
+    private static final class TokenStateBuilder {
+
+        private Instant idleExpiresAt = NOW.plus(Duration.ofHours(24));
+        private Instant absoluteExpiresAt = ABSOLUTE_EXPIRES_AT;
+        private Instant consumedAt;
+
+        private TokenStateBuilder idleExpiresAt(Instant idleExpiresAt) {
+            this.idleExpiresAt = idleExpiresAt;
+            return this;
+        }
+
+        private TokenStateBuilder absoluteExpiresAt(Instant absoluteExpiresAt) {
+            this.absoluteExpiresAt = absoluteExpiresAt;
+            return this;
+        }
+
+        private TokenStateBuilder consumedAt(Instant consumedAt) {
+            this.consumedAt = consumedAt;
+            return this;
+        }
+
+        private LockedRefreshToken build() {
+            return new LockedRefreshToken(
+                    TOKEN_ID,
+                    FAMILY_ID,
+                    USER_ID,
+                    "rotation@example.com",
+                    "USER",
+                    TOKEN_JTI,
+                    0,
+                    idleExpiresAt,
+                    idleExpiresAt,
+                    absoluteExpiresAt,
+                    consumedAt,
+                    null,
+                    null);
+        }
     }
 }

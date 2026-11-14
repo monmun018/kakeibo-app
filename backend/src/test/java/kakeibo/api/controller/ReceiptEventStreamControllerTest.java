@@ -29,42 +29,33 @@ class ReceiptEventStreamControllerTest {
 
     @Test
     void streamReceiptEventsUsesLastEventIdHeaderWhenProvided() {
-        // Step 1: Arrange emitter mock
         SseEmitter emitter = new SseEmitter();
         when(streamService.createSubscription(userId.toString(), 42L)).thenReturn(emitter);
 
-        // Step 2: Invoke controller with Last-Event-ID header
         SseEmitter result = controller.streamReceiptEvents(principal, "42", null);
 
-        // Step 3: Verify subscription with parsed header
         assertThat(result).isSameAs(emitter);
         verify(streamService).createSubscription(userId.toString(), 42L);
     }
 
     @Test
     void streamReceiptEventsFallsBackToQueryParamWhenHeaderMissing() {
-        // Step 1: Arrange emitter mock
         SseEmitter emitter = new SseEmitter();
         when(streamService.createSubscription(userId.toString(), 99L)).thenReturn(emitter);
 
-        // Step 2: Invoke controller with query parameter
         SseEmitter result = controller.streamReceiptEvents(principal, null, "99");
 
-        // Step 3: Verify subscription with parsed query param
         assertThat(result).isSameAs(emitter);
         verify(streamService).createSubscription(userId.toString(), 99L);
     }
 
     @Test
     void streamReceiptEventsHandlesMalformedOrNullCursorGracefully() {
-        // Step 1: Arrange emitter mock
         SseEmitter emitter = new SseEmitter();
         when(streamService.createSubscription(userId.toString(), null)).thenReturn(emitter);
 
-        // Step 2: Invoke controller with invalid cursor string
         SseEmitter result = controller.streamReceiptEvents(principal, "not-a-number", null);
 
-        // Step 3: Verify subscription with null cursor
         assertThat(result).isSameAs(emitter);
         verify(streamService).createSubscription(userId.toString(), null);
     }

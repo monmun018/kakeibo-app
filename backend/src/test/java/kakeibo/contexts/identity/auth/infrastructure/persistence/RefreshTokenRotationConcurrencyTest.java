@@ -65,7 +65,9 @@ import tools.jackson.databind.ObjectMapper;
 })
 class RefreshTokenRotationConcurrencyTest {
 
-    private static final String ENCRYPTION_KEY = Base64.getEncoder().encodeToString(new byte[32]);
+    private static final int ENCRYPTION_KEY_BYTES = 32;
+    private static final String ENCRYPTION_KEY =
+            Base64.getEncoder().encodeToString(new byte[ENCRYPTION_KEY_BYTES]);
 
     @Container
     private static final PostgreSQLContainer POSTGRES =

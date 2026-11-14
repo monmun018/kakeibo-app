@@ -30,7 +30,11 @@ class RefreshTokenFamilyTest {
     @Test
     void activeFamilyOwnsTheSuccessorGenerationAndExpiryTransition() {
         var family =
-                family(4, NOW.plus(Duration.ofHours(10)), NOW.plus(Duration.ofHours(12)), null, null, null);
+                family()
+                        .generation(4)
+                        .idleExpiresAt(NOW.plus(Duration.ofHours(10)))
+                        .absoluteExpiresAt(NOW.plus(Duration.ofHours(12)))
+                        .build();
 
         var transition = family.nextRotation(NOW, Duration.ofHours(24));
 
@@ -41,76 +45,141 @@ class RefreshTokenFamilyTest {
 
     @Test
     void eligibilityPreservesRevocationReplayAndExpiryPrecedence() {
-        assertThat(family(0, NOW.minusSeconds(1), NOW, NOW, NOW, NOW).rotationDecision(NOW))
-                .isEqualTo(RotationDecision.FAMILY_REVOKED);
-        assertThat(family(0, NOW.minusSeconds(1), NOW, NOW, NOW, null).rotationDecision(NOW))
-                .isEqualTo(RotationDecision.REPLAY_REQUIRED);
-        assertThat(family(0, NOW.minusSeconds(1), NOW, null, NOW, null).rotationDecision(NOW))
-                .isEqualTo(RotationDecision.TOKEN_REVOKED);
-        assertThat(family(0, NOW.minusSeconds(1), NOW, null, null, null).rotationDecision(NOW))
-                .isEqualTo(RotationDecision.ABSOLUTE_EXPIRED);
-        assertThat(
-                        family(0, NOW.minusSeconds(1), NOW.plusSeconds(1), null, null, null)
-                                .rotationDecision(NOW))
-                .isEqualTo(RotationDecision.IDLE_EXPIRED);
+        var familyRevoked =
+                family()
+                        .idleExpiresAt(NOW.minusSeconds(1))
+                        .absoluteExpiresAt(NOW)
+                        .consumedAt(NOW)
+                        .tokenRevokedAt(NOW)
+                        .familyRevokedAt(NOW)
+                        .build();
+        var replayRequired =
+                family()
+                        .idleExpiresAt(NOW.minusSeconds(1))
+                        .absoluteExpiresAt(NOW)
+                        .consumedAt(NOW)
+                        .tokenRevokedAt(NOW)
+                        .build();
+        var tokenRevoked =
+                family()
+                        .idleExpiresAt(NOW.minusSeconds(1))
+                        .absoluteExpiresAt(NOW)
+                        .tokenRevokedAt(NOW)
+                        .build();
+        var absoluteExpired =
+                family().idleExpiresAt(NOW.minusSeconds(1)).absoluteExpiresAt(NOW).build();
+        var idleExpired =
+                family().idleExpiresAt(NOW.minusSeconds(1)).absoluteExpiresAt(NOW.plusSeconds(1)).build();
+
+        assertThat(familyRevoked.rotationDecision(NOW)).isEqualTo(RotationDecision.FAMILY_REVOKED);
+        assertThat(replayRequired.rotationDecision(NOW)).isEqualTo(RotationDecision.REPLAY_REQUIRED);
+        assertThat(tokenRevoked.rotationDecision(NOW)).isEqualTo(RotationDecision.TOKEN_REVOKED);
+        assertThat(absoluteExpired.rotationDecision(NOW)).isEqualTo(RotationDecision.ABSOLUTE_EXPIRED);
+        assertThat(idleExpired.rotationDecision(NOW)).isEqualTo(RotationDecision.IDLE_EXPIRED);
     }
 
     @Test
     void replayDecisionOwnsMissingMismatchReuseAndExpiryRules() {
         var consumed =
-                family(0, NOW.plusSeconds(30), NOW.plusSeconds(60), NOW.minusSeconds(1), null, null);
+                family()
+                        .idleExpiresAt(NOW.plusSeconds(30))
+                        .absoluteExpiresAt(NOW.plusSeconds(60))
+                        .consumedAt(NOW.minusSeconds(1))
+                        .build();
+        Optional<Replay> missingReplay = Optional.empty();
+        Optional<Replay> mismatchedFamilyReplay =
+                Optional.of(new Replay(REQUEST_ID, UUID.randomUUID(), TOKEN_ID, NOW.plusSeconds(30)));
+        Optional<Replay> matchingFamilyReplay =
+                Optional.of(new Replay(REQUEST_ID, FAMILY_ID, TOKEN_ID, NOW.plusSeconds(30)));
+        Optional<Replay> expiredReplay =
+                Optional.of(new Replay(REQUEST_ID, FAMILY_ID, TOKEN_ID, NOW));
+        Optional<Replay> eligibleReplay =
+                Optional.of(new Replay(REQUEST_ID, FAMILY_ID, TOKEN_ID, NOW.plusSeconds(1)));
 
-        assertThat(consumed.replayDecision(REQUEST_ID, Optional.empty(), NOW))
+        assertThat(consumed.replayDecision(REQUEST_ID, missingReplay, NOW))
                 .isEqualTo(ReplayDecision.MISSING);
-        assertThat(
-                        consumed.replayDecision(
-                                REQUEST_ID,
-                                Optional.of(
-                                        new Replay(REQUEST_ID, UUID.randomUUID(), TOKEN_ID, NOW.plusSeconds(30))),
-                                NOW))
+        assertThat(consumed.replayDecision(REQUEST_ID, mismatchedFamilyReplay, NOW))
                 .isEqualTo(ReplayDecision.MISMATCH);
-        assertThat(
-                        consumed.replayDecision(
-                                UUID.randomUUID(),
-                                Optional.of(new Replay(REQUEST_ID, FAMILY_ID, TOKEN_ID, NOW.plusSeconds(30))),
-                                NOW))
+        assertThat(consumed.replayDecision(UUID.randomUUID(), matchingFamilyReplay, NOW))
                 .isEqualTo(ReplayDecision.REQUEST_MISMATCH);
-        assertThat(
-                        consumed.replayDecision(
-                                REQUEST_ID, Optional.of(new Replay(REQUEST_ID, FAMILY_ID, TOKEN_ID, NOW)), NOW))
+        assertThat(consumed.replayDecision(REQUEST_ID, expiredReplay, NOW))
                 .isEqualTo(ReplayDecision.EXPIRED);
-        assertThat(
-                        consumed.replayDecision(
-                                REQUEST_ID,
-                                Optional.of(new Replay(REQUEST_ID, FAMILY_ID, TOKEN_ID, NOW.plusSeconds(1))),
-                                NOW))
+        assertThat(consumed.replayDecision(REQUEST_ID, eligibleReplay, NOW))
                 .isEqualTo(ReplayDecision.ELIGIBLE);
     }
 
     @Test
     void alreadyRevokedFamilyIsNotEligibleForAnotherRevocation() {
-        assertThat(family(0, NOW.plusSeconds(30), NOW.plusSeconds(60), null, null, null).canRevoke())
-                .isTrue();
-        assertThat(family(0, NOW.plusSeconds(30), NOW.plusSeconds(60), null, null, NOW).canRevoke())
-                .isFalse();
+        var active =
+                family().idleExpiresAt(NOW.plusSeconds(30)).absoluteExpiresAt(NOW.plusSeconds(60)).build();
+        var revoked =
+                family()
+                        .idleExpiresAt(NOW.plusSeconds(30))
+                        .absoluteExpiresAt(NOW.plusSeconds(60))
+                        .familyRevokedAt(NOW)
+                        .build();
+
+        assertThat(active.canRevoke()).isTrue();
+        assertThat(revoked.canRevoke()).isFalse();
     }
 
-    private RefreshTokenFamily family(
-            int generation,
-            Instant idleExpiresAt,
-            Instant absoluteExpiresAt,
-            Instant consumedAt,
-            Instant tokenRevokedAt,
-            Instant familyRevokedAt) {
-        return new RefreshTokenFamily(
-                FAMILY_ID,
-                TOKEN_ID,
-                generation,
-                idleExpiresAt,
-                idleExpiresAt,
-                absoluteExpiresAt,
-                consumedAt,
-                tokenRevokedAt,
-                familyRevokedAt);
+    private static FamilyBuilder family() {
+        return new FamilyBuilder();
+    }
+
+    /**
+     * Fluent builder for {@link RefreshTokenFamily} fixtures so lifecycle states remain readable.
+     */
+    private static final class FamilyBuilder {
+
+        private int generation;
+        private Instant idleExpiresAt = NOW.plusSeconds(30);
+        private Instant absoluteExpiresAt = NOW.plusSeconds(60);
+        private Instant consumedAt;
+        private Instant tokenRevokedAt;
+        private Instant familyRevokedAt;
+
+        private FamilyBuilder generation(int generation) {
+            this.generation = generation;
+            return this;
+        }
+
+        private FamilyBuilder idleExpiresAt(Instant idleExpiresAt) {
+            this.idleExpiresAt = idleExpiresAt;
+            return this;
+        }
+
+        private FamilyBuilder absoluteExpiresAt(Instant absoluteExpiresAt) {
+            this.absoluteExpiresAt = absoluteExpiresAt;
+            return this;
+        }
+
+        private FamilyBuilder consumedAt(Instant consumedAt) {
+            this.consumedAt = consumedAt;
+            return this;
+        }
+
+        private FamilyBuilder tokenRevokedAt(Instant tokenRevokedAt) {
+            this.tokenRevokedAt = tokenRevokedAt;
+            return this;
+        }
+
+        private FamilyBuilder familyRevokedAt(Instant familyRevokedAt) {
+            this.familyRevokedAt = familyRevokedAt;
+            return this;
+        }
+
+        private RefreshTokenFamily build() {
+            return new RefreshTokenFamily(
+                    FAMILY_ID,
+                    TOKEN_ID,
+                    generation,
+                    idleExpiresAt,
+                    idleExpiresAt,
+                    absoluteExpiresAt,
+                    consumedAt,
+                    tokenRevokedAt,
+                    familyRevokedAt);
+        }
     }
 }

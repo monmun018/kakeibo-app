@@ -20,6 +20,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Testcontainers(disabledWithoutDocker = true)
 class RefreshTokenSchemaContractTest {
 
+    private static final int EXPECTED_NATIVE_UUID_V7_DEFAULT_COUNT = 41;
+
     @Container
     private static final PostgreSQLContainer POSTGRES =
             new PostgreSQLContainer("postgres:18-alpine")
@@ -91,7 +93,8 @@ class RefreshTokenSchemaContractTest {
                             uniqueConstraintExists(connection, "refresh_rotation_requests", "consumed_token_id"))
                     .isTrue();
             assertThat(legacyUuidDefaultCount(connection)).isZero();
-            assertThat(nativeUuidV7DefaultCount(connection)).isGreaterThanOrEqualTo(41);
+            assertThat(nativeUuidV7DefaultCount(connection))
+                    .isGreaterThanOrEqualTo(EXPECTED_NATIVE_UUID_V7_DEFAULT_COUNT);
         }
     }
 
