@@ -3,7 +3,7 @@ package kakeibo.contexts.receipt.infrastructure.persistence;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptConfirmationRepository;
-import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
+import kakeibo.contexts.receipt.domain.ReceiptConfirmRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -11,9 +11,9 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class JpaReceiptConfirmationRepository implements ReceiptConfirmationRepository {
-    private final ReceiptConfirmRequestRepository confirmations;
+    private final ReceiptConfirmRequestJpaRepository confirmations;
     private final ReceiptDraftJpaRepository drafts;
-    private final ReceiptSessionRepository sessions;
+    private final ReceiptSessionJpaRepository sessions;
     private final ReceiptPersistenceMapper mapper;
 
     @Override

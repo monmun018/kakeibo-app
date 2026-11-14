@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptEventStreamService;
 import kakeibo.contexts.receipt.application.ReceiptJsonCodec;
-import kakeibo.contexts.receipt.domain.model.ReceiptEventRecord;
+import kakeibo.contexts.receipt.domain.ReceiptEventRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.ExchangeTypes;

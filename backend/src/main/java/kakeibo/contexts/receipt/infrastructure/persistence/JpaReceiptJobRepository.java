@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptJobRepository;
-import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.ReceiptProcessingJob;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class JpaReceiptJobRepository implements ReceiptJobRepository {
-    private final ReceiptProcessingJobRepository repository;
-    private final ReceiptSessionRepository sessions;
+    private final ReceiptProcessingJobJpaRepository repository;
+    private final ReceiptSessionJpaRepository sessions;
     private final ReceiptPersistenceMapper mapper;
 
     @Override

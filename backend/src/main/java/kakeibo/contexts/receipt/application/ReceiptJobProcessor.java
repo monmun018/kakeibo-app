@@ -43,9 +43,11 @@ import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.OcrProcessingRes
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.StoredReceiptFile;
 import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort;
 import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedReceiptResult;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
-import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.domain.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.ReceiptDraftRepository;
+import kakeibo.contexts.receipt.domain.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.ReceiptSession;
+import kakeibo.contexts.receipt.domain.ReceiptSessionRepository;
 import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.application.UnprocessableException;
 import lombok.RequiredArgsConstructor;

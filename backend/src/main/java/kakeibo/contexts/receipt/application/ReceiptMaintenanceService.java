@@ -13,12 +13,14 @@ import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STATUS_FAILED;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import kakeibo.contexts.receipt.application.port.ReceiptConfigurationPort;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
-import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.application.port.ReceiptProcessingPolicy;
+import kakeibo.contexts.receipt.domain.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.ReceiptDraftRepository;
+import kakeibo.contexts.receipt.domain.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.ReceiptSession;
+import kakeibo.contexts.receipt.domain.ReceiptSessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +34,7 @@ public class ReceiptMaintenanceService {
     private final ReceiptJobRepository receiptJobs;
     private final ReceiptDraftRepository receiptDrafts;
     private final ReceiptObjectStoragePort objectStorage;
-    private final ReceiptConfigurationPort configuration;
+    private final ReceiptProcessingPolicy configuration;
     private final ReceiptMetricsPort metrics;
 
     /** Deletes retained raw audit payloads older than the supplied cutoff. */

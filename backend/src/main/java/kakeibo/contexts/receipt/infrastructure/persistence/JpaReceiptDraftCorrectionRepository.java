@@ -2,7 +2,8 @@ package kakeibo.contexts.receipt.infrastructure.persistence;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraftCorrection;
+import kakeibo.contexts.receipt.domain.ReceiptDraftCorrection;
+import kakeibo.contexts.receipt.domain.ReceiptDraftCorrectionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -10,11 +11,11 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class JpaReceiptDraftCorrectionRepository
-        implements kakeibo.contexts.receipt.application.ReceiptDraftCorrectionRepository {
+        implements ReceiptDraftCorrectionRepository {
 
-    private final ReceiptDraftCorrectionRepository corrections;
+    private final ReceiptDraftCorrectionJpaRepository corrections;
     private final ReceiptDraftJpaRepository drafts;
-    private final ReceiptSessionRepository sessions;
+    private final ReceiptSessionJpaRepository sessions;
     private final ReceiptPersistenceMapper mapper;
 
     @Override

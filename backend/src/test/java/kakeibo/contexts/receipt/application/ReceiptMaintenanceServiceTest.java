@@ -10,11 +10,13 @@ import static org.mockito.Mockito.when;
 
 import java.time.OffsetDateTime;
 import java.util.List;
-import kakeibo.contexts.receipt.application.port.ReceiptConfigurationPort;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.application.port.ReceiptProcessingPolicy;
+import kakeibo.contexts.receipt.domain.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.ReceiptDraftRepository;
+import kakeibo.contexts.receipt.domain.ReceiptSession;
+import kakeibo.contexts.receipt.domain.ReceiptSessionRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -28,7 +30,7 @@ class ReceiptMaintenanceServiceTest {
     @Mock private ReceiptJobRepository receiptJobs;
     @Mock private ReceiptDraftRepository receiptDrafts;
     @Mock private ReceiptObjectStoragePort objectStorage;
-    @Mock private ReceiptConfigurationPort configuration;
+    @Mock private ReceiptProcessingPolicy configuration;
     @Mock private ReceiptMetricsPort metrics;
     @InjectMocks private ReceiptMaintenanceService maintenance;
 

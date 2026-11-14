@@ -1,10 +1,15 @@
 package kakeibo.contexts.receipt.infrastructure.persistence;
 
 import jakarta.persistence.EntityManager;
+import java.time.OffsetDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.receipt.application.ReceiptRepository;
-import kakeibo.contexts.receipt.domain.model.Receipt;
+import kakeibo.contexts.receipt.domain.Receipt;
+import kakeibo.contexts.receipt.domain.ReceiptRepository;
+import kakeibo.contexts.receipt.domain.ReceiptState;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,10 +45,10 @@ public class JpaReceiptRepository implements ReceiptRepository {
     }
 
     @Override
-    public java.util.List<Receipt> findPage(
+    public List<Receipt> findPage(
             UUID ownerId,
-            kakeibo.contexts.receipt.domain.model.ReceiptState state,
-            java.time.OffsetDateTime cursorCreatedAt,
+            ReceiptState state,
+            OffsetDateTime cursorCreatedAt,
             UUID cursorId,
             int limit) {
         String stateStr = state != null ? state.name() : null;
@@ -53,20 +58,16 @@ public class JpaReceiptRepository implements ReceiptRepository {
     }
 
     @Override
-    public java.util.Map<kakeibo.contexts.receipt.domain.model.ReceiptState, Long>
-            countByStateForOwner(UUID ownerId) {
-        java.util.Map<kakeibo.contexts.receipt.domain.model.ReceiptState, Long> counts =
-                new java.util.HashMap<>();
-        for (kakeibo.contexts.receipt.domain.model.ReceiptState s :
-                kakeibo.contexts.receipt.domain.model.ReceiptState.values()) {
+    public Map<ReceiptState, Long> countByStateForOwner(UUID ownerId) {
+        Map<ReceiptState, Long> counts = new HashMap<>();
+        for (ReceiptState s : ReceiptState.values()) {
             counts.put(s, 0L);
         }
-        java.util.List<Object[]> rows = jpaRepository.countByStateForOwner(ownerId);
+        List<Object[]> rows = jpaRepository.countByStateForOwner(ownerId);
         for (Object[] row : rows) {
             if (row != null && row.length >= 2 && row[0] != null) {
                 try {
-                    kakeibo.contexts.receipt.domain.model.ReceiptState state =
-                            kakeibo.contexts.receipt.domain.model.ReceiptState.valueOf(row[0].toString());
+                    ReceiptState state = ReceiptState.valueOf(row[0].toString());
                     long count = ((Number) row[1]).longValue();
                     counts.put(state, count);
                 } catch (IllegalArgumentException ignored) {

@@ -1,10 +1,10 @@
 package kakeibo.contexts.receipt.infrastructure.persistence;
 
-import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraftCorrection;
-import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
-import kakeibo.contexts.receipt.domain.model.ReceiptSession;
+import kakeibo.contexts.receipt.domain.ReceiptConfirmRequest;
+import kakeibo.contexts.receipt.domain.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.ReceiptDraftCorrection;
+import kakeibo.contexts.receipt.domain.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.ReceiptSession;
 import org.springframework.stereotype.Component;
 
 /**

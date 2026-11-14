@@ -4,7 +4,7 @@ import jakarta.persistence.EntityManager;
 import java.util.Optional;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptCommandRepository;
-import kakeibo.contexts.receipt.domain.model.ReceiptCommand;
+import kakeibo.contexts.receipt.domain.ReceiptCommand;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;

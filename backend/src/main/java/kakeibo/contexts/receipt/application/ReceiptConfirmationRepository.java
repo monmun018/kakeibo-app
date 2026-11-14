@@ -2,7 +2,7 @@ package kakeibo.contexts.receipt.application;
 
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
+import kakeibo.contexts.receipt.domain.ReceiptConfirmRequest;
 
 /** Persists idempotent Receipt confirmation attempts. */
 public interface ReceiptConfirmationRepository {

@@ -1,4 +1,5 @@
 package kakeibo.contexts.receipt.application;
+
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.DRAFT_CONFIRMED;
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.JOB_QUEUED;
 import static kakeibo.contexts.receipt.domain.ReceiptOcrStates.STAGE_QUEUED;
@@ -43,7 +44,6 @@ import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftCom
 import kakeibo.contexts.receipt.application.ReceiptCommandService.UpdateDraftPatchCommand;
 import kakeibo.contexts.receipt.application.ReceiptCommandService.UploadBinaryCommand;
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDraftResult;
-import kakeibo.contexts.receipt.application.port.ReceiptConfigurationPort;
 import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
 import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort.JobQueuedEvent;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort;
@@ -51,16 +51,22 @@ import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ObservationH
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.ScopeHandle;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort.TimerHandle;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
-import kakeibo.contexts.receipt.domain.model.Receipt;
-import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
-import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
-import kakeibo.contexts.receipt.domain.model.ReceiptConfirmRequest;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptProcessingJob;
-import kakeibo.contexts.receipt.domain.model.ReceiptRun;
-import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
-import kakeibo.contexts.receipt.domain.model.ReceiptSession;
-import kakeibo.contexts.receipt.domain.model.ReceiptState;
+import kakeibo.contexts.receipt.application.port.ReceiptProcessingPolicy;
+import kakeibo.contexts.receipt.domain.Receipt;
+import kakeibo.contexts.receipt.domain.ReceiptAsset;
+import kakeibo.contexts.receipt.domain.ReceiptAssetRepository;
+import kakeibo.contexts.receipt.domain.ReceiptConfirmCommand;
+import kakeibo.contexts.receipt.domain.ReceiptConfirmRequest;
+import kakeibo.contexts.receipt.domain.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.ReceiptDraftCorrectionRepository;
+import kakeibo.contexts.receipt.domain.ReceiptDraftRepository;
+import kakeibo.contexts.receipt.domain.ReceiptProcessingJob;
+import kakeibo.contexts.receipt.domain.ReceiptRepository;
+import kakeibo.contexts.receipt.domain.ReceiptRun;
+import kakeibo.contexts.receipt.domain.ReceiptRunState;
+import kakeibo.contexts.receipt.domain.ReceiptSession;
+import kakeibo.contexts.receipt.domain.ReceiptSessionRepository;
+import kakeibo.contexts.receipt.domain.ReceiptState;
 import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftItemJpaRepository;
 import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftJpaRepository;
 import kakeibo.contexts.receipt.infrastructure.persistence.ReceiptDraftRevisionJpaRepository;
@@ -97,7 +103,7 @@ class ReceiptCommandServiceTest {
     @Mock private TransactionCommands transactionCommands;
     @Mock private MonthlySnapshotCommandService monthlyReports;
     @Mock private ReceiptObjectStoragePort objectStorage;
-    @Mock private ReceiptConfigurationPort configuration;
+    @Mock private ReceiptProcessingPolicy configuration;
     @Mock private ReceiptEventOutboxPort eventOutbox;
     @Mock private ReceiptMetricsPort metrics;
     @Mock private ReceiptResultMapper resultMapper;

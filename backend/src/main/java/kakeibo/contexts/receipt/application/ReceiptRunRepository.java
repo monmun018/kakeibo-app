@@ -4,8 +4,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptRun;
-import kakeibo.contexts.receipt.domain.model.ReceiptRunState;
+import kakeibo.contexts.receipt.domain.ReceiptRun;
+import kakeibo.contexts.receipt.domain.ReceiptRunState;
 
 /** Port interface for persisting and loading {@link ReceiptRun} execution state. */
 public interface ReceiptRunRepository {

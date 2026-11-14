@@ -2,7 +2,7 @@ package kakeibo.contexts.receipt.application;
 
 import java.util.Optional;
 import java.util.UUID;
-import kakeibo.contexts.receipt.domain.model.ReceiptCommand;
+import kakeibo.contexts.receipt.domain.ReceiptCommand;
 
 /** Port interface for persisting and loading {@link ReceiptCommand} idempotency records. */
 public interface ReceiptCommandRepository {

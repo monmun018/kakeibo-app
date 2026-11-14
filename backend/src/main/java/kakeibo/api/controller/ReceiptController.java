@@ -64,9 +64,9 @@ import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptDraftResu
 import kakeibo.contexts.receipt.application.ReceiptQueryService.ReceiptListItemResult;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.ReceiptUploadManifest;
-import kakeibo.contexts.receipt.domain.model.Receipt;
-import kakeibo.contexts.receipt.domain.model.ReceiptConfirmCommand;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.Receipt;
+import kakeibo.contexts.receipt.domain.ReceiptConfirmCommand;
+import kakeibo.contexts.receipt.domain.ReceiptDraft;
 import kakeibo.platform.id.UuidGenerator;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;

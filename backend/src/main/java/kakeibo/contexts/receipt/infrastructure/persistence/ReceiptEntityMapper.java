@@ -1,19 +1,19 @@
 package kakeibo.contexts.receipt.infrastructure.persistence;
 
-import kakeibo.contexts.receipt.domain.model.Receipt;
-import kakeibo.contexts.receipt.domain.model.ReceiptAsset;
-import kakeibo.contexts.receipt.domain.model.ReceiptCommand;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraft;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraftItem;
-import kakeibo.contexts.receipt.domain.model.ReceiptDraftRevision;
-import kakeibo.contexts.receipt.domain.model.ReceiptEvent;
-import kakeibo.contexts.receipt.domain.model.ReceiptEventCursor;
-import kakeibo.contexts.receipt.domain.model.ReceiptEvidence;
-import kakeibo.contexts.receipt.domain.model.ReceiptExtraction;
-import kakeibo.contexts.receipt.domain.model.ReceiptPage;
-import kakeibo.contexts.receipt.domain.model.ReceiptPosting;
-import kakeibo.contexts.receipt.domain.model.ReceiptRun;
-import kakeibo.contexts.receipt.domain.model.ReceiptUploadIntent;
+import kakeibo.contexts.receipt.domain.Receipt;
+import kakeibo.contexts.receipt.domain.ReceiptAsset;
+import kakeibo.contexts.receipt.domain.ReceiptCommand;
+import kakeibo.contexts.receipt.domain.ReceiptDraft;
+import kakeibo.contexts.receipt.domain.ReceiptDraftItem;
+import kakeibo.contexts.receipt.domain.ReceiptDraftRevision;
+import kakeibo.contexts.receipt.domain.ReceiptEvent;
+import kakeibo.contexts.receipt.domain.ReceiptEventCursor;
+import kakeibo.contexts.receipt.domain.ReceiptEvidence;
+import kakeibo.contexts.receipt.domain.ReceiptExtraction;
+import kakeibo.contexts.receipt.domain.ReceiptPage;
+import kakeibo.contexts.receipt.domain.ReceiptPosting;
+import kakeibo.contexts.receipt.domain.ReceiptRun;
+import kakeibo.contexts.receipt.domain.ReceiptUploadIntent;
 
 /** Maps bidirectional state between pure domain models and JPA persistence entities. */
 public final class ReceiptEntityMapper {
