@@ -130,8 +130,10 @@ Chi tiết trách nhiệm từng nấc:
   ```bash
   cd frontend
   npm test -- src/__tests__/frontend-source-boundaries.test.ts
+  npm run typecheck
   npm run lint
   npm test
+  npm run build
   git diff --check
   ```
 - Lệnh xác minh nội dung document chuẩn hóa:

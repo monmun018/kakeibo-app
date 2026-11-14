@@ -251,8 +251,8 @@ export function MufgRulesScreen() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
                         <span className="font-mono bg-[var(--color-surface-muted)] px-1.5 py-0.5 rounded text-[11px]">
-                          {rule.condition?.field ?? "details"} {rule.condition?.operator ?? "contains"} "
-                          {rule.condition?.value ?? ""}"
+                          {rule.condition?.field ?? "details"} {rule.condition?.operator ?? "contains"} &ldquo;
+                          {rule.condition?.value ?? ""}&rdquo;
                         </span>
                         <span>➔</span>
                         <span className="font-semibold text-[var(--color-text-strong)]">
