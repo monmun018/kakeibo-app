@@ -1,0 +1,100 @@
+services:
+  bench-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: kakeibo
+      POSTGRES_USER: kakeibo
+      POSTGRES_PASSWORD: kakeibo
+    ports:
+      - "15432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kakeibo -d kakeibo"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  bench-mongo:
+    image: mongo:7.0
+    ports:
+      - "17017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  bench-rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: kakeibo
+      RABBITMQ_DEFAULT_PASS: kakeibo
+      RABBITMQ_DEFAULT_VHOST: /
+    ports:
+      - "15673:5672"
+      - "15674:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  bench-redis:
+    image: redis:7-alpine
+    ports:
+      - "16380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  bench-backend:
+    build: ../../../backend
+    depends_on:
+      bench-db:
+        condition: service_healthy
+      bench-mongo:
+        condition: service_healthy
+      bench-rabbitmq:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://bench-db:5432/kakeibo
+      DB_USER: kakeibo
+      DB_PASSWORD: kakeibo
+      MONGODB_URI: mongodb://bench-mongo:27017
+      MONGODB_DATABASE: kakeibo
+      RABBITMQ_HOST: bench-rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: kakeibo
+      RABBITMQ_PASSWORD: kakeibo
+      RABBITMQ_VHOST: /
+      JWT_SECRET: bench-only-jwt-secret-key-at-least-32-chars
+      JWT_EXP_SECONDS: 3600
+      JWT_REFRESH_EXP_SECONDS: 604800
+      AUTH_TOKEN_ENCRYPTION_KEY: c29tZS1kZXYtZW5jcnlwdGlvbi1rZXktMzItYnl0ZXM=
+      AUTH_TOKEN_ENCRYPTION_KEY_VERSION: v1
+      BFF_SHARED_SECRET: bench-only-shared-secret
+      CORS_ALLOWED_ORIGINS: ${BENCH_APP_ORIGIN:-http://192.168.0.245:13000}
+      DOMAIN_EVENTS_OUTBOX_POLL_MS: ${BENCH_OUTBOX_POLL_MS:-2000}
+    ports:
+      - "18088:8080"
+
+  bench-frontend:
+    build:
+      context: ../../../frontend
+    depends_on:
+      bench-backend:
+        condition: service_started
+      bench-redis:
+        condition: service_healthy
+    environment:
+      INTERNAL_API_BASE_URL: http://bench-backend:8080
+      APP_ORIGIN: ${BENCH_APP_ORIGIN:-http://192.168.0.245:13000}
+      BFF_SHARED_SECRET: bench-only-shared-secret
+      SESSION_STORE_DRIVER: redis
+      REDIS_URL: redis://bench-redis:6379
+      ACCESS_TOKEN_REFRESH_SKEW_SECONDS: 60
+      BACKEND_REQUEST_TIMEOUT_MS: 10000
+      REFRESH_REQUEST_TIMEOUT_MS: 10000
+    ports:
+      - "13000:3000"

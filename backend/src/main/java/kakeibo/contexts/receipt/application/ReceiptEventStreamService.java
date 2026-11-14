@@ -1,8 +1,10 @@
 package kakeibo.contexts.receipt.application;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
@@ -14,44 +16,111 @@ import java.util.function.Consumer;
 import kakeibo.contexts.receipt.domain.ReceiptEvent;
 import kakeibo.contexts.receipt.domain.ReceiptEventRecord;
 import kakeibo.platform.id.UuidGenerator;
+import kakeibo.platform.realtime.RealtimeFrame;
+import kakeibo.platform.realtime.RealtimeSessionCustomizer;
+import kakeibo.platform.realtime.RealtimeSessionHook;
+import kakeibo.platform.realtime.RealtimeSignal;
+import kakeibo.platform.realtime.RealtimeStreamHub;
+import kakeibo.platform.realtime.RealtimeSubscriptionHandle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /**
- * Coordinates Server-Sent Events (SSE) subscriptions, contiguous monotonic replay, gap detection
- * with database backfill, and 20-second connection keepalive heartbeats.
+ * Coordinates durable receipt event persistence, cursor-based contiguous replay, gap detection with
+ * database backfill, and integration as a {@link RealtimeSessionCustomizer} on the shared SSE hub.
  */
 @Service
-public class ReceiptEventStreamService {
+public class ReceiptEventStreamService implements RealtimeSessionCustomizer {
 
     private static final Logger log = LoggerFactory.getLogger(ReceiptEventStreamService.class);
-    private static final long MAX_REPLAY_GAP = 1000L;
-    private static final long SSE_TIMEOUT_MS = 600_000L; // 10 minutes
 
+    private static final String ADAPTER_ID = "receipt";
+    private static final long MAX_REPLAY_GAP = 1000L;
     private static final String STREAM_INIT_EVENT_TYPE = "stream.init";
     private static final String STREAM_RESET_EVENT_TYPE = "stream.reset";
-    private static final String EMPTY_EVENT_PAYLOAD = "{}";
+    private static final String PAYLOAD_KEY_REPLAYED = "replayed";
+    private static final String PAYLOAD_KEY_ERROR = "error";
+    private static final String PAYLOAD_KEY_REASON = "reason";
 
     private final ReceiptEventRepository eventRepo;
+    private final RealtimeStreamHub streamHub;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
 
-    private final Map<String, List<SubscriberSession>> activeSubscribers = new ConcurrentHashMap<>();
+    private final Map<String, List<ReceiptSubscriberSession>> activeSessions =
+            new ConcurrentHashMap<>();
     private final Map<String, Long> highWaterSequences = new ConcurrentHashMap<>();
 
     /**
-     * Coordinates durable receipt event persistence with in-memory SSE subscription delivery and
-     * cursor-based replay.
+     * Constructs the receipt stream adapter backed by the durable event repository and shared SSE
+     * transport hub.
+     *
+     * @param eventRepo durable outbox/replay event repository
+     * @param streamHub shared transport hub managing SSE emitters and heartbeats
+     * @param objectMapper Jackson mapper for stream envelope serialization
+     * @param clock UTC clock used for normalized stream timestamps
      */
-    public ReceiptEventStreamService(ReceiptEventRepository eventRepo) {
+    public ReceiptEventStreamService(
+            ReceiptEventRepository eventRepo,
+            RealtimeStreamHub streamHub,
+            ObjectMapper objectMapper,
+            Clock clock) {
         this.eventRepo = eventRepo;
+        this.streamHub = streamHub;
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public String adapterId() {
+        return ADAPTER_ID;
     }
 
     /**
-     * Publishes and persists a durable receipt event, advancing high-water mark and delivering to
-     * local subscribers.
+     * Attaches a contiguous receipt cursor session to a shared {@link RealtimeStreamHub}
+     * subscription, emitting missed replay frames or {@code stream.init}/{@code stream.reset}
+     * control frames while preserving browser {@code Last-Event-ID} cursor semantics strictly on
+     * receipt frames.
+     */
+    @Override
+    public RealtimeSessionHook openSession(
+            RealtimeSubscriptionHandle handle, String userId, String lastEventId) {
+        Long parsedCursor = parseReceiptCursor(lastEventId);
+        ReceiptSubscriberSession session = new ReceiptSubscriberSession(userId, parsedCursor, handle);
+        activeSessions.computeIfAbsent(userId, k -> new CopyOnWriteArrayList<>()).add(session);
+
+        boolean emittedInitialControl;
+        synchronized (session) {
+            emittedInitialControl = initializeSessionReplay(session, userId, parsedCursor);
+            session.drainBuffered();
+        }
+
+        boolean finalEmittedInitial = emittedInitialControl;
+        return new RealtimeSessionHook() {
+            @Override
+            public boolean emittedInitialControlFrame() {
+                return finalEmittedInitial;
+            }
+
+            @Override
+            public void close() {
+                removeSubscriber(userId, session);
+            }
+        };
+    }
+
+    /**
+     * Persists a durable receipt event and publishes its signal in strict order.
+     *
+     * <p>The event row is saved to {@code eventRepo} before advancing the owner's in-memory
+     * high-water mark and broadcasting to local stream subscribers, ensuring any persistence
+     * failure rolls back the transaction and prevents premature or phantom live delivery.
      */
     @Transactional
     public ReceiptEventRecord publishEvent(
@@ -84,7 +153,7 @@ public class ReceiptEventStreamService {
 
     /**
      * Creates a standard SSE emitter subscription for an owner with automatic replay from
-     * lastEventId.
+     * lastEventId on the legacy {@code /receipts/events} endpoint via the shared hub.
      */
     public SseEmitter createSubscription(String ownerId, Long lastEventId) {
         return createSubscription(ownerId, lastEventId, null);
@@ -92,72 +161,32 @@ public class ReceiptEventStreamService {
 
     /**
      * Creates a subscription with an optional in-memory callback listener for testing and local
-     * verification.
+     * verification via the shared {@link RealtimeStreamHub}.
      */
     public SseEmitter createSubscription(
             String ownerId, Long lastEventId, Consumer<ReceiptEventRecord> listener) {
-        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
-        SubscriberSession session = new SubscriberSession(ownerId, lastEventId, listener, emitter);
-
-        // Step 1: Register subscriber to broadcast channel with buffer
-        activeSubscribers.computeIfAbsent(ownerId, k -> new CopyOnWriteArrayList<>()).add(session);
-
-        emitter.onCompletion(() -> removeSubscriber(ownerId, session));
-        emitter.onTimeout(() -> removeSubscriber(ownerId, session));
-        emitter.onError(t -> removeSubscriber(ownerId, session));
-
-        // Step 2: Initialize replay-to-live handoff under session lock
-        synchronized (session) {
-            initializeSessionReplay(session, ownerId, lastEventId);
-
-            // Drain any events that arrived and were buffered during registration
-            session.drainBuffered();
-        }
-
-        return emitter;
-    }
-
-    private void initializeSessionReplay(
-            SubscriberSession session, String ownerId, Long lastEventId) {
-        long highWater = getHighWaterSequence(ownerId);
-        if (lastEventId == null) {
-            session.currentCursor.set(highWater);
-            session.emit(controlEventRecord(highWater, STREAM_INIT_EVENT_TYPE));
-            return;
-        }
-        if (highWater - lastEventId > MAX_REPLAY_GAP) {
-            session.emit(controlEventRecord(highWater, STREAM_RESET_EVENT_TYPE));
-            session.currentCursor.set(highWater);
-            return;
-        }
-        if (lastEventId < highWater) {
-            List<ReceiptEventRecord> missed = fetchEventsRange(ownerId, lastEventId, highWater);
-            if (missed.isEmpty()) {
-                session.emit(controlEventRecord(highWater, STREAM_RESET_EVENT_TYPE));
-                session.currentCursor.set(highWater);
-                return;
-            }
-            for (ReceiptEventRecord record : missed) {
-                session.emit(record);
-                session.currentCursor.set(record.getSequence());
-            }
-            return;
-        }
-        session.currentCursor.set(lastEventId);
-    }
-
-    private ReceiptEventRecord controlEventRecord(long sequence, String eventType) {
-        return new ReceiptEventRecord(sequence, eventType, null, 0L, EMPTY_EVENT_PAYLOAD);
+        String cursor = lastEventId != null ? String.valueOf(lastEventId) : null;
+        Consumer<RealtimeFrame> adaptedListener =
+                listener == null
+                        ? null
+                        : frame -> {
+                            ReceiptEventRecord record = decodeReceiptRecord(frame);
+                            if (record != null) {
+                                listener.accept(record);
+                            }
+                        };
+        return streamHub.createSubscription(ownerId, cursor, true, adaptedListener);
     }
 
     /**
-     * Simulates incoming event delivery from RabbitMQ fanout broadcast into subscriber sequencers.
+     * Delivers an incoming live receipt event received from RabbitMQ fanout broadcast into
+     * per-subscriber contiguous sequencers.
      */
     public void simulateLiveBroadcastDelivery(String ownerId, ReceiptEventRecord event) {
         broadcastToLocalSubscribers(ownerId, event);
     }
 
-    /** Fetches persisted events strictly after afterSequence for an owner. */
+    /** Fetches persisted events strictly after the given sequence for an owner. */
     public List<ReceiptEventRecord> fetchEventsSince(String ownerId, Long afterSequence) {
         UUID ownerUuid = resolveOwnerUuid(ownerId);
         return eventRepo
@@ -182,47 +211,83 @@ public class ReceiptEventStreamService {
         eventRepo.upsertCursorSequence(ownerUuid, sequence);
     }
 
-    /**
-     * Sends periodic 20-second SSE comment heartbeats to maintain active connections through reverse
-     * proxies.
-     */
-    @Scheduled(fixedDelay = 20_000)
+    /** Delegates keepalive heartbeats to the shared {@link RealtimeStreamHub}. */
     public void sendHeartbeats() {
-        for (Map.Entry<String, List<SubscriberSession>> entry : activeSubscribers.entrySet()) {
-            for (SubscriberSession session : entry.getValue()) {
-                if (session.emitter != null) {
-                    try {
-                        session.emitter.send(SseEmitter.event().comment(""));
-                    } catch (IOException e) {
-                        removeSubscriber(entry.getKey(), session);
-                    }
-                }
-            }
+        streamHub.sendHeartbeats();
+    }
+
+    private boolean initializeSessionReplay(
+            ReceiptSubscriberSession session, String ownerId, Long lastEventId) {
+        long highWater = getHighWaterSequence(ownerId);
+        // Step 1: Fresh connection without cursor emits stream.init at current high-water mark
+        if (lastEventId == null) {
+            session.currentCursor.set(highWater);
+            session.emitReplay(controlEventRecord(highWater, STREAM_INIT_EVENT_TYPE), false);
+            return true;
         }
+        // Step 2: Expired cursor beyond retention window forces client cache resync via stream.reset
+        if (highWater - lastEventId > MAX_REPLAY_GAP) {
+            session.emitReplay(controlEventRecord(highWater, STREAM_RESET_EVENT_TYPE), false);
+            session.currentCursor.set(highWater);
+            return true;
+        }
+        // Step 3: Replay missed sequence range (lastEventId, highWater] marked as historical replay
+        if (lastEventId < highWater) {
+            List<ReceiptEventRecord> missed = fetchEventsRange(ownerId, lastEventId, highWater);
+            if (missed.isEmpty()) {
+                session.emitReplay(controlEventRecord(highWater, STREAM_RESET_EVENT_TYPE), false);
+                session.currentCursor.set(highWater);
+                return true;
+            }
+            for (ReceiptEventRecord record : missed) {
+                session.emitReplay(record, true);
+                session.currentCursor.set(record.getSequence());
+            }
+            return false;
+        }
+        // Step 4: Client already caught up; track cursor for subsequent contiguous live delivery
+        session.currentCursor.set(lastEventId);
+        return false;
+    }
+
+    private ReceiptEventRecord controlEventRecord(long sequence, String eventType) {
+        return new ReceiptEventRecord(sequence, eventType, null, 0L, "{}");
     }
 
     private void broadcastToLocalSubscribers(String ownerId, ReceiptEventRecord record) {
-        List<SubscriberSession> subscribers = activeSubscribers.get(ownerId);
-        if (subscribers != null) {
-            for (SubscriberSession subscriber : subscribers) {
-                subscriber.handleIncoming(record);
+        List<ReceiptSubscriberSession> sessions = activeSessions.get(ownerId);
+        if (sessions == null || sessions.isEmpty()) {
+            return;
+        }
+        for (ReceiptSubscriberSession session : sessions) {
+            if (!session.handle.isClosed()) {
+                session.handleIncoming(record);
             }
         }
     }
 
-    private void removeSubscriber(String ownerId, SubscriberSession session) {
-        List<SubscriberSession> list = activeSubscribers.get(ownerId);
+    private void removeSubscriber(String ownerId, ReceiptSubscriberSession session) {
+        List<ReceiptSubscriberSession> list = activeSessions.get(ownerId);
         if (list != null) {
             list.remove(session);
+            if (list.isEmpty()) {
+                activeSessions.remove(ownerId, list);
+            }
         }
     }
 
+    /**
+     * Resolves the highest persisted stream sequence for an owner via a three-tier fallback policy:
+     * cursor table lookup first, max sequence aggregation second, and {@code 0L} baseline if both
+     * stores are unavailable or uninitialized so new streams remain attachable.
+     */
     private long getHighWaterSequence(String ownerId) {
         Long cached = highWaterSequences.get(ownerId);
         if (cached != null) {
             return cached;
         }
         UUID ownerUuid = resolveOwnerUuid(ownerId);
+        // Step 1: Prefer the explicit persisted cursor table when present for O(1) lookup.
         try {
             var dbSeq = eventRepo.findLastCursorSequence(ownerUuid);
             if (dbSeq.isPresent()) {
@@ -230,13 +295,16 @@ public class ReceiptEventStreamService {
                 return dbSeq.get();
             }
         } catch (Exception ignored) {
+            // Fall through to aggregate max sequence lookup when cursor table is unavailable
         }
 
+        // Step 2: Recover highest sequence from durable event log before falling back to zero.
         try {
             long resolved = eventRepo.findMaxSequenceByOwnerId(ownerUuid);
             highWaterSequences.put(ownerId, resolved);
             return resolved;
         } catch (Exception ignored) {
+            // Tolerate empty/uninitialized store and start safely at sequence baseline 0L
         }
 
         return 0L;
@@ -261,6 +329,17 @@ public class ReceiptEventStreamService {
                 .toList();
     }
 
+    private Long parseReceiptCursor(String rawCursor) {
+        if (rawCursor == null || rawCursor.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(rawCursor.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
     private UUID resolveOwnerUuid(String ownerId) {
         try {
             return UUID.fromString(ownerId);
@@ -269,27 +348,104 @@ public class ReceiptEventStreamService {
         }
     }
 
+    private RealtimeFrame toRealtimeFrame(
+            String ownerId, ReceiptEventRecord event, boolean replayed) {
+        long seq = event.getSequence() != null ? event.getSequence() : 0L;
+        String cursorId = String.valueOf(seq);
+        String receiptIdStr = event.getReceiptId() != null ? event.getReceiptId().toString() : null;
+
+        Map<String, Object> parsedPayload = parsePayloadMap(event.getPayload());
+        if (replayed || (parsedPayload.containsKey(PAYLOAD_KEY_ERROR)
+                && !parsedPayload.containsKey(PAYLOAD_KEY_REASON))) {
+            Map<String, Object> normalized = new LinkedHashMap<>(parsedPayload);
+            if (replayed) {
+                normalized.putIfAbsent(PAYLOAD_KEY_REPLAYED, Boolean.TRUE);
+            }
+            if (normalized.containsKey(PAYLOAD_KEY_ERROR)
+                    && !normalized.containsKey(PAYLOAD_KEY_REASON)) {
+                normalized.put(PAYLOAD_KEY_REASON, normalized.get(PAYLOAD_KEY_ERROR));
+            }
+            parsedPayload = normalized;
+        }
+
+        Map<String, Object> envelope = new LinkedHashMap<>();
+        envelope.put("type", event.getType());
+        envelope.put("schemaVersion", RealtimeSignal.DEFAULT_SCHEMA_VERSION);
+        envelope.put("occurredAt", OffsetDateTime.now(clock).toString());
+        envelope.put("resourceId", receiptIdStr);
+        envelope.put("eventId", cursorId);
+        envelope.put("receiptId", receiptIdStr);
+        envelope.put("aggregateVersion", event.getAggregateVersion());
+        envelope.put("payload", parsedPayload);
+
+        String dataJson;
+        try {
+            dataJson = objectMapper.writeValueAsString(envelope);
+        } catch (Exception ex) {
+            dataJson = event.getPayload() != null ? event.getPayload() : "{}";
+        }
+        return new RealtimeFrame(ownerId, event.getType(), cursorId, dataJson);
+    }
+
+    private Map<String, Object> parsePayloadMap(String rawPayload) {
+        if (rawPayload == null || rawPayload.isBlank()) {
+            return Map.of();
+        }
+        try {
+            Map<String, Object> parsed =
+                    objectMapper.readValue(rawPayload, new TypeReference<Map<String, Object>>() {});
+            return parsed != null ? parsed : Map.of();
+        } catch (Exception ex) {
+            return Map.of();
+        }
+    }
+
+    private ReceiptEventRecord decodeReceiptRecord(RealtimeFrame frame) {
+        if (frame == null) {
+            return null;
+        }
+        Long sequence = parseReceiptCursor(frame.sseCursorId());
+        try {
+            Map<String, Object> envelope =
+                    objectMapper.readValue(
+                            frame.dataJson(), new TypeReference<Map<String, Object>>() {});
+            if (envelope == null || !envelope.containsKey("aggregateVersion")) {
+                return null;
+            }
+            UUID receiptId =
+                    envelope.get("receiptId") != null
+                            ? UUID.fromString(envelope.get("receiptId").toString())
+                            : null;
+            long version =
+                    envelope.get("aggregateVersion") != null
+                            ? Long.parseLong(envelope.get("aggregateVersion").toString())
+                            : 0L;
+            Object payloadObj = envelope.get("payload");
+            String payloadJson =
+                    payloadObj != null ? objectMapper.writeValueAsString(payloadObj) : "{}";
+            return new ReceiptEventRecord(
+                    sequence, frame.eventType(), receiptId, version, payloadJson);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
     /**
-     * Subscriber session maintaining contiguous cursor progression, priority queue buffer, and gap
-     * detection with automatic database backfill.
+     * Per-subscriber contiguous sequencer maintaining cursor progression, priority-queue reorder
+     * buffer, and database backfill before enqueuing onto {@link RealtimeSubscriptionHandle}.
      */
-    private class SubscriberSession {
-        final String ownerId;
-        final Consumer<ReceiptEventRecord> listener;
-        final SseEmitter emitter;
-        final AtomicLong currentCursor = new AtomicLong(0L);
-        final PriorityQueue<ReceiptEventRecord> buffer =
+    private final class ReceiptSubscriberSession {
+        private final String ownerId;
+        private final RealtimeSubscriptionHandle handle;
+        private final AtomicLong currentCursor = new AtomicLong(0L);
+        private final PriorityQueue<ReceiptEventRecord> buffer =
                 new PriorityQueue<>(
                         Comparator.comparingLong(e -> e.getSequence() != null ? e.getSequence() : 0L));
 
-        SubscriberSession(
-                String ownerId,
-                Long lastEventId,
-                Consumer<ReceiptEventRecord> listener,
-                SseEmitter emitter) {
+        private ReceiptSubscriberSession(
+                String ownerId, Long lastEventId, RealtimeSubscriptionHandle handle) {
             this.ownerId = ownerId;
-            this.listener = listener;
-            this.emitter = emitter;
+            this.handle = handle;
             if (lastEventId != null) {
                 this.currentCursor.set(lastEventId);
             }
@@ -299,33 +455,31 @@ public class ReceiptEventStreamService {
             long cursor = currentCursor.get();
             long seq = event.getSequence() != null ? event.getSequence() : 0L;
 
-            // Deduplication: discard duplicate events already acknowledged
+            // Step 1: Discard duplicate events already covered by the active cursor
             if (seq <= cursor && cursor > 0) {
                 return;
             }
 
-            // Contiguous in-order delivery
+            // Step 2: Emit contiguous in-order delivery immediately
             if (seq == cursor + 1 || cursor == 0) {
-                emit(event);
+                emitLive(event);
                 currentCursor.set(seq);
                 drainBuffered();
                 return;
             }
 
-            // Gap detection: future event arrived before prior sequences
+            // Step 3: Buffer future event and backfill missing range (cursor, seq - 1] from DB
             if (seq > cursor + 1) {
                 buffer.offer(event);
-                // Step 3: Query DB for missing range (cursor, seq - 1]
                 List<ReceiptEventRecord> missingRange = fetchEventsRange(ownerId, cursor, seq - 1);
                 if (missingRange.size() == (seq - 1 - cursor)) {
                     for (ReceiptEventRecord missing : missingRange) {
-                        emit(missing);
+                        emitReplay(missing, true);
                         currentCursor.set(missing.getSequence());
                     }
                     drainBuffered();
                 } else {
-                    // Unrecoverable gap fallback: emit stream.reset
-                    emit(new ReceiptEventRecord(seq, "stream.reset", null, 0L, "{}"));
+                    emitReplay(controlEventRecord(seq, STREAM_RESET_EVENT_TYPE), false);
                     currentCursor.set(seq);
                     drainBuffered();
                 }
@@ -338,36 +492,23 @@ public class ReceiptEventStreamService {
                 long nextSeq = next.getSequence() != null ? next.getSequence() : 0L;
                 long current = currentCursor.get();
                 if (nextSeq <= current) {
-                    buffer.poll(); // Discard duplicate
+                    buffer.poll();
                 } else if (nextSeq == current + 1) {
                     buffer.poll();
-                    emit(next);
+                    emitLive(next);
                     currentCursor.set(nextSeq);
                 } else {
-                    break; // Still a gap
+                    break;
                 }
             }
         }
 
-        void emit(ReceiptEventRecord event) {
-            if (listener != null) {
-                try {
-                    listener.accept(event);
-                } catch (Exception e) {
-                    log.warn("Error in subscriber callback listener: {}", e.getMessage());
-                }
-            }
-            if (emitter != null) {
-                try {
-                    emitter.send(
-                            SseEmitter.event()
-                                    .id(String.valueOf(event.getSequence() != null ? event.getSequence() : 0L))
-                                    .name(event.getType())
-                                    .data(event.getPayload()));
-                } catch (Exception e) {
-                    // Client disconnected
-                }
-            }
+        void emitReplay(ReceiptEventRecord event, boolean replayed) {
+            handle.enqueueReplay(toRealtimeFrame(ownerId, event, replayed));
+        }
+
+        void emitLive(ReceiptEventRecord event) {
+            handle.enqueueLive(toRealtimeFrame(ownerId, event, false));
         }
     }
 }

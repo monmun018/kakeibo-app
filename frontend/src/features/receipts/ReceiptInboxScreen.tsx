@@ -20,7 +20,6 @@ import {
 import type { ReceiptFilter, ReceiptSummary, UploadAssetDeclaration } from "./model";
 import { ReceiptListItemCard } from "./components/ReceiptListItemCard";
 import { UploadStagingQueue, StagedUploadItem, ProgressUpdater } from "./components/UploadStagingQueue";
-import { useReceiptEventStream } from "./hooks/useReceiptEventStream";
 import { useReceiptUploadSession } from "./hooks/useReceiptUploadSession";
 import { useReceiptRealtime } from "../../providers/ReceiptRealtimeProvider";
 
@@ -164,14 +163,13 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
   );
   useSyncExternalStore(subscribeInitialLoad, () => null, () => null);
 
-  const realtime = useReceiptRealtime();
-  const fallbackStream = useReceiptEventStream({ enabled: !realtime });
-  const streamSource = realtime || fallbackStream;
-  const isConnected = streamSource.isConnected;
+  const streamSource = useReceiptRealtime();
+  const isConnected = streamSource?.isConnected ?? false;
 
   const subscribeStreamEvents = useCallback(
     (onStoreChange: () => void) => {
       void onStoreChange;
+      if (!streamSource) return () => {};
       const unsubscribe = streamSource.subscribe((event) => {
         if (
           event.type === "receipt.review-ready" ||
@@ -547,12 +545,12 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
           compact={receipts.length > 0}
         />
 
-        {streamSource.isExhausted && (
+        {streamSource?.isExhausted && (
           <div className="flex items-center justify-between p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800">
             <span>Mất kết nối nhận cập nhật thời gian thực sau nhiều lần thử lại.</span>
             <button
               type="button"
-              onClick={() => streamSource.reconnect()}
+              onClick={() => streamSource?.reconnect()}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors shrink-0"
             >
               Kết nối lại

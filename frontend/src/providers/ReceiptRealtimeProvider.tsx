@@ -1,64 +1,27 @@
 "use client";
 
-import React, { createContext, useContext } from "react";
-import { usePathname } from "next/navigation";
+import React from "react";
 import { useReceiptEventStream } from "../features/receipts";
-import { useNotification } from "../components/notification-provider";
-
-type ReceiptRealtimeContextValue = ReturnType<typeof useReceiptEventStream>;
-
-const ReceiptRealtimeContext = createContext<ReceiptRealtimeContextValue | null>(null);
-
-function useSafeNotification() {
-  try {
-    return useNotification();
-  } catch {
-    return null;
-  }
-}
-
-function useSafePathname() {
-  try {
-    return usePathname();
-  } catch {
-    return null;
-  }
-}
+import { useRealtimeOptional } from "../features/realtime";
 
 /**
- * Provides application-wide real-time event streaming for receipt processing, draft updates,
- * and completion toasts via the NotificationProvider.
+ * Legacy compatibility export delegating to the shared {@code RealtimeProvider} without opening a
+ * second SSE connection. Retained so screens importing {@code useReceiptRealtime} continue working
+ * smoothly during transition.
  */
 export function ReceiptRealtimeProvider({ children }: { children: React.ReactNode }) {
-  const pathname = useSafePathname();
-  const notification = useSafeNotification();
-
-  const isPublicPage = pathname === "/" || pathname === "/login" || pathname === "/signup";
-
-  const stream = useReceiptEventStream({
-    enabled: !isPublicPage,
-    onNotify: (message, variant = "info") => {
-      if (!notification) return;
-      if (variant === "success") {
-        notification.success(message);
-      } else if (variant === "error") {
-        notification.error(message);
-      } else {
-        notification.info(message);
-      }
-    },
-  });
-
-  return (
-    <ReceiptRealtimeContext.Provider value={stream}>
-      {children}
-    </ReceiptRealtimeContext.Provider>
-  );
+  return <>{children}</>;
 }
 
 /**
- * Accesses the global receipt event stream controller if active in the current view tree.
+ * Accesses the shared realtime event stream controller scoped to receipt consumers.
  */
 export function useReceiptRealtime() {
-  return useContext(ReceiptRealtimeContext);
+  const shared = useRealtimeOptional();
+  if (shared) {
+    return shared;
+  }
+  return null;
 }
+
+export type ReceiptRealtimeBridgeValue = ReturnType<typeof useReceiptEventStream>;

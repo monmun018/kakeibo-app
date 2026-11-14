@@ -104,17 +104,22 @@ describe("protected server layout", () => {
     expect(screen.getByText("Loading child")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /collapse sidebar/i }));
 
-    const childrenArray = React.Children.toArray(
-      (view as React.ReactElement<{ children: React.ReactNode }>).props.children,
-    );
-    const appShellElement = childrenArray[0] as React.ReactElement<{ children: React.ReactNode }>;
-    const otherChildren = childrenArray.slice(1);
-    const contentView = React.cloneElement(
-      view as React.ReactElement<{ children: React.ReactNode }>,
-      {},
-      React.cloneElement(appShellElement, {}, <div>Loaded child</div>),
-      ...otherChildren,
-    );
+    const replaceChildContent = (
+      node: React.ReactNode,
+      nextChild: React.ReactElement,
+    ): React.ReactNode => {
+      if (!React.isValidElement<{ children?: React.ReactNode }>(node)) {
+        return node;
+      }
+      if ("initialSidebarCollapsed" in node.props) {
+        return React.cloneElement(node, {}, nextChild);
+      }
+      const nextChildren = React.Children.map(node.props.children, (child) =>
+        replaceChildContent(child, nextChild),
+      );
+      return React.cloneElement(node, {}, nextChildren);
+    };
+    const contentView = replaceChildContent(view, <div>Loaded child</div>);
     rendered.rerender(
       <QueryProvider>
         <I18nProvider>{contentView}</I18nProvider>
