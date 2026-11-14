@@ -21,7 +21,7 @@
 - Một lần chuyển tiền giữa hai account, không phải income hay expense.
 
 ### Opening Balance
-- Số dư ban đầu được biểu diễn như một ledger event cho account mới tạo.
+- Số dư của account tại ngày hiệu lực ban đầu, dùng làm baseline để tính số dư cùng với các giao dịch ledger.
 
 ### Adjustment
 - Một ledger transaction dùng để hiệu chỉnh, giúp account khớp với số dư thực tế mong muốn.

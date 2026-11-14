@@ -53,8 +53,8 @@ Tên class mô tả trực tiếp **business capability** hoặc **technical res
 - **Write side (Command)**: Sử dụng hậu tố `*CommandService` (ví dụ: `TransactionCommandService`, `AccountCommandService`).
 - **Read side (Query)**: Sử dụng hậu tố `*QueryService` (ví dụ: `TransactionQueryService`, `AccountQueryService`).
 - **Application Service chung**: Sử dụng hậu tố `*Service` khi việc tách Command/Query không đem lại giá trị hoặc cho capability chung.
-- **Domain Persistence Contract**: Sử dụng hậu tố `*Repository` (ví dụ: `TransactionRepository`, `AccountRepository`).
-- **Read Persistence Contract**: Sử dụng hậu tố `*QueryRepository` (ví dụ: `TransactionQueryRepository`).
+- **Persistence contract**: Dùng hậu tố `*Repository` để biểu thị contract lưu trữ. Dùng `*QueryRepository` khi contract chuyên phục vụ mô hình đọc.
+- **Spring Data JPA**: Dùng `*JpaRepository` cho interface Spring Data và ưu tiên `Jpa*Repository` cho lớp triển khai contract bằng JPA. Chỉ áp dụng quy tắc tự động khi nhận diện được vai trò hoặc công nghệ của type. Interface nghiệp vụ đặt tên theo capability.
 - **Hậu tố trách nhiệm chuẩn**: Được giữ lại khi mô tả đúng vai trò: `Controller`, `Repository`, `QueryService`, `Policy`, `Factory`, `Codec`, `Parser`, `Resolver`, `Calculator`, `Job`, `Consumer`, `Publisher`.
 - **Loại bỏ hậu tố/tiền tố lịch sử**: Loại bỏ hoàn toàn các tiền tố `Canonical*`, hậu tố application service (thay bằng `*CommandService` / `*QueryService` / `*Service`), và các tên dạng `Persistence*Adapter` khi không còn giá trị semantic.
 
@@ -67,9 +67,8 @@ Tên class mô tả trực tiếp **business capability** hoặc **technical res
 ## 5. Trách nhiệm Lưu trữ của Repository
 
 `*Repository` ở domain hoặc application layer là ranh giới persistence-only:
-- **Chỉ làm nhiệm vụ lưu trữ**: Load và save trạng thái của Aggregate / Entity.
-- **Không sở hữu side-effect ngoài**: `*Repository` **không** sở hữu cơ chế idempotency, event publishing, cập nhật balance của account, hoặc điều phối source workflow không liên quan.
-- Idempotency và event publishing phải thuộc về application orchestration hoặc các component chuyên biệt được gọi từ service.
+- **Thao tác lưu trữ**: Đọc và ghi dữ liệu thuộc owner của contract. Có thể cung cấp thao tác nguyên tử như row lock, ghi nhận claim idempotency hoặc lưu outbox row khi workflow cần bảo đảm nhất quán trong transaction.
+- **Quyết định nghiệp vụ**: Application hoặc domain quyết định replay, xử lý xung đột, khi nào phát sự kiện và tác động số dư. Repository thực hiện thao tác lưu trữ tương ứng. Việc publish ra broker và điều phối workflow thuộc component phụ trách.
 
 ## 6. Thứ tự Ưu tiên Gán Owner cho Business Rule
 

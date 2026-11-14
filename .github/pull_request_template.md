@@ -6,10 +6,7 @@
 
 Closes #<issue-number>
 
-- [ ] The closing reference above is an exact `Closes #<positive-number>` link.
-- [ ] Issue status transition recorded: `In progress` → `In review` → `Done`.
-- [ ] Kakeibo Project status transition recorded: `In progress` → `In review` → `Done`.
-- [ ] Issue progress comment includes Status, Changes, Verification, and Risks/Blockers.
+<!-- Link any scope or rollout decision that is needed to understand this PR. Project status is tracked on the Project item. -->
 
 ## Verification log
 
@@ -19,15 +16,9 @@ Closes #<issue-number>
 | Lint/format | <!-- command --> | <!-- pass/fail/not run --> |
 | Manual verification | <!-- steps, if applicable --> | <!-- result --> |
 
-### Java clean-code review
+### Review focus
 
-PRs that change Java source require a clean-code review by an agent before merge. Review the Java diff against the backend coding standards and record the outcome here.
-
-- [ ] Agent review completed for the current Java diff.
-  - Agent and evidence:
-  - Findings and disposition:
-
-For PRs without Java changes, record `N/A`.
+<!-- For changes to behavior, contracts, or boundaries, call out the invariants and compatibility cases reviewers should check. For finance, auth, migrations, or concurrency, link focused verification. The Java readability runner is optional. -->
 
 ## Migration and configuration impact
 

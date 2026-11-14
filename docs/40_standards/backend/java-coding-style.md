@@ -120,9 +120,8 @@ log.info(
 ## 5. Javadoc và Quy ước `Step N`
 
 ### 5.1. Javadoc
-- Mọi `public` class, interface, enum và record phải có Javadoc mô tả trách nhiệm, abstraction hoặc ranh giới mà type sở hữu.
-- Mọi `public`/`protected` method và constructor phi tầm thường phải có Javadoc mô tả **contract** mà caller cần biết.
-- Method hoặc constructor package-private/private cần Javadoc khi chứa business rule, side effect, ranh giới transaction/locking/concurrency, mapping không hiển nhiên hoặc logic điều phối phức tạp.
+- Viết Javadoc cho type công khai qua API hoặc ranh giới module và cho phương thức hay constructor có hợp đồng caller cần biết. Nêu rõ trách nhiệm, điều kiện đầu vào và hành vi khi thất bại nếu liên quan.
+- Với code nội bộ, giải thích business rule, side effect, thứ tự khóa, transaction hoặc mapping khi tên và kiểu dữ liệu chưa nói rõ. Dùng Javadoc cho hợp đồng của phương thức và comment gần đoạn code cho ràng buộc cục bộ.
 - Ưu tiên **ý định, contract, invariant, side effect và constraint**; không lặp lại tên method hay mô tả lại từng dòng code.
 - Chỉ dùng `@param`, `@return`, `@throws` khi bổ sung thông tin mà signature/kiểu dữ liệu chưa thể hiện.
 - Override giữ nguyên contract có thể dùng `{@inheritDoc}` hoặc bỏ qua Javadoc nếu contract ở supertype đã đầy đủ. Getter/setter hiển nhiên, thành phần do Lombok sinh và record accessor không cần Javadoc riêng trừ khi có thêm ràng buộc.
@@ -132,7 +131,7 @@ log.info(
 - **Không** bắt buộc đánh số `Step N` cho mọi đoạn code tuần tự thông thường khi dòng trống hoặc tên method đã tự giải thích rõ trình tự.
 
 ### 5.3. Hằng số và literal không tự giải thích
-- Tránh magic number, chỉ số capture group regex (`group(1)`, `group(2)`), bitmask hoặc status code trần trong biểu thức. Hãy gán vào biến/hằng số có tên mô tả rõ ngữ nghĩa và chú thích định dạng khi cần (ví dụ: `String yearGroup = matcher.group(1); // Group 1: Year (YYYY)`).
+- Đặt tên cho giá trị có ý nghĩa nghiệp vụ, hợp đồng hoặc định dạng khó suy ra, ví dụ giới hạn file, TTL, bitmask và mã trạng thái. Với regex, ưu tiên named group hoặc biến mô tả phần dữ liệu đang đọc. Giá trị hiển nhiên trong ngữ cảnh như so sánh với `0`, tăng thêm `1` hay đọc byte đầu bằng `bytes[0]` có thể viết trực tiếp.
 
 ---
 
@@ -153,7 +152,7 @@ Khi góp ý về độ dễ đọc Java, reviewer và runner trỏ về một tr
 
 Runner đọc một unified diff và tài liệu chuẩn này để xuất báo cáo JSON mang tính **advisory** (không sửa repo, không chạy tool và không làm fail static checks khi model lỗi hoặc hết ngân sách).
 
-### 7.1. Chạy trước khi push (Codex `device-auth`) và Fake Provider
+### 7.1. Chạy cục bộ và kiểm thử với Fake Provider
 Từ thư mục gốc repo (máy đã `codex login --device-auth`):
 
 ```bash
@@ -171,7 +170,7 @@ python3 tools/review_java_style.py \
 ### 7.2. Cấu hình và Quy trình PR
 - Runner mặc định `--provider codex` (`codex exec -s read-only --ephemeral -c model_reasoning_effort="low"`) và `--model gpt-5.6-luna` (có thể đổi qua `JAVA_REVIEW_PROVIDER` / `JAVA_REVIEW_MODEL`).
 - Các giới hạn thực thi thực tế: `--timeout-seconds` (`JAVA_REVIEW_TIMEOUT_SECONDS=30`), `--max-input-chars` (`JAVA_REVIEW_MAX_INPUT_CHARS=40000`), `--max-findings` (`JAVA_REVIEW_MAX_FINDINGS=10`), và `--output-schema` ràng buộc cấu trúc JSON đầu ra (`codex exec` không hỗ trợ cờ giới hạn output token riêng).
-- Luồng review chạy cục bộ trước khi push (pre-push) bằng phiên `codex login --device-auth`; mọi PR có thay đổi Java ghi kết quả review vào mục **Java clean-code review** trong `.github/pull_request_template.md`, còn static checks (`#205`) chạy độc lập trên CI.
+- Reviewer có thể dùng runner khi cần thêm góc nhìn về độ dễ đọc. Đưa finding có ảnh hưởng đến PR vào review, kèm file và lý do. CI chạy static checks độc lập. Với thay đổi liên quan đến dữ liệu tài chính, auth, migration hoặc concurrency, ưu tiên review hành vi và dẫn kết quả kiểm thử phù hợp.
 
 ### 7.3. Cách Đọc Báo Cáo JSON
 - `status`:

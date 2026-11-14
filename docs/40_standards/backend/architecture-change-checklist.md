@@ -1,6 +1,6 @@
 # Checklist thay đổi kiến trúc backend
 
-Dùng checklist này khi một PR thay đổi package, boundary, persistence, application flow hoặc cách đọc/ghi dữ liệu.
+Dùng các mục liên quan khi PR thay đổi ranh giới module, contract, persistence hoặc luồng nghiệp vụ. Với PR chỉ di chuyển package hoặc đổi tên, tập trung vào import, wiring và khả năng tương thích.
 
 ## Khu vực
 
@@ -33,4 +33,4 @@ Dùng checklist này khi một PR thay đổi package, boundary, persistence, ap
 - [ ] Nếu đổi API/schema, đã có migration/backward-compatibility plan và issue riêng nếu cần.
 - [ ] PR mô tả khu vực, boundary bị đổi, kiểm thử và rủi ro vận hành.
 
-Nếu mục nào không áp dụng, ghi lý do ngắn trong PR thay vì bỏ trống.
+Ghi vào PR kết quả kiểm tra, ngoại lệ và rủi ro có ảnh hưởng đến thay đổi.

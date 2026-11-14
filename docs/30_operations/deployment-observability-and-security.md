@@ -18,11 +18,11 @@
 - Runtime PoC hiện tại được tách thành:
   - một VM ứng dụng chính chạy `frontend`, `backend`, `db`, `rabbitmq`, và `redis` bằng Docker Compose
   - một VM OCR chỉ chạy `receipt-ocr`
-- Lời gọi OCR dùng endpoint nội bộ cố định `http://10.148.0.4:8000/ocr/image`
+- Địa chỉ OCR do cấu hình release cung cấp. Adapter HTTP đọc `RECEIPT_OCR_IMAGE_ADAPTER_URL`. Chế độ JP Local dùng `RECEIPT_OCR_LOCAL_PROCESS_URL` cho lời gọi xử lý nội bộ.
 - Flow deploy production theo hướng artifact-first:
-  1. Jenkins build và publish container image
-  2. Release env trên VM trỏ tới image ref cần chạy
-  3. Jenkins deploy các image đã chọn bằng các runtime manifest Compose được commit trong repository
+  1. GitHub Actions có workflow build và publish image lên GHCR.
+  2. Release Jenkins xác định các image reference dùng cho lần triển khai.
+  3. Jenkins deploy các image đã chọn bằng runtime manifest Compose trong repository.
 
 ## Tóm tắt CI/CD
 - Build và test backend/frontend
@@ -91,7 +91,7 @@ Giới hạn đăng ký theo client ở production phụ thuộc vào việc Ngi
 - Các kênh gửi thông báo mở rộng như Web/Mobile Push, Email, SMS, cũng như tính năng tùy chỉnh thông báo theo danh mục (notification preferences) chưa nằm trong runtime hiện tại và thuộc phạm vi tương lai.
 
 ## Tooling production
-- Jenkins là orchestrator duy nhất được hỗ trợ cho build và deployment.
+- GitHub Actions chạy PR checks và publish image. Workflow [ARM64](../../.github/workflows/ghcr-publish-arm.yml) bao phủ backend, frontend và OCR self-host. Workflow [AMD64](../../.github/workflows/ghcr-publish-amd.yml) bao phủ OCR Lambda. Jenkins điều phối release và deployment production.
 - `docker-compose.yml`, `docker-compose.prod.yml`, và Compose file của OCR VM vẫn là các runtime manifest được commit để quy trình deployment sử dụng.
 - Runtime configuration và secret do môi trường deployment được Jenkins quản lý cung cấp; các giá trị này không được commit vào repository.
 
@@ -105,9 +105,9 @@ Giới hạn đăng ký theo client ở production phụ thuộc vào việc Ngi
 - Khi certificate hết hạn, chỉ chạy `sudo /opt/kakeibo/deploy/nginx/generate-ip-cert.sh "$PUBLIC_HOST" /opt/kakeibo/runtime/tls` sau khi chuyển thư mục TLS cũ sang nơi backup; sau đó chạy `nginx -t` và recreate riêng service Nginx.
 
 ## Luồng release
-Luồng release được hỗ trợ là Jenkins publish artifact và thực hiện deployment:
+GitHub Actions publish image khi workflow tương ứng được kích hoạt. Release production bắt đầu từ Jenkins.
 
-1. Jenkins chạy các stage build và test bắt buộc, sau đó publish các container image đã chọn.
+1. Kiểm tra kết quả kiểm thử của revision và xác nhận từng image reference sẽ deploy.
 2. Jenkins cung cấp release environment, gồm image reference và runtime secret.
 3. Jenkins deploy stack ứng dụng chính và OCR từ các Compose manifest được commit trong repository.
 4. Pipeline chạy các smoke check bắt buộc trước khi xem promotion là hoàn tất.
@@ -128,8 +128,8 @@ Luồng release được hỗ trợ là Jenkins publish artifact và thực hi�
 ## Phân tách môi trường
 - `.env.prod` stores stable runtime settings and secrets.
 - Release env trên VM stores mutable image refs such as `BACKEND_IMAGE`, `FRONTEND_IMAGE`, and `RECEIPT_OCR_IMAGE`.
-- Jenkins là nguồn publish image và sở hữu việc deployment các image đó.
-- On the main app VM, `.env.prod` also stores the fixed OCR endpoint `http://10.148.0.4:8000/ocr/image`.
+- Jenkins quản lý image reference của lần release và triển khai các image đó.
+- Trên VM ứng dụng, cấu hình runtime chỉ định endpoint OCR phù hợp với mạng của môi trường triển khai.
 - Khi bật Google Sign-In, `.env.prod` cũng nên mang cùng giá trị cho `GOOGLE_CLIENT_ID` và `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
 - Runtime environment do Jenkins quản lý cũng cung cấp `APP_ORIGIN`, `BFF_SHARED_SECRET`, `REDIS_URL`, refresh skew, và request timeout. Secret chỉ tồn tại lúc runtime; Jenkins không bake secret vào frontend image.
 - On the OCR VM, `ocr.env` stores only OCR runtime settings.

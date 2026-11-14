@@ -1,6 +1,5 @@
 package kakeibo.architecture;
 
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
@@ -90,35 +89,4 @@ class NamingConventionTest {
                             "kakeibo.contexts.ledger.transaction.infrastructure.persistence.TransactionCommandRepository")
                     .should()
                     .haveSimpleNameEndingWith("JpaRepository");
-
-    @ArchTest
-    static final ArchRule receipt_persistence_contracts_end_with_repository =
-            classes()
-                    .that()
-                    .resideInAnyPackage(
-                            "kakeibo.contexts.receipt.domain",
-                            "kakeibo.contexts.receipt.application")
-                    .and()
-                    .areTopLevelClasses()
-                    .and()
-                    .areInterfaces()
-                    .should()
-                    .haveSimpleNameEndingWith("Repository");
-
-    @ArchTest
-    static final ArchRule receipt_persistence_repository_implementations_follow_jpa_prefix_convention =
-            classes()
-                    .that()
-                    .resideInAPackage("kakeibo.contexts.receipt.infrastructure.persistence..")
-                    .and()
-                    .areNotInterfaces()
-                    .and()
-                    .implement(
-                            resideInAnyPackage(
-                                    "kakeibo.contexts.receipt.domain..",
-                                    "kakeibo.contexts.receipt.application.."))
-                    .should()
-                    .haveSimpleNameStartingWith("Jpa")
-                    .andShould()
-                    .haveSimpleNameEndingWith("Repository");
 }
