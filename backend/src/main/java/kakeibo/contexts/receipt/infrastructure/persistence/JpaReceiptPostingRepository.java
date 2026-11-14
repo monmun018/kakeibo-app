@@ -6,9 +6,11 @@ import java.util.UUID;
 import kakeibo.contexts.receipt.domain.ReceiptPosting;
 import kakeibo.contexts.receipt.domain.ReceiptPostingRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+/** JPA and JDBC implementation of {@link ReceiptPostingRepository}. */
 @Repository
 @Transactional
 @RequiredArgsConstructor
@@ -16,6 +18,7 @@ public class JpaReceiptPostingRepository implements ReceiptPostingRepository {
 
     private final ReceiptPostingJpaRepository jpaRepository;
     private final EntityManager entityManager;
+    private final JdbcTemplate jdbcTemplate;
 
     @Override
     public Optional<ReceiptPosting> findByReceiptId(UUID receiptId) {
@@ -39,5 +42,22 @@ public class JpaReceiptPostingRepository implements ReceiptPostingRepository {
             saved = existingOpt.get();
         }
         return ReceiptEntityMapper.toDomain(saved);
+    }
+
+    @Override
+    public void insertPosting(
+            UUID receiptId,
+            UUID transactionId,
+            long confirmedVersion,
+            String confirmedSnapshotJson) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO receipt_postings (receipt_id, transaction_id, confirmed_version, confirmed_snapshot, created_at)
+                VALUES (?, ?, ?, ?::jsonb, NOW())
+                """,
+                receiptId,
+                transactionId,
+                confirmedVersion,
+                confirmedSnapshotJson);
     }
 }

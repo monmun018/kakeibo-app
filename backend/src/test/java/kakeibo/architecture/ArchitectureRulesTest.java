@@ -97,6 +97,7 @@ class ArchitectureRulesTest {
                     .resideInAnyPackage(
                             "kakeibo.api..",
                             "org.springframework.security..",
+                            "org.springframework.jdbc..",
                             "kakeibo.contexts..infrastructure.persistence..",
                             "kakeibo.contexts..persistence..");
 

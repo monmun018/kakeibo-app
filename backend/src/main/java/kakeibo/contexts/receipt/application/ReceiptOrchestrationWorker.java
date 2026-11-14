@@ -1,13 +1,11 @@
 package kakeibo.contexts.receipt.application;
 
 import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptRunRepository.LockedReceiptActiveRun;
 import kakeibo.contexts.receipt.domain.Receipt;
 import kakeibo.contexts.receipt.domain.ReceiptDraft;
 import kakeibo.contexts.receipt.domain.ReceiptDraftItem;
@@ -25,7 +23,6 @@ import kakeibo.contexts.receipt.domain.ReceiptRunState;
 import kakeibo.contexts.receipt.domain.ReceiptState;
 import kakeibo.platform.id.UuidGenerator;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,7 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReceiptOrchestrationWorker {
 
-    private final JdbcTemplate jdbcTemplate;
     private final ReceiptRepository receiptRepo;
     private final ReceiptRunRepository runRepo;
     private final ReceiptExtractionRepository extractionRepo;
@@ -49,7 +45,6 @@ public class ReceiptOrchestrationWorker {
     private final ReceiptJsonCodec jsonCodec;
 
     public ReceiptOrchestrationWorker(
-            JdbcTemplate jdbcTemplate,
             ReceiptRepository receiptRepo,
             ReceiptRunRepository runRepo,
             ReceiptExtractionRepository extractionRepo,
@@ -59,7 +54,6 @@ public class ReceiptOrchestrationWorker {
             ReceiptEventRepository eventRepo,
             ReceiptUserEventCursorService cursorService,
             ReceiptJsonCodec jsonCodec) {
-        this.jdbcTemplate = jdbcTemplate;
         this.receiptRepo = receiptRepo;
         this.runRepo = runRepo;
         this.extractionRepo = extractionRepo;
@@ -141,32 +135,19 @@ public class ReceiptOrchestrationWorker {
     @Transactional
     public void finalizeRun(UUID receiptId, String leaseToken, ReceiptExtractionResult extraction) {
         // Step 1: Query and verify active run lease fence with row-level pessimistic write lock
-        String fenceSql =
-                """
-                SELECT r.id AS receipt_id, r.owner_id, r.state AS receipt_state, r.active_run_id, r.version AS receipt_version,
-                             run.id AS run_id, run.state AS run_state, run.lease_token, run.lease_expires_at
-                FROM receipts r
-                JOIN receipt_runs run ON r.active_run_id = run.id
-                WHERE r.id = ?
-                FOR UPDATE OF r, run
-                """;
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(fenceSql, receiptId);
-        if (rows.isEmpty()) {
-            throw new RunLeaseFencedException(
-                    "Lease expired or run superseded: receipt or active run not found for " + receiptId);
-        }
+        LockedReceiptActiveRun locked =
+                runRepo
+                        .lockReceiptWithActiveRun(receiptId)
+                        .orElseThrow(
+                                () ->
+                                        new RunLeaseFencedException(
+                                                "Lease expired or run superseded: receipt or active run not found for "
+                                                        + receiptId));
 
-        Map<String, Object> row = rows.get(0);
-        String receiptState = (String) row.get("receipt_state");
-        String runState = (String) row.get("run_state");
-        String activeLeaseToken = (String) row.get("lease_token");
-        Object expiresObj = row.get("lease_expires_at");
-        OffsetDateTime leaseExpiresAt = null;
-        if (expiresObj instanceof OffsetDateTime odt) {
-            leaseExpiresAt = odt;
-        } else if (expiresObj instanceof Timestamp ts) {
-            leaseExpiresAt = ts.toInstant().atOffset(ZoneOffset.UTC);
-        }
+        String receiptState = locked.receiptState();
+        String runState = locked.runState();
+        String activeLeaseToken = locked.leaseToken();
+        OffsetDateTime leaseExpiresAt = locked.leaseExpiresAt();
 
         OffsetDateTime now = OffsetDateTime.now();
         boolean isFenced =
@@ -181,9 +162,9 @@ public class ReceiptOrchestrationWorker {
             throw new RunLeaseFencedException("Lease expired or run superseded for receipt " + receiptId);
         }
 
-        UUID activeRunId = (UUID) row.get("active_run_id");
-        UUID ownerId = (UUID) row.get("owner_id");
-        long receiptVersion = ((Number) row.get("receipt_version")).longValue();
+        UUID activeRunId = locked.activeRunId();
+        UUID ownerId = locked.ownerId();
+        long receiptVersion = locked.receiptVersion();
 
         // Step 2: Persist ReceiptExtraction
         UUID extractionId = UuidGenerator.nextUuid();
@@ -345,33 +326,18 @@ public class ReceiptOrchestrationWorker {
     @Transactional
     public boolean failRun(UUID receiptId, String leaseToken, UUID runId, String errorMessage) {
         // Step 1: Query and verify active run lease fence with row-level pessimistic write lock
-        String fenceSql =
-                """
-                SELECT r.id AS receipt_id, r.owner_id, r.state AS receipt_state, r.active_run_id, r.version AS receipt_version,
-                             run.id AS run_id, run.state AS run_state, run.lease_token, run.lease_expires_at
-                FROM receipts r
-                JOIN receipt_runs run ON r.active_run_id = run.id
-                WHERE r.id = ?
-                FOR UPDATE OF r, run
-                """;
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(fenceSql, receiptId);
-        if (rows.isEmpty()) {
+        var lockedOpt = runRepo.lockReceiptWithActiveRun(receiptId);
+        if (lockedOpt.isEmpty()) {
             log.warn("Cannot fail run {}: receipt or active run not found for {}", runId, receiptId);
             return false;
         }
 
-        Map<String, Object> row = rows.get(0);
-        UUID activeRunId = (UUID) row.get("active_run_id");
-        String receiptState = (String) row.get("receipt_state");
-        String runState = (String) row.get("run_state");
-        String activeLeaseToken = (String) row.get("lease_token");
-        Object expiresObj = row.get("lease_expires_at");
-        OffsetDateTime leaseExpiresAt = null;
-        if (expiresObj instanceof OffsetDateTime odt) {
-            leaseExpiresAt = odt;
-        } else if (expiresObj instanceof Timestamp ts) {
-            leaseExpiresAt = ts.toInstant().atOffset(ZoneOffset.UTC);
-        }
+        LockedReceiptActiveRun locked = lockedOpt.get();
+        UUID activeRunId = locked.activeRunId();
+        String receiptState = locked.receiptState();
+        String runState = locked.runState();
+        String activeLeaseToken = locked.leaseToken();
+        OffsetDateTime leaseExpiresAt = locked.leaseExpiresAt();
 
         OffsetDateTime now = OffsetDateTime.now();
         boolean isFenced =
@@ -407,8 +373,8 @@ public class ReceiptOrchestrationWorker {
         receiptRepo.save(receipt);
 
         // Step 4: Record monotonic outbox event receipt.failed
-        UUID ownerId = (UUID) row.get("owner_id");
-        long receiptVersion = ((Number) row.get("receipt_version")).longValue();
+        UUID ownerId = locked.ownerId();
+        long receiptVersion = locked.receiptVersion();
         long sequence = cursorService.allocateNextSequence(ownerId);
         java.util.Map<String, Object> payloadMap = new java.util.LinkedHashMap<>();
         payloadMap.put("receiptId", receiptId.toString());

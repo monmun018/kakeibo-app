@@ -75,7 +75,12 @@ class ReceiptEventSequenceTest {
     @Test
     @DisplayName("Allocates monotonically increasing sequence per owner")
     void allocatesMonotonicallyIncreasingSequencePerOwner() {
-        String ownerId = "owner-" + UUID.randomUUID();
+        UUID ownerUuid = UUID.randomUUID();
+        String ownerId = ownerUuid.toString();
+        jdbcTemplate.update(
+                "INSERT INTO users (id, email, password_hash, role, base_currency) VALUES (?, ?, 'pass', 'USER', 'VND')",
+                ownerUuid,
+                "user-" + ownerUuid + "@example.com");
         long seq1 = cursorService.allocateNextSequence(ownerId);
         long seq2 = cursorService.allocateNextSequence(ownerId);
         long seq3 = cursorService.allocateNextSequence(ownerId);

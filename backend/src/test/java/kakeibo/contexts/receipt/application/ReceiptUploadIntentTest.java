@@ -36,6 +36,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -101,6 +102,18 @@ class ReceiptUploadIntentTest {
 
     @Autowired private ReceiptObjectStorage objectStorage;
 
+    @Autowired private JdbcTemplate jdbcTemplate;
+
+    private String seedOwner() {
+        String ownerId = "owner-" + UUID.randomUUID();
+        UUID ownerUuid = UUID.nameUUIDFromBytes(ownerId.getBytes(StandardCharsets.UTF_8));
+        jdbcTemplate.update(
+                "INSERT INTO users (id, email, password_hash, role, base_currency) VALUES (?, ?, 'pass', 'USER', 'VND') ON CONFLICT (id) DO NOTHING",
+                ownerUuid,
+                "user-" + ownerUuid + "@auto.kakeibo");
+        return ownerId;
+    }
+
     @BeforeEach
     void setUp() {
         outboxPort.queuedJobs.clear();
@@ -110,7 +123,7 @@ class ReceiptUploadIntentTest {
     @Test
     @DisplayName("Stores binary asset in staging storage and promotes to target key upon completion")
     void storesBinaryAssetInStagingStorageAndPromotesToTargetKey() {
-        String ownerId = "owner-" + UUID.randomUUID();
+        String ownerId = seedOwner();
         List<AssetDeclaration> items =
                 List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024L));
         ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
@@ -141,7 +154,7 @@ class ReceiptUploadIntentTest {
     @Test
     @DisplayName("Transitions to PROCESSING only when all assets are completed")
     void multiAssetOnlyTransitionsToProcessingWhenAllAssetsAreCompleted() {
-        String ownerId = "owner-" + UUID.randomUUID();
+        String ownerId = seedOwner();
         List<AssetDeclaration> items =
                 List.of(
                         new AssetDeclaration("front.jpg", "image/jpeg", 1024L),
@@ -169,7 +182,7 @@ class ReceiptUploadIntentTest {
     @Test
     @DisplayName("Concurrent asset completions do not race and get stuck in UPLOADING")
     void concurrentAssetCompletionsDoNotGetStuckInUploading() throws Exception {
-        String ownerId = "owner-" + UUID.randomUUID();
+        String ownerId = seedOwner();
         List<AssetDeclaration> items =
                 List.of(
                         new AssetDeclaration("page1.jpg", "image/jpeg", 1024L),
@@ -210,7 +223,7 @@ class ReceiptUploadIntentTest {
     @Test
     @DisplayName("Missing asset does not transition to PROCESSING")
     void missingAssetDoesNotEnqueueProcessingRun() {
-        String ownerId = "owner-" + UUID.randomUUID();
+        String ownerId = seedOwner();
         List<AssetDeclaration> items =
                 List.of(
                         new AssetDeclaration("page1.jpg", "image/jpeg", 1024L),
@@ -230,7 +243,7 @@ class ReceiptUploadIntentTest {
     @DisplayName(
             "Enqueues background processing job to transactional outbox when all assets completed")
     void enqueuesBackgroundProcessingJobToTransactionalOutboxWhenAllAssetsCompleted() {
-        String ownerId = "owner-" + UUID.randomUUID();
+        String ownerId = seedOwner();
         List<AssetDeclaration> items =
                 List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024L));
         ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
@@ -253,7 +266,7 @@ class ReceiptUploadIntentTest {
     @Test
     @DisplayName("Idempotent replay of completed asset succeeds without accessing staging")
     void idempotentReplayOfCompletedAssetSucceedsWithoutAccessingStaging() {
-        String ownerId = "owner-" + UUID.randomUUID();
+        String ownerId = seedOwner();
         List<AssetDeclaration> items =
                 List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024L));
         ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
@@ -279,7 +292,7 @@ class ReceiptUploadIntentTest {
     @Test
     @DisplayName("Rejects completion when intent does not belong to receipt")
     void rejectsCompletionWhenIntentBelongsToDifferentReceipt() {
-        String ownerId = "owner-" + UUID.randomUUID();
+        String ownerId = seedOwner();
         ReceiptUploadManifest manifest1 =
                 intentService.registerReceiptUploadManifest(
                         ownerId, List.of(new AssetDeclaration("r1.jpg", "image/jpeg", 1024L)));

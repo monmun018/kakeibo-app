@@ -9,6 +9,10 @@ public interface ReceiptEventJpaRepository extends JpaRepository<ReceiptEventEnt
     List<ReceiptEventEntity> findByOwnerIdAndSequenceGreaterThanOrderBySequenceAsc(
             UUID ownerId, Long afterSequence);
 
+    List<ReceiptEventEntity>
+            findByOwnerIdAndSequenceGreaterThanAndSequenceLessThanEqualOrderBySequenceAsc(
+                    UUID ownerId, Long afterSequence, Long upToSequence);
+
     @Query("SELECT e FROM ReceiptEventEntity e WHERE e.publishedAt IS NULL ORDER BY e.createdAt ASC")
     List<ReceiptEventEntity> findUnpublishedEvents();
 }

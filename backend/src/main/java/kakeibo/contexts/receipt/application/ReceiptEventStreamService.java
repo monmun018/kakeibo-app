@@ -16,7 +16,6 @@ import kakeibo.contexts.receipt.domain.ReceiptEventRecord;
 import kakeibo.platform.id.UuidGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +37,6 @@ public class ReceiptEventStreamService {
     private static final String EMPTY_EVENT_PAYLOAD = "{}";
 
     private final ReceiptEventRepository eventRepo;
-    private final JdbcTemplate jdbcTemplate;
 
     private final Map<String, List<SubscriberSession>> activeSubscribers = new ConcurrentHashMap<>();
     private final Map<String, Long> highWaterSequences = new ConcurrentHashMap<>();
@@ -47,9 +45,8 @@ public class ReceiptEventStreamService {
      * Coordinates durable receipt event persistence with in-memory SSE subscription delivery and
      * cursor-based replay.
      */
-    public ReceiptEventStreamService(ReceiptEventRepository eventRepo, JdbcTemplate jdbcTemplate) {
+    public ReceiptEventStreamService(ReceiptEventRepository eventRepo) {
         this.eventRepo = eventRepo;
-        this.jdbcTemplate = jdbcTemplate;
     }
 
     /**
@@ -65,8 +62,6 @@ public class ReceiptEventStreamService {
             long aggregateVersion,
             String payload) {
         UUID ownerUuid = resolveOwnerUuid(ownerId);
-        ensureUserExists(ownerUuid);
-        ensureReceiptExists(receiptId, ownerUuid);
 
         ReceiptEvent event =
                 new ReceiptEvent(
@@ -180,18 +175,11 @@ public class ReceiptEventStreamService {
     }
 
     /** Overrides high-water sequence for testing retention boundaries. */
+    @Transactional
     public void setCurrentSequenceForTest(String ownerId, Long sequence) {
         highWaterSequences.put(ownerId, sequence);
         UUID ownerUuid = resolveOwnerUuid(ownerId);
-        ensureUserExists(ownerUuid);
-        jdbcTemplate.update(
-                """
-                INSERT INTO receipt_event_cursors (owner_id, last_sequence, updated_at)
-                VALUES (?, ?, NOW())
-                ON CONFLICT (owner_id) DO UPDATE SET last_sequence = EXCLUDED.last_sequence, updated_at = NOW()
-                """,
-                ownerUuid,
-                sequence);
+        eventRepo.upsertCursorSequence(ownerUuid, sequence);
     }
 
     /**
@@ -236,25 +224,16 @@ public class ReceiptEventStreamService {
         }
         UUID ownerUuid = resolveOwnerUuid(ownerId);
         try {
-            Long dbSeq =
-                    jdbcTemplate.queryForObject(
-                            "SELECT last_sequence FROM receipt_event_cursors WHERE owner_id = ?",
-                            Long.class,
-                            ownerUuid);
-            if (dbSeq != null) {
-                highWaterSequences.put(ownerId, dbSeq);
-                return dbSeq;
+            var dbSeq = eventRepo.findLastCursorSequence(ownerUuid);
+            if (dbSeq.isPresent()) {
+                highWaterSequences.put(ownerId, dbSeq.get());
+                return dbSeq.get();
             }
         } catch (Exception ignored) {
         }
 
         try {
-            Long maxSeq =
-                    jdbcTemplate.queryForObject(
-                            "SELECT coalesce(max(sequence), 0) FROM receipt_events WHERE owner_id = ?",
-                            Long.class,
-                            ownerUuid);
-            long resolved = maxSeq != null ? maxSeq : 0L;
+            long resolved = eventRepo.findMaxSequenceByOwnerId(ownerUuid);
             highWaterSequences.put(ownerId, resolved);
             return resolved;
         } catch (Exception ignored) {
@@ -270,23 +249,16 @@ public class ReceiptEventStreamService {
 
     private List<ReceiptEventRecord> fetchEventsRange(String ownerId, Long afterSeq, Long upToSeq) {
         UUID ownerUuid = resolveOwnerUuid(ownerId);
-        return jdbcTemplate.query(
-                """
-                SELECT sequence, event_type, receipt_id, aggregate_version, payload
-                FROM receipt_events
-                WHERE owner_id = ? AND sequence > ? AND sequence <= ?
-                ORDER BY sequence ASC
-                """,
-                (rs, rowNum) ->
-                        new ReceiptEventRecord(
-                                rs.getLong("sequence"),
-                                rs.getString("event_type"),
-                                rs.getObject("receipt_id", UUID.class),
-                                rs.getLong("aggregate_version"),
-                                rs.getString("payload")),
-                ownerUuid,
-                afterSeq,
-                upToSeq);
+        return eventRepo.findByOwnerIdAndSequenceRange(ownerUuid, afterSeq, upToSeq).stream()
+                .map(
+                        e ->
+                                new ReceiptEventRecord(
+                                        e.getSequence(),
+                                        e.getEventType(),
+                                        e.getReceiptId(),
+                                        e.getAggregateVersion() != null ? e.getAggregateVersion() : 1L,
+                                        e.getPayload()))
+                .toList();
     }
 
     private UUID resolveOwnerUuid(String ownerId) {
@@ -295,31 +267,6 @@ public class ReceiptEventStreamService {
         } catch (IllegalArgumentException e) {
             return UUID.nameUUIDFromBytes(ownerId.getBytes(StandardCharsets.UTF_8));
         }
-    }
-
-    private void ensureUserExists(UUID ownerUuid) {
-        jdbcTemplate.update(
-                """
-                INSERT INTO users (id, email, password_hash, role, base_currency)
-                VALUES (?, ?, 'pass', 'USER', 'VND')
-                ON CONFLICT (id) DO NOTHING
-                """,
-                ownerUuid,
-                "user-" + ownerUuid + "@auto.kakeibo");
-    }
-
-    private void ensureReceiptExists(UUID receiptId, UUID ownerUuid) {
-        if (receiptId == null) {
-            return;
-        }
-        jdbcTemplate.update(
-                """
-                INSERT INTO receipts (id, owner_id, state, version, created_at, updated_at)
-                VALUES (?, ?, 'PROCESSING', 1, NOW(), NOW())
-                ON CONFLICT (id) DO NOTHING
-                """,
-                receiptId,
-                ownerUuid);
     }
 
     /**
