@@ -19,8 +19,8 @@ import {
   Wrench,
 } from "lucide-react";
 import Link from "next/link";
-import { useState, type FocusEvent, type MouseEvent } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
+import { useCollapsedTooltip } from "./use-collapsed-tooltip";
 import { isNavItemActive, type NavItem } from "../../../lib/navigation";
 import { useI18n } from "../../i18n-provider";
 import { NotificationBell } from "../../notification-center/NotificationBell";
@@ -167,12 +167,7 @@ function SidebarNavItem({
   const { t } = useI18n();
   const active = isNavItemActive(pathname, item);
   const hasChildren = Boolean(item.children && item.children.length > 0);
-  const [tooltipPosition, setTooltipPosition] = useState<{ left: number; top: number } | null>(null);
-  const showTooltip = (event: MouseEvent<HTMLAnchorElement> | FocusEvent<HTMLAnchorElement>) => {
-    if (!collapsed) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    setTooltipPosition({ left: rect.right + 12, top: rect.top + rect.height / 2 });
-  };
+  const tooltip = useCollapsedTooltip(collapsed, label);
   const [open, setOpen] = useState(() => active);
   const [prevActive, setPrevActive] = useState(active);
   if (active !== prevActive) {
@@ -256,10 +251,7 @@ function SidebarNavItem({
     <>
       <Link
         href={item.href}
-        onMouseEnter={showTooltip}
-        onMouseLeave={() => setTooltipPosition(null)}
-        onFocus={showTooltip}
-        onBlur={() => setTooltipPosition(null)}
+        {...tooltip.props}
         aria-label={collapsed ? label : undefined}
         className={`app-sidebar-link relative z-10 ${active ? "app-sidebar-link-active" : ""} ${
           collapsed ? "app-sidebar-link-collapsed" : ""
@@ -278,19 +270,7 @@ function SidebarNavItem({
           <span className="block truncate">{label}</span>
         </span>
       </Link>
-      {collapsed &&
-        tooltipPosition &&
-        createPortal(
-          <span
-            role="tooltip"
-            aria-label={label}
-            style={{ left: tooltipPosition.left, top: tooltipPosition.top }}
-            className="pointer-events-none fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-xl border border-white/10 bg-[var(--color-neutral-950)] px-3 py-2 text-sm font-semibold text-white shadow-[var(--shadow-raised)]"
-          >
-            {label}
-          </span>,
-          document.body,
-        )}
+      {tooltip.content}
     </>
   );
 }
@@ -306,20 +286,25 @@ function LogoutButton({
   onLogout: () => void;
   pending: boolean;
 }) {
+  const tooltip = useCollapsedTooltip(Boolean(compact), label);
   return (
-    <button
-      type="button"
-      onClick={onLogout}
-      disabled={pending}
-      aria-busy={pending}
-      className={`label-lg inline-flex items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-[var(--color-error-800)] transition hover:bg-[var(--color-error-50)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
-        compact ? "justify-center" : ""
-      }`}
-      title={compact ? label : undefined}
-    >
-      <LogOut className="h-4 w-4" />
-      {!compact ? <span>{label}</span> : null}
-    </button>
+    <>
+      <button
+        {...tooltip.props}
+        aria-label={compact ? label : undefined}
+        type="button"
+        onClick={onLogout}
+        disabled={pending}
+        aria-busy={pending}
+        className={`label-lg inline-flex items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-[var(--color-error-800)] transition hover:bg-[var(--color-error-50)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
+          compact ? "justify-center" : ""
+        }`}
+      >
+        <LogOut className="h-4 w-4" />
+        {!compact ? <span>{label}</span> : null}
+      </button>
+      {tooltip.content}
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { AppShell } from "../components/app-shell";
 import { I18nProvider } from "../components/i18n-provider";
@@ -22,10 +22,57 @@ describe("collapsed sidebar labels", () => {
     fireEvent.mouseEnter(settings);
     expect(screen.getByRole("tooltip", { name: "Settings" })).toBeInTheDocument();
     fireEvent.mouseLeave(settings);
-    fireEvent.focus(settings);
-    expect(screen.getByRole("tooltip", { name: "Settings" })).toBeInTheDocument();
-    fireEvent.blur(settings);
     expect(screen.queryByRole("tooltip", { name: "Settings" })).not.toBeInTheDocument();
+    act(() => settings.focus());
+    expect(screen.getByRole("tooltip", { name: "Settings" })).toBeInTheDocument();
+    fireEvent.mouseEnter(settings);
+    fireEvent.mouseLeave(settings);
+    expect(screen.getByRole("tooltip", { name: "Settings" })).toBeInTheDocument();
+    act(() => settings.blur());
+    expect(screen.queryByRole("tooltip", { name: "Settings" })).not.toBeInTheDocument();
+  });
+  it("dismisses stale labels on scroll, Escape and sidebar expansion", () => {
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell device="desktop" initialSidebarCollapsed>
+            <div />
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
+    );
+    const settings = screen.getByRole("link", { name: "Settings" });
+    fireEvent.mouseEnter(settings);
+    expect(screen.getByRole("tooltip", { name: "Settings" })).toBeInTheDocument();
+    fireEvent.scroll(window);
+    expect(screen.queryByRole("tooltip", { name: "Settings" })).not.toBeInTheDocument();
+    fireEvent.mouseLeave(settings);
+    fireEvent.mouseEnter(settings);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("tooltip", { name: "Settings" })).not.toBeInTheDocument();
+    fireEvent.mouseLeave(settings);
+    fireEvent.mouseEnter(settings);
+    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(screen.queryByRole("tooltip", { name: "Settings" })).not.toBeInTheDocument();
+  });
+  it("uses consistent tooltips for notifications and logout", () => {
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell device="desktop" initialSidebarCollapsed>
+            <div />
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
+    );
+    for (const name of ["Notifications", "Logout"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).not.toHaveAttribute("title");
+      fireEvent.mouseEnter(button);
+      expect(screen.getByRole("tooltip", { name })).toBeInTheDocument();
+      fireEvent.mouseLeave(button);
+    }
   });
   it("centers collapsed icons without overflowing the sidebar grid", () => {
     const style = document.createElement("style");
