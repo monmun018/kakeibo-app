@@ -18,9 +18,9 @@ import { getImportHistoryDetail } from "./api";
 import type { ImportHistoryDetailResponse } from "./model";
 
 export function ImportHistoryDetailScreen() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const queryClient = useSafeQueryClient();
-  usePageHeader({ title: "Import detail" });
+  usePageHeader({ title: t("pdfImport.detailTitle") }, [t]);
   const params = useParams<{ fileId: string }>();
   const fileId = typeof params?.fileId === "string" ? params.fileId : "";
 
@@ -38,10 +38,10 @@ export function ImportHistoryDetailScreen() {
     queryClient,
   );
 
-  const error = queryError ? extractErrorMessage(queryError, t) || "Failed to load history detail." : null;
+  const error = queryError ? extractErrorMessage(queryError, t) || t("pdfImport.detailError") : null;
 
   return (
-    <ProtectedShell title="Import Detail" showRouteBreadcrumb={false}>
+    <ProtectedShell title={t("pdfImport.detailTitle")} showRouteBreadcrumb={false}>
       <Breadcrumb
         items={importPdfBreadcrumb("detail", {
           tools: t("navGroups.tools"),
@@ -54,21 +54,21 @@ export function ImportHistoryDetailScreen() {
       />
       <div className="mb-4 flex flex-wrap gap-2">
         <Link href="/tools/import-pdf/start" className="inline-flex">
-          <Button variant="primary">Start new import</Button>
+          <Button variant="primary">{t("pdfImport.startNew")}</Button>
         </Link>
         <Link href="/tools/import-pdf/history" className="inline-flex">
-          <Button variant="secondary">Back to history</Button>
+          <Button variant="secondary">{t("pdfImport.backHistory")}</Button>
         </Link>
       </div>
 
-      {loading ? <LoadingState label="Loading import detail…" /> : null}
+      {loading ? <LoadingState label={t("pdfImport.detailLoading")} /> : null}
       {error ? (
         <ErrorState
-          title="Could not load import detail"
+          title={t("pdfImport.detailError")}
           description={error}
           action={
             <Link href="/tools/import-pdf/history" className="inline-flex">
-              <Button variant="secondary">Back to history</Button>
+              <Button variant="secondary">{t("pdfImport.backHistory")}</Button>
             </Link>
           }
         />
@@ -79,11 +79,12 @@ export function ImportHistoryDetailScreen() {
           <Surface padding="lg">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="eyebrow-label">Import session</p>
-                <h2 className="headline-md mt-2 text-[var(--color-text-strong)]">Session metadata</h2>
+                <p className="eyebrow-label">{t("pdfImport.sessionTitle")}</p>
+                <h2 className="headline-md mt-2 text-[var(--color-text-strong)]">
+                  {t("pdfImport.sessionMetadata")}
+                </h2>
                 <p className="body-md mt-2 text-[var(--color-text-muted)]">
-                  Session IDs and account IDs are shown as-is so you can reconcile with server logs when
-                  needed.
+                  {t("pdfImport.sessionDescription")}
                 </p>
               </div>
               <div className="inline-flex h-12 w-12 items-center justify-center rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[var(--color-primary-800)]">
@@ -93,33 +94,33 @@ export function ImportHistoryDetailScreen() {
 
             <dl className="mt-5 grid gap-4 text-sm md:grid-cols-2">
               <div>
-                <dt className="eyebrow-label">Session ID</dt>
+                <dt className="eyebrow-label">{t("pdfImport.sessionId")}</dt>
                 <dd className="mt-1 font-mono text-xs text-[var(--color-text-strong)]">{detail.id}</dd>
               </div>
               <div>
-                <dt className="eyebrow-label">Parser Version</dt>
+                <dt className="eyebrow-label">{t("pdfImport.parserVersion")}</dt>
                 <dd className="mt-1 title-sm text-[var(--color-text-strong)]">{detail.parserVersion}</dd>
               </div>
               <div>
-                <dt className="eyebrow-label">Profile</dt>
+                <dt className="eyebrow-label">{t("pdfImport.detailProfile")}</dt>
                 <dd className="mt-1 body-md text-[var(--color-text-base)]">{detail.profile || "—"}</dd>
               </div>
               <div>
-                <dt className="eyebrow-label">Account ID</dt>
+                <dt className="eyebrow-label">{t("pdfImport.accountId")}</dt>
                 <dd className="mt-1 font-mono text-xs text-[var(--color-text-strong)]">
                   {detail.accountId || "—"}
                 </dd>
               </div>
               <div>
-                <dt className="eyebrow-label">Created At</dt>
+                <dt className="eyebrow-label">{t("pdfImport.createdAt")}</dt>
                 <dd className="mt-1 body-md text-[var(--color-text-base)]">
-                  {new Date(detail.createdAt).toLocaleString()}
+                  {new Date(detail.createdAt).toLocaleString(lang)}
                 </dd>
               </div>
               <div>
-                <dt className="eyebrow-label">Expires At</dt>
+                <dt className="eyebrow-label">{t("pdfImport.expiresAt")}</dt>
                 <dd className="mt-1 body-md text-[var(--color-text-base)]">
-                  {new Date(detail.expiresAt).toLocaleString()}
+                  {new Date(detail.expiresAt).toLocaleString(lang)}
                 </dd>
               </div>
             </dl>
@@ -128,10 +129,12 @@ export function ImportHistoryDetailScreen() {
           <Surface padding="lg">
             <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
               <div>
-                <p className="eyebrow-label">Payload</p>
-                <h2 className="headline-md mt-2 text-[var(--color-text-strong)]">Preview payload</h2>
+                <p className="eyebrow-label">{t("pdfImport.payload")}</p>
+                <h2 className="headline-md mt-2 text-[var(--color-text-strong)]">
+                  {t("pdfImport.previewPayload")}
+                </h2>
                 <p className="body-md mt-2 text-[var(--color-text-muted)]">
-                  This is the raw preview snapshot returned by the server for this session.
+                  {t("pdfImport.payloadDescription")}
                 </p>
               </div>
               <Button
@@ -143,7 +146,7 @@ export function ImportHistoryDetailScreen() {
                   }
                 }}
               >
-                Copy JSON
+                {t("pdfImport.copyJson")}
               </Button>
             </div>
             <pre className="mt-4 overflow-x-auto rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-neutral-950)] p-4 text-xs text-slate-100">

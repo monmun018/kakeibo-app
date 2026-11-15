@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({
   redirect: vi.fn(),
@@ -29,6 +29,12 @@ vi.mock("../components/i18n-provider", () => ({
           "toolsPage.description": "Choose how you want to add records.",
           "toolsPage.importDescription": "Upload a statement and review every row before importing.",
           "toolsPage.scanDescription": "Scan a receipt and confirm the extracted details.",
+          "pdfImport.startImport": "Start import",
+          "pdfImport.previous": "Prev",
+          "pdfImport.next": "Next",
+          "pdfImport.openDetail": "Open detail",
+          "pdfImport.historyEmpty": "No import history yet",
+          "pdfImport.historyEmptyDescription": "After importing a statement, you can review it here.",
           "toolsPage.startImport": "Start import",
           "toolsPage.importHistory": "Import history",
           "toolsPage.openScanner": "Open scanner",
@@ -37,6 +43,7 @@ vi.mock("../components/i18n-provider", () => ({
   }),
 }));
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppShell } from "../components/app-shell";
 import { QueryProvider } from "../components/query-provider";
 import { ImportHistoryScreen } from "../features/import-pdf/ImportHistoryScreen";
@@ -45,7 +52,7 @@ import ImportPdfPage from "../app/(protected)/tools/import-pdf/page";
 import { redirect } from "next/navigation";
 
 describe("Import and OCR presentation", () => {
-  it("shows one page heading and preserves breadcrumb and actions on PDF history", () => {
+  it("shows one page heading and preserves breadcrumb and actions on PDF history", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 })),
@@ -61,12 +68,68 @@ describe("Import and OCR presentation", () => {
       expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Import history");
       expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Import history");
+      await waitFor(() =>
+        expect(
+          screen.getByRole("link", { name: "Start import" }).closest('[data-ui="empty-state"]'),
+        ).not.toBeNull(),
+      );
+      expect(screen.queryByRole("button", { name: "Prev" })).not.toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Start import" })).toHaveAttribute(
         "href",
         "/tools/import-pdf/start",
       );
       expect(screen.queryByRole("link", { name: "Back to overview" })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "Overview" })).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("shows the start action and pagination when history spans multiple pages", async () => {
+    const history = {
+      items: [
+        {
+          id: "sample",
+          title: "statement.pdf",
+          parserVersion: "1",
+          warningsCount: 0,
+          parsedRows: 2,
+          createdAt: "2026-11-15T00:00:00Z",
+        },
+      ],
+      page: 0,
+      size: 20,
+      total: 21,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify(history), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <AppShell device="desktop">
+            <ImportHistoryScreen />
+          </AppShell>
+        </QueryClientProvider>,
+      );
+      expect(await screen.findByText("statement.pdf")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Start import" })).toHaveAttribute(
+        "href",
+        "/tools/import-pdf/start",
+      );
+      expect(screen.getByRole("link", { name: "Open detail" })).toHaveAttribute(
+        "href",
+        "/tools/import-pdf/history/sample",
+      );
+      expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
     } finally {
       vi.unstubAllGlobals();
     }
