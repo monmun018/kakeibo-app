@@ -1,12 +1,45 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "../components/app-shell";
 import { I18nProvider } from "../components/i18n-provider";
 import { QueryProvider } from "../components/query-provider";
+import { useCollapsedTooltip } from "../components/shell/desktop/use-collapsed-tooltip";
+
+function TooltipFixture() {
+  const tooltip = useCollapsedTooltip(true, "Example");
+  return (
+    <>
+      <button {...tooltip.props}>Example</button>
+      {tooltip.content}
+    </>
+  );
+}
 
 describe("collapsed sidebar labels", () => {
+  it("subscribes only while a tooltip is open and cleans up on close and unmount", () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    try {
+      const { unmount } = render(<TooltipFixture />);
+      const subscriptions = () => add.mock.calls.filter(([type]) => type === "scroll");
+      expect(subscriptions()).toHaveLength(0);
+      const trigger = screen.getByRole("button", { name: "Example" });
+      fireEvent.mouseEnter(trigger);
+      expect(subscriptions()).toHaveLength(1);
+      const firstHandler = subscriptions()[0][1];
+      fireEvent.mouseLeave(trigger);
+      expect(remove).toHaveBeenCalledWith("scroll", firstHandler, true);
+      fireEvent.mouseEnter(trigger);
+      const secondHandler = subscriptions()[1][1];
+      unmount();
+      expect(remove).toHaveBeenCalledWith("scroll", secondHandler, true);
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+    }
+  });
   it("shows the settings label beside the icon on hover and keyboard focus", () => {
     render(
       <QueryProvider>

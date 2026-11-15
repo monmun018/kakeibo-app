@@ -10,6 +10,7 @@ export function useCollapsedTooltip(enabled: boolean, label: string) {
   const tooltip = useRef<HTMLSpanElement | null>(null);
   const hovered = useRef(false);
   const focused = useRef(false);
+  const isVisible = enabled && position !== null;
 
   useLayoutEffect(() => {
     if (!enabled) {
@@ -17,6 +18,8 @@ export function useCollapsedTooltip(enabled: boolean, label: string) {
       focused.current = false;
       return;
     }
+    if (!isVisible) return;
+
     const dismiss = () => {
       hovered.current = false;
       focused.current = false;
@@ -45,7 +48,7 @@ export function useCollapsedTooltip(enabled: boolean, label: string) {
       window.removeEventListener("transitionend", onTransition, true);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [enabled]);
+  }, [enabled, isVisible]);
 
   // A hidden tooltip must never return when the sidebar is collapsed again.
   if (!enabled && position) setPosition(null);
