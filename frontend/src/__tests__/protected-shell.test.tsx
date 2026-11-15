@@ -542,4 +542,15 @@ describe("ProtectedShell", () => {
     expect(desktopShell).not.toContain("top-[72px]");
     expect(mobileShell).not.toContain("top-[72px]");
   });
+
+  it("does not apply an outer frame border over border-0 content columns on desktop", () => {
+    const desktopShell = readFileSync(
+      join(process.cwd(), "src/components/shell/desktop/AppShell.tsx"),
+      "utf8",
+    );
+    const desktopCss = readFileSync(join(process.cwd(), "src/app/desktop.css"), "utf8");
+    expect(desktopShell).toContain("app-shell-frame");
+    expect(desktopShell).toContain("border-0");
+    expect(desktopCss).toContain(".app-shell-frame:not(.border-0)");
+  });
 });
