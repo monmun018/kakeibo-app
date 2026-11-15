@@ -57,6 +57,7 @@ pnpm-debug.log*
 .env
 .env.*
 !.env.example
+!.env.prod.example
 
 # Local notes
 rsync_src.note
