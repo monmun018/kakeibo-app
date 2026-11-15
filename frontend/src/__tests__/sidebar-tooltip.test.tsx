@@ -128,8 +128,57 @@ describe("collapsed sidebar labels", () => {
         expect(computed.paddingInline).toBe("0px");
         expect(computed.justifyContent).toBe("center");
       }
+      const logout = screen.getByRole("button", { name: "Logout" });
+      expect(logout).toHaveClass("app-sidebar-link", "app-sidebar-link-danger", "app-sidebar-link-collapsed");
+      const logoutComputed = getComputedStyle(logout);
+      expect(logoutComputed.gap).toBe("0px");
+      expect(logoutComputed.paddingInline).toBe("0px");
+      expect(logoutComputed.justifyContent).toBe("center");
     } finally {
       style.remove();
     }
+  });
+
+  it("aligns expanded logout button and notification bell with sidebar navigation items", () => {
+    const style = document.createElement("style");
+    style.textContent = readFileSync(join(process.cwd(), "src/app/desktop.css"), "utf8");
+    document.head.append(style);
+    try {
+      render(
+        <QueryProvider>
+          <I18nProvider>
+            <AppShell device="desktop" initialSidebarCollapsed={false}>
+              <div />
+            </AppShell>
+          </I18nProvider>
+        </QueryProvider>,
+      );
+      const settings = screen.getByRole("link", { name: "Settings" });
+      const logout = screen.getByRole("button", { name: "Logout" });
+      const notifications = screen.getByRole("button", { name: /notifications/i });
+
+      expect(settings).toHaveClass("app-sidebar-link");
+      expect(logout).toHaveClass("app-sidebar-link", "app-sidebar-link-danger");
+      expect(logout).not.toHaveClass("app-sidebar-link-collapsed");
+
+      const settingsComputed = getComputedStyle(settings);
+      const logoutComputed = getComputedStyle(logout);
+      expect(logoutComputed.paddingInline).toBe(settingsComputed.paddingInline);
+      expect(logoutComputed.gap).toBe(settingsComputed.gap);
+      expect(logoutComputed.borderRadius).toBe(settingsComputed.borderRadius);
+      expect(logoutComputed.fontSize).toBe(settingsComputed.fontSize);
+
+      expect(logout.querySelector("svg")).toHaveClass("h-[18px]", "w-[18px]");
+      expect(notifications).toHaveClass("rounded-[14px]", "px-4", "gap-3");
+      expect(notifications.querySelector(".h-6.w-6")).not.toBeNull();
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("keeps form element font reset inside @layer base so component and utility font rules apply", () => {
+    const globalsCss = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    const layerBaseBlock = globalsCss.match(/@layer base\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(layerBaseBlock).toMatch(/button,\s*input,\s*textarea,\s*select\s*\{\s*font:\s*inherit;/);
   });
 });

@@ -286,22 +286,32 @@ function LogoutButton({
   onLogout: () => void;
   pending: boolean;
 }) {
-  const tooltip = useCollapsedTooltip(Boolean(compact), label);
+  const isCompact = Boolean(compact);
+  const tooltip = useCollapsedTooltip(isCompact, label);
   return (
     <>
       <button
         {...tooltip.props}
-        aria-label={compact ? label : undefined}
+        aria-label={isCompact ? label : undefined}
         type="button"
         onClick={onLogout}
         disabled={pending}
         aria-busy={pending}
-        className={`label-lg inline-flex items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-[var(--color-error-800)] transition hover:bg-[var(--color-error-50)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
-          compact ? "justify-center" : ""
+        className={`app-sidebar-link app-sidebar-link-danger relative z-10 ${
+          isCompact ? "app-sidebar-link-collapsed" : ""
         }`}
       >
-        <LogOut className="h-4 w-4" />
-        {!compact ? <span>{label}</span> : null}
+        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center">
+          <LogOut className="h-[18px] w-[18px]" aria-hidden="true" strokeWidth={1.9} />
+        </span>
+        <span
+          className={`min-w-0 overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out ${
+            isCompact ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[190px] translate-x-0 opacity-100"
+          }`}
+          aria-hidden={isCompact}
+        >
+          <span className="block truncate">{label}</span>
+        </span>
       </button>
       {tooltip.content}
     </>
