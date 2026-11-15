@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { useCollapsedTooltip } from "./use-collapsed-tooltip";
 import { isNavItemActive, type NavItem } from "../../../lib/navigation";
 import { useI18n } from "../../i18n-provider";
 import { NotificationBell } from "../../notification-center/NotificationBell";
@@ -166,6 +167,7 @@ function SidebarNavItem({
   const { t } = useI18n();
   const active = isNavItemActive(pathname, item);
   const hasChildren = Boolean(item.children && item.children.length > 0);
+  const tooltip = useCollapsedTooltip(collapsed, label);
   const [open, setOpen] = useState(() => active);
   const [prevActive, setPrevActive] = useState(active);
   if (active !== prevActive) {
@@ -246,26 +248,30 @@ function SidebarNavItem({
   }
 
   return (
-    <Link
-      href={item.href}
-      className={`app-sidebar-link relative z-10 ${active ? "app-sidebar-link-active" : ""} ${
-        collapsed ? "justify-center gap-0 px-0" : ""
-      }`}
-      aria-current={active ? "page" : undefined}
-      title={collapsed ? label : undefined}
-    >
-      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center">
-        <NavIcon icon={item.icon} active={active} className="h-[18px] w-[18px]" />
-      </span>
-      <span
-        className={`min-w-0 overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out ${
-          collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[190px] translate-x-0 opacity-100"
+    <>
+      <Link
+        href={item.href}
+        {...tooltip.props}
+        aria-label={collapsed ? label : undefined}
+        className={`app-sidebar-link relative z-10 ${active ? "app-sidebar-link-active" : ""} ${
+          collapsed ? "app-sidebar-link-collapsed" : ""
         }`}
-        aria-hidden={collapsed}
+        aria-current={active ? "page" : undefined}
       >
-        <span className="block truncate">{label}</span>
-      </span>
-    </Link>
+        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center">
+          <NavIcon icon={item.icon} active={active} className="h-[18px] w-[18px]" />
+        </span>
+        <span
+          className={`min-w-0 overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out ${
+            collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[190px] translate-x-0 opacity-100"
+          }`}
+          aria-hidden={collapsed}
+        >
+          <span className="block truncate">{label}</span>
+        </span>
+      </Link>
+      {tooltip.content}
+    </>
   );
 }
 
@@ -280,20 +286,25 @@ function LogoutButton({
   onLogout: () => void;
   pending: boolean;
 }) {
+  const tooltip = useCollapsedTooltip(Boolean(compact), label);
   return (
-    <button
-      type="button"
-      onClick={onLogout}
-      disabled={pending}
-      aria-busy={pending}
-      className={`label-lg inline-flex items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-[var(--color-error-800)] transition hover:bg-[var(--color-error-50)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
-        compact ? "justify-center" : ""
-      }`}
-      title={compact ? label : undefined}
-    >
-      <LogOut className="h-4 w-4" />
-      {!compact ? <span>{label}</span> : null}
-    </button>
+    <>
+      <button
+        {...tooltip.props}
+        aria-label={compact ? label : undefined}
+        type="button"
+        onClick={onLogout}
+        disabled={pending}
+        aria-busy={pending}
+        className={`label-lg inline-flex items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-[var(--color-error-800)] transition hover:bg-[var(--color-error-50)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
+          compact ? "justify-center" : ""
+        }`}
+      >
+        <LogOut className="h-4 w-4" />
+        {!compact ? <span>{label}</span> : null}
+      </button>
+      {tooltip.content}
+    </>
   );
 }
 
