@@ -19,7 +19,8 @@ import {
   Wrench,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type FocusEvent, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { isNavItemActive, type NavItem } from "../../../lib/navigation";
 import { useI18n } from "../../i18n-provider";
 import { NotificationBell } from "../../notification-center/NotificationBell";
@@ -166,6 +167,12 @@ function SidebarNavItem({
   const { t } = useI18n();
   const active = isNavItemActive(pathname, item);
   const hasChildren = Boolean(item.children && item.children.length > 0);
+  const [tooltipPosition, setTooltipPosition] = useState<{ left: number; top: number } | null>(null);
+  const showTooltip = (event: MouseEvent<HTMLAnchorElement> | FocusEvent<HTMLAnchorElement>) => {
+    if (!collapsed) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    setTooltipPosition({ left: rect.right + 12, top: rect.top + rect.height / 2 });
+  };
   const [open, setOpen] = useState(() => active);
   const [prevActive, setPrevActive] = useState(active);
   if (active !== prevActive) {
@@ -246,26 +253,45 @@ function SidebarNavItem({
   }
 
   return (
-    <Link
-      href={item.href}
-      className={`app-sidebar-link relative z-10 ${active ? "app-sidebar-link-active" : ""} ${
-        collapsed ? "justify-center gap-0 px-0" : ""
-      }`}
-      aria-current={active ? "page" : undefined}
-      title={collapsed ? label : undefined}
-    >
-      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center">
-        <NavIcon icon={item.icon} active={active} className="h-[18px] w-[18px]" />
-      </span>
-      <span
-        className={`min-w-0 overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out ${
-          collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[190px] translate-x-0 opacity-100"
+    <>
+      <Link
+        href={item.href}
+        onMouseEnter={showTooltip}
+        onMouseLeave={() => setTooltipPosition(null)}
+        onFocus={showTooltip}
+        onBlur={() => setTooltipPosition(null)}
+        aria-label={collapsed ? label : undefined}
+        className={`app-sidebar-link relative z-10 ${active ? "app-sidebar-link-active" : ""} ${
+          collapsed ? "justify-center gap-0 px-0" : ""
         }`}
-        aria-hidden={collapsed}
+        aria-current={active ? "page" : undefined}
       >
-        <span className="block truncate">{label}</span>
-      </span>
-    </Link>
+        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center">
+          <NavIcon icon={item.icon} active={active} className="h-[18px] w-[18px]" />
+        </span>
+        <span
+          className={`min-w-0 overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out ${
+            collapsed ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[190px] translate-x-0 opacity-100"
+          }`}
+          aria-hidden={collapsed}
+        >
+          <span className="block truncate">{label}</span>
+        </span>
+      </Link>
+      {collapsed &&
+        tooltipPosition &&
+        createPortal(
+          <span
+            role="tooltip"
+            aria-label={label}
+            style={{ left: tooltipPosition.left, top: tooltipPosition.top }}
+            className="pointer-events-none fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-xl border border-white/10 bg-[var(--color-neutral-950)] px-3 py-2 text-sm font-semibold text-white shadow-[var(--shadow-raised)]"
+          >
+            {label}
+          </span>,
+          document.body,
+        )}
+    </>
   );
 }
 
