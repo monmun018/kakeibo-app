@@ -224,14 +224,14 @@ body {
   }
 }
 
-button,
-input,
-textarea,
-select {
-  font: inherit;
-}
-
 @layer base {
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
   a {
     @apply font-semibold;
     color: var(--color-primary-800);

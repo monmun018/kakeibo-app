@@ -50,6 +50,12 @@ function NavigationIcon({ icon, className = "h-5 w-5" }: { icon: NavItem["icon"]
   return <Wrench className={className} aria-hidden="true" />;
 }
 
+const sheetRowClassName =
+  "flex min-h-12 w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]";
+
+const sheetIconBadgeClassName =
+  "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand-strong)]";
+
 function SheetLink({
   item,
   label,
@@ -63,9 +69,9 @@ function SheetLink({
     <Link
       href={item.href}
       onClick={onNavigate}
-      className="flex min-h-12 items-center gap-3 rounded-[14px] px-3 py-2.5 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+      className={sheetRowClassName}
     >
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+      <span className={sheetIconBadgeClassName}>
         <NavigationIcon icon={item.icon} className="h-[18px] w-[18px]" />
       </span>
       <span>{label}</span>
@@ -232,10 +238,10 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
             setOpenSheet(null);
             toggleOpen();
           }}
-          className="flex min-h-12 w-full items-center justify-between gap-3 rounded-[14px] px-3 py-2.5 text-[14px] font-semibold text-[var(--color-text-base)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+          className={`${sheetRowClassName} justify-between`}
         >
           <div className="flex items-center gap-3">
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+            <span className={sheetIconBadgeClassName}>
               <Bell className="h-[18px] w-[18px]" />
             </span>
             <span>{t("notifications.title") || "Thông báo"}</span>

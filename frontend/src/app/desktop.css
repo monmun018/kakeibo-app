@@ -68,3 +68,12 @@
   border-color: rgba(131, 216, 191, 0.7);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
+
+[data-device-shell="desktop"] .app-sidebar-link-danger {
+  color: var(--color-error-800);
+}
+
+[data-device-shell="desktop"] .app-sidebar-link-danger:hover {
+  background: var(--color-error-50);
+  color: var(--color-error-800);
+}
