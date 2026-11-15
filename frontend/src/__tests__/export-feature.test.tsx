@@ -67,7 +67,7 @@ describe("Export Feature Screen", () => {
   it("renders export configuration and recent export history", async () => {
     render(<ExportScreen />);
 
-    expect(screen.getByText("Export dữ liệu")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
     expect(screen.getByText("Cấu hình xuất dữ liệu giao dịch")).toBeInTheDocument();
     expect(screen.getByText("Lịch sử các lần xuất gần đây")).toBeInTheDocument();
 

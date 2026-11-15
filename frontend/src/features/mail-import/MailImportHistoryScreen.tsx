@@ -1,16 +1,16 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { History, Mail, X } from "lucide-react";
+import { History, Mail, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useCallback, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/button";
+import { Breadcrumb } from "../../components/breadcrumb";
 import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Badge } from "../../components/ui/badge";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
-import { PageHeader } from "../../components/ui/page-header";
 import { Surface } from "../../components/ui/surface";
 import { listRuns, mailImportErrorMessage } from "./api";
 import { MailHistoryDesktopTable } from "./desktop/HistoryTable";
@@ -65,7 +65,11 @@ export function MailImportHistoryScreen({ embedded = false }: MailImportHistoryS
     },
     [loadHistory],
   );
-  useSyncExternalStore(subscribeInitialHistory, () => null, () => null);
+  useSyncExternalStore(
+    subscribeInitialHistory,
+    () => null,
+    () => null,
+  );
 
   const content = (
     <>
@@ -284,16 +288,16 @@ export function MailImportHistoryScreen({ embedded = false }: MailImportHistoryS
 
   return (
     <ProtectedShell title={t("mailImport.history.title")} hideContentHeader>
-      <PageHeader
-        eyebrow={t("mailImport.title")}
-        title={t("mailImport.history.title")}
-        description={t("mailImport.history.description")}
-        actions={
-          <Link href="/tools/mail-import" className="inline-flex">
-            <Button variant="secondary">{t("mailImport.history.backToQueue")}</Button>
-          </Link>
-        }
+      <Breadcrumb
+        items={[
+          { label: t("navGroups.tools"), href: "/tools", icon: Wrench },
+          { label: t("mailImport.title"), href: "/tools/mail-import", icon: Mail },
+          { label: t("mailImport.history.title") },
+        ]}
       />
+      <Link href="/tools/mail-import" className="inline-flex">
+        <Button variant="secondary">{t("mailImport.history.backToQueue")}</Button>
+      </Link>
       {content}
     </ProtectedShell>
   );

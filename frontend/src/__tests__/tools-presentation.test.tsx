@@ -37,10 +37,37 @@ vi.mock("../components/i18n-provider", () => ({
 }));
 
 import { AppShell } from "../components/app-shell";
+import { QueryProvider } from "../components/query-provider";
+import { ImportHistoryScreen } from "../features/import-pdf/ImportHistoryScreen";
 import ToolsLandingPage from "../app/(protected)/tools/page";
 import ImportPdfPage from "../app/(protected)/tools/import-pdf/page";
 
 describe("Import and OCR presentation", () => {
+  it("shows one page heading and preserves breadcrumb and actions on PDF history", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 })),
+    );
+    try {
+      render(
+        <QueryProvider>
+          <AppShell device="desktop">
+            <ImportHistoryScreen />
+          </AppShell>
+        </QueryProvider>,
+      );
+      expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Import history");
+      expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Import history");
+      expect(screen.getAllByRole("link", { name: "Start import" }).length).toBeGreaterThan(0);
+      expect(screen.getByRole("link", { name: "Back to overview" })).toHaveAttribute(
+        "href",
+        "/tools/import-pdf",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("presents tools as user-facing data entry methods", () => {
     render(
       <AppShell>

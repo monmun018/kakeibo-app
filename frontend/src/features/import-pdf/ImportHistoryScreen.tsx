@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { FileStack, ShieldAlert, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
@@ -11,8 +11,8 @@ import { ProtectedShell } from "../../components/protected-shell";
 import { TransactionsSecondaryNav } from "../../components/transactions-secondary-nav";
 import { Badge } from "../../components/ui/badge";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
-import { PageHeader } from "../../components/ui/page-header";
 import { Surface } from "../../components/ui/surface";
+import { usePageHeader } from "../../hooks/use-page-header";
 import { extractErrorMessage } from "../../lib/api-error";
 import { useSafeQueryClient } from "../../lib/query-client";
 import { importPdfBreadcrumb } from "../../lib/route-context";
@@ -35,6 +35,7 @@ const EMPTY_HISTORY_ITEMS: ImportHistoryItem[] = [];
 export function ImportHistoryScreen() {
   const { t } = useI18n();
   const queryClient = useSafeQueryClient();
+  usePageHeader({ title: t("toolsPage.importHistory") }, [t]);
   const [page, setPage] = useState(0);
   const [size] = useState(20);
 
@@ -60,21 +61,6 @@ export function ImportHistoryScreen() {
 
   return (
     <ProtectedShell title="Import History" showRouteBreadcrumb={false} hideContentHeader>
-      <PageHeader
-        eyebrow="Tools"
-        title="Import history"
-        description="Review past PDF import sessions, inspect warnings, and jump back into detail when you need to reconcile a file."
-        actions={
-          <>
-            <Link href="/tools/import-pdf/start" className="inline-flex">
-              <Button variant="primary">Start import</Button>
-            </Link>
-            <Link href="/tools/import-pdf" className="inline-flex">
-              <Button variant="secondary">Back to overview</Button>
-            </Link>
-          </>
-        }
-      />
       <Breadcrumb
         items={importPdfBreadcrumb("history", {
           tools: t("navGroups.tools"),
@@ -85,6 +71,14 @@ export function ImportHistoryScreen() {
           detail: t("shell.detail"),
         })}
       />
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Link href="/tools/import-pdf/start" className="inline-flex">
+          <Button variant="primary">Start import</Button>
+        </Link>
+        <Link href="/tools/import-pdf" className="inline-flex">
+          <Button variant="secondary">Back to overview</Button>
+        </Link>
+      </div>
       <TransactionsSecondaryNav />
 
       {error ? (

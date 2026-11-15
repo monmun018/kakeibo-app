@@ -51,7 +51,7 @@ describe("CsvImportFlow", () => {
   it("renders upload stage initially", async () => {
     render(<CsvImportFlow />);
 
-    expect(screen.getByText("Import dữ liệu từ file CSV")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
     expect(screen.getByText("Kéo thả file CSV vào đây, hoặc click để chọn file")).toBeInTheDocument();
   });
 

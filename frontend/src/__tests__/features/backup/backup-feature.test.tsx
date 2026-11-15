@@ -33,7 +33,7 @@ describe("BackupScreen", () => {
   it("renders backup tab by default with start backup button", () => {
     renderComponent();
 
-    expect(screen.getByText("Sao lưu & Phục hồi dữ liệu (Full Backup / Restore)")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
     expect(screen.getByText("Tạo bản sao lưu mới")).toBeInTheDocument();
   });
 

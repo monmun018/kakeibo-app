@@ -4,15 +4,14 @@ import { useQuery } from "@tanstack/react-query";
 import { FileStack } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { TransactionsSecondaryNav } from "../../components/transactions-secondary-nav";
 import { ErrorState, LoadingState } from "../../components/ui/empty-state";
-import { PageHeader } from "../../components/ui/page-header";
 import { Surface } from "../../components/ui/surface";
+import { usePageHeader } from "../../hooks/use-page-header";
 import { extractErrorMessage } from "../../lib/api-error";
 import { useSafeQueryClient } from "../../lib/query-client";
 import { importPdfBreadcrumb } from "../../lib/route-context";
@@ -22,6 +21,7 @@ import type { ImportHistoryDetailResponse } from "./model";
 export function ImportHistoryDetailScreen() {
   const { t } = useI18n();
   const queryClient = useSafeQueryClient();
+  usePageHeader({ title: "Import detail" });
   const params = useParams<{ fileId: string }>();
   const fileId = typeof params?.fileId === "string" ? params.fileId : "";
 
@@ -42,26 +42,7 @@ export function ImportHistoryDetailScreen() {
   const error = queryError ? extractErrorMessage(queryError, t) || "Failed to load history detail." : null;
 
   return (
-    <ProtectedShell
-      title="Import Detail"
-      showRouteBreadcrumb={false}
-      hideContentHeader
-      actions={
-        <Link href="/tools/import-pdf/history" className="inline-flex">
-          <Button variant="secondary">Back to history</Button>
-        </Link>
-      }
-    >
-      <PageHeader
-        eyebrow="Tools"
-        title="Import detail"
-        description="Inspect a specific import session: metadata, parser version, expiry window, and the stored preview payload."
-        actions={
-          <Link href="/tools/import-pdf/start" className="inline-flex">
-            <Button variant="primary">Start new import</Button>
-          </Link>
-        }
-      />
+    <ProtectedShell title="Import Detail" showRouteBreadcrumb={false} hideContentHeader>
       <Breadcrumb
         items={importPdfBreadcrumb("detail", {
           tools: t("navGroups.tools"),
@@ -72,6 +53,14 @@ export function ImportHistoryDetailScreen() {
           detail: t("shell.detail"),
         })}
       />
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Link href="/tools/import-pdf/start" className="inline-flex">
+          <Button variant="primary">Start new import</Button>
+        </Link>
+        <Link href="/tools/import-pdf/history" className="inline-flex">
+          <Button variant="secondary">Back to history</Button>
+        </Link>
+      </div>
       <TransactionsSecondaryNav />
 
       {loading ? <LoadingState label="Loading import detail…" /> : null}

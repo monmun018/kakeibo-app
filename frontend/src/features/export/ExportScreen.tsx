@@ -208,7 +208,6 @@ export function ExportScreen() {
     <div className="mx-auto max-w-5xl space-y-6 pb-12">
       {/* Page Header */}
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-900">Export dữ liệu</h1>
         <p className="mt-1 text-sm text-zinc-500">
           Xuất dữ liệu giao dịch của bạn dưới dạng CSV hoặc Excel (XLSX) theo bộ lọc tùy chọn.
         </p>

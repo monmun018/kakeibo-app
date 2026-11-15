@@ -142,9 +142,6 @@ export function CsvImportFlow() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[var(--color-text-base)]">
-          Import dữ liệu từ file CSV
-        </h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
           Tải lên bảng sao kê ngân hàng, thẻ tín dụng hoặc ứng dụng sổ thu chi để chuyển đổi thành giao dịch
           Kakeibo.
