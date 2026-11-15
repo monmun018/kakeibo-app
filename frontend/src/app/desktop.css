@@ -46,6 +46,13 @@
     color 180ms ease-out;
 }
 
+[data-device-shell="desktop"] .app-sidebar-link-collapsed {
+  min-inline-size: 0;
+  justify-content: center;
+  gap: 0px;
+  padding-inline: 0px;
+}
+
 [data-device-shell="desktop"] .app-sidebar-link:hover {
   background: rgba(218, 244, 235, 0.52);
 }

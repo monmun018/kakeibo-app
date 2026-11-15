@@ -300,7 +300,7 @@ describe("ProtectedShell", () => {
       "group-hover:opacity-100",
       "group-focus-visible:opacity-100",
     );
-    expect(screen.getByRole("link", { name: /overview/i })).toHaveClass("gap-0");
+    expect(screen.getByRole("link", { name: /overview/i })).toHaveClass("app-sidebar-link-collapsed");
   });
 
   it("still toggles when browser preference storage is blocked", async () => {

@@ -262,7 +262,7 @@ function SidebarNavItem({
         onBlur={() => setTooltipPosition(null)}
         aria-label={collapsed ? label : undefined}
         className={`app-sidebar-link relative z-10 ${active ? "app-sidebar-link-active" : ""} ${
-          collapsed ? "justify-center gap-0 px-0" : ""
+          collapsed ? "app-sidebar-link-collapsed" : ""
         }`}
         aria-current={active ? "page" : undefined}
       >
