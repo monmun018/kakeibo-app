@@ -6,7 +6,7 @@ import { I18nProvider } from "../components/i18n-provider";
 import { NotificationProvider } from "../components/notification-provider";
 import { QueryProvider } from "../components/query-provider";
 import { ThemeProvider } from "../components/theme-provider";
-import { resolveServerDevice } from "../lib/server-device";
+import { resolveServerDeviceState } from "../lib/server-device";
 
 import { Plus_Jakarta_Sans, Noto_Sans_JP, Inter } from "next/font/google";
 
@@ -52,7 +52,7 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const device = await resolveServerDevice();
+  const { device, hasExplicitOverride } = await resolveServerDeviceState();
 
   return (
     <html
@@ -61,7 +61,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       className={`bg-[var(--color-bg-canvas)] ${plusJakartaSans.variable} ${notoSansJp.variable} ${inter.variable}`}
     >
       <body className="min-h-screen bg-[var(--color-bg-canvas)] text-[var(--color-text-strong)]">
-        <DeviceProvider device={device} locked>
+        <DeviceProvider device={device} locked={hasExplicitOverride}>
           <ThemeProvider>
             <QueryProvider>
               <I18nProvider>

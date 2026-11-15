@@ -1,11 +1,11 @@
 /* Desktop (PC) protected shell stylesheet: loaded exclusively for DesktopAppShell. */
 
-.app-shell-frame,
-.app-shell-sidebar {
+[data-device-shell="desktop"] .app-shell-frame,
+[data-device-shell="desktop"] .app-shell-sidebar {
   padding-block-start: var(--safe-area-top);
 }
 
-.app-shell-frame {
+[data-device-shell="desktop"] .app-shell-frame {
   border: 1px solid var(--color-border-default);
   background: var(--color-surface-default);
   box-shadow:
@@ -14,17 +14,17 @@
   backdrop-filter: blur(10px);
 }
 
-.app-shell-header,
-.app-shell-main {
+[data-device-shell="desktop"] .app-shell-header,
+[data-device-shell="desktop"] .app-shell-main {
   padding-inline-start: calc(2rem + var(--safe-area-left));
   padding-inline-end: calc(2rem + var(--safe-area-right));
 }
 
-.app-shell-main {
+[data-device-shell="desktop"] .app-shell-main {
   scrollbar-gutter: stable;
 }
 
-.app-sidebar-link {
+[data-device-shell="desktop"] .app-sidebar-link {
   display: flex;
   min-block-size: 2.75rem;
   align-items: center;
@@ -43,16 +43,16 @@
     color 180ms ease-out;
 }
 
-.app-sidebar-link:hover {
+[data-device-shell="desktop"] .app-sidebar-link:hover {
   background: rgba(218, 244, 235, 0.52);
 }
 
-.app-sidebar-link:focus-visible {
+[data-device-shell="desktop"] .app-sidebar-link:focus-visible {
   outline: none;
   box-shadow: 0 0 0 4px var(--focus-ring);
 }
 
-.app-sidebar-link-active {
+[data-device-shell="desktop"] .app-sidebar-link-active {
   color: var(--brand-strong);
   background: rgba(218, 244, 235, 0.78);
   border-color: rgba(131, 216, 191, 0.7);

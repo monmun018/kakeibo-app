@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, type ReactNode, useContext, useSyncExternalStore } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useSyncExternalStore,
+} from "react";
 import { DESKTOP_MEDIA_QUERY, type DeviceType } from "../lib/device";
 
 type DeviceContextValue = {
@@ -61,8 +67,8 @@ function getViewportServerSnapshot(): DeviceType {
 }
 
 /**
- * Provides the SSR-determined device mode ("desktop" or "mobile") to protected and public trees
- * so PC and Mobile render cleanly separated shells and feature views without dynamic CSS switching.
+ * Provides the SSR-determined initial device mode ("desktop" or "mobile") and tracks
+ * live "(min-width: 1024px)" viewport changes after hydration unless explicitly locked.
  */
 export function DeviceProvider({
   device,
@@ -73,24 +79,42 @@ export function DeviceProvider({
   locked?: boolean;
   children: ReactNode;
 }) {
-  return <DeviceContext.Provider value={{ device, locked }}>{children}</DeviceContext.Provider>;
+  const viewportDevice = useSyncExternalStore(
+    locked ? subscribeNoop : subscribeViewportDevice,
+    () =>
+      typeof window === "undefined" || typeof window.matchMedia !== "function"
+        ? device
+        : getViewportDeviceSnapshot(),
+    () => device,
+  );
+  const activeDevice = locked ? device : viewportDevice;
+
+  useLayoutEffect(() => {
+    if (locked || typeof document === "undefined") {
+      return;
+    }
+    document.documentElement.dataset.device = activeDevice;
+  }, [activeDevice, locked]);
+
+  return (
+    <DeviceContext.Provider value={{ device: activeDevice, locked }}>
+      {children}
+    </DeviceContext.Provider>
+  );
 }
 
 /**
- * Returns the active device mode. Uses the SSR-locked context when wrapped in DeviceProvider,
- * and falls back to matchMedia only when components render standalone in unit tests.
+ * Returns the active device mode. Reads live viewport changes from DeviceProvider when unlocked,
+ * preserves fixed modes when locked, and falls back to matchMedia when rendered standalone in tests.
  */
 export function useDevice(): DeviceType {
   const ctx = useContext(DeviceContext);
   const fallbackDevice = useSyncExternalStore(
-    ctx?.locked ? subscribeNoop : subscribeViewportDevice,
+    ctx ? subscribeNoop : subscribeViewportDevice,
     getViewportDeviceSnapshot,
     getViewportServerSnapshot,
   );
-  if (ctx?.locked) {
-    return ctx.device;
-  }
-  return ctx?.device ?? fallbackDevice;
+  return ctx ? ctx.device : fallbackDevice;
 }
 
 export function useIsMobileDevice(): boolean {

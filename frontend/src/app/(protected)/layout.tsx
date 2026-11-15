@@ -7,7 +7,7 @@ import { NotificationCenterProvider } from "../../components/notification-center
 import { RealtimeProvider } from "../../providers/RealtimeProvider";
 import { isValidSessionId, SESSION_COOKIE_NAME } from "../../auth/cookie";
 import { sessionService } from "../../auth/session-service";
-import { resolveServerDevice } from "../../lib/server-device";
+import { resolveServerDeviceState } from "../../lib/server-device";
 import { parseSidebarPreference, SIDEBAR_PREFERENCE_KEY } from "../../lib/sidebar-preference";
 
 export default async function ProtectedLayout({ children }: { children: ReactNode }) {
@@ -24,7 +24,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
   }
   if (!session) redirect("/api/auth/session-expired");
 
-  const device = await resolveServerDevice();
+  const { device, hasExplicitOverride } = await resolveServerDeviceState();
   const sidebarPreference = parseSidebarPreference(cookieStore.get(SIDEBAR_PREFERENCE_KEY)?.value);
   const appShellProps = {
     initialSidebarCollapsed: sidebarPreference ?? false,
@@ -34,14 +34,14 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
   let shell: ReactNode;
   if (device === "mobile") {
     const { MobileAppShell } = await import("../../components/shell/mobile/AppShell");
-    shell = <MobileAppShell>{children}</MobileAppShell>;
+    shell = <MobileAppShell {...appShellProps}>{children}</MobileAppShell>;
   } else {
     const { DesktopAppShell } = await import("../../components/shell/desktop/AppShell");
     shell = <DesktopAppShell {...appShellProps}>{children}</DesktopAppShell>;
   }
 
   return (
-    <DeviceProvider device={device} locked>
+    <DeviceProvider device={device} locked={hasExplicitOverride}>
       <RealtimeProvider key={session.userId} userId={session.userId}>
         <NotificationCenterProvider>
           {shell}

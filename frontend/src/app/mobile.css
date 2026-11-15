@@ -1,21 +1,21 @@
 /* Mobile protected shell stylesheet: loaded exclusively for MobileAppShell. */
 
-.app-shell-frame {
+[data-device-shell="mobile"] .app-shell-frame {
   padding-block-start: var(--safe-area-top);
   background: var(--color-bg-canvas);
 }
 
-.app-shell-header,
-.app-shell-main {
+[data-device-shell="mobile"] .app-shell-header,
+[data-device-shell="mobile"] .app-shell-main {
   padding-inline-start: calc(1rem + var(--safe-area-left));
   padding-inline-end: calc(1rem + var(--safe-area-right));
 }
 
-.app-shell-main {
+[data-device-shell="mobile"] .app-shell-main {
   padding-block-end: calc(6rem + var(--safe-area-bottom));
 }
 
-.app-shell-mobile-navigation {
+[data-device-shell="mobile"] .app-shell-mobile-navigation {
   padding-inline-start: calc(0.5rem + var(--safe-area-left));
   padding-inline-end: calc(0.5rem + var(--safe-area-right));
 }
@@ -40,8 +40,8 @@
 }
 
 @media (pointer: coarse) {
-  .app-shell-mobile-navigation button,
-  .app-shell-mobile-navigation a {
+  [data-device-shell="mobile"] .app-shell-mobile-navigation button,
+  [data-device-shell="mobile"] .app-shell-mobile-navigation a {
     min-block-size: 44px;
     min-inline-size: 44px;
   }

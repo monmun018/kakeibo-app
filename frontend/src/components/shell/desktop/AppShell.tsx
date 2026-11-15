@@ -1,8 +1,10 @@
 "use client";
 
 import "../../../app/desktop.css";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import React, { type ReactNode, useLayoutEffect, useState } from "react";
+import { useDevice } from "../../device-provider";
 import { navigateToLogin } from "../../../lib/bff-navigation";
 import {
   primaryDesktopNavItems,
@@ -11,11 +13,24 @@ import {
 } from "../../../lib/navigation";
 import { clearQueryCache } from "../../../lib/query-client";
 import { sidebarPreferenceCookie, SIDEBAR_PREFERENCE_KEY } from "../../../lib/sidebar-preference";
+import type { MobileAppShellProps } from "../mobile/AppShell";
 import { DesktopSidebar } from "./Sidebar";
 import { ShellHeader } from "../ShellHeader";
 
 const SIDEBAR_WIDTH_EXPANDED = "260px";
 const SIDEBAR_WIDTH_COLLAPSED = "76px";
+
+const LazyMobileAppShell = dynamic<MobileAppShellProps>(
+  () => import("../mobile/AppShell").then((mod) => mod.MobileAppShell),
+  {
+    loading: () => (
+      <div
+        data-testid="app-shell-transition"
+        className="app-shell-bg flex h-screen overflow-hidden"
+      />
+    ),
+  },
+);
 
 function persistSidebarPreference(collapsed: boolean) {
   try {
@@ -45,6 +60,7 @@ export function DesktopAppShell({
   initialSidebarCollapsed = false,
   initialSidebarPreferenceKnown = true,
 }: DeviceShellProps) {
+  const activeDevice = useDevice();
   const pathname = usePathname();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed);
   const [sidebarReady, setSidebarReady] = useState(initialSidebarPreferenceKnown);
@@ -96,6 +112,17 @@ export function DesktopAppShell({
       setLogoutPending(false);
     }
   };
+
+  if (activeDevice === "mobile") {
+    return (
+      <LazyMobileAppShell
+        initialSidebarCollapsed={sidebarCollapsed}
+        initialSidebarPreferenceKnown={sidebarReady}
+      >
+        {children}
+      </LazyMobileAppShell>
+    );
+  }
 
   return (
     <div

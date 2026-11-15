@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { DeviceType } from "../lib/device";
-import { useDevice } from "./device-provider";
+import { DeviceProvider, useDevice } from "./device-provider";
 import { DesktopAppShell } from "./shell/desktop/AppShell";
 import { MobileAppShell } from "./shell/mobile/AppShell";
 
@@ -73,16 +73,30 @@ export function AppShell({
   const detectedDevice = useDevice();
   const activeDevice = device ?? detectedDevice;
 
-  if (activeDevice === "mobile") {
-    return <MobileAppShell>{children}</MobileAppShell>;
+  const shellContent =
+    activeDevice === "mobile" ? (
+      <MobileAppShell
+        initialSidebarCollapsed={initialSidebarCollapsed}
+        initialSidebarPreferenceKnown={initialSidebarPreferenceKnown}
+      >
+        {children}
+      </MobileAppShell>
+    ) : (
+      <DesktopAppShell
+        initialSidebarCollapsed={initialSidebarCollapsed}
+        initialSidebarPreferenceKnown={initialSidebarPreferenceKnown}
+      >
+        {children}
+      </DesktopAppShell>
+    );
+
+  if (device) {
+    return (
+      <DeviceProvider device={device} locked>
+        {shellContent}
+      </DeviceProvider>
+    );
   }
 
-  return (
-    <DesktopAppShell
-      initialSidebarCollapsed={initialSidebarCollapsed}
-      initialSidebarPreferenceKnown={initialSidebarPreferenceKnown}
-    >
-      {children}
-    </DesktopAppShell>
-  );
+  return shellContent;
 }

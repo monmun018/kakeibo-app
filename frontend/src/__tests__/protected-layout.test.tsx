@@ -1,10 +1,11 @@
 import React from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useDevice } from "../components/device-provider";
 import { I18nProvider, useI18n } from "../components/i18n-provider";
 import { QueryProvider } from "../components/query-provider";
 
@@ -287,6 +288,11 @@ describe("protected server layout", () => {
     expect(source).not.toContain("min-h-screen");
   });
 
+  afterEach(() => {
+    delete (window as { matchMedia?: typeof window.matchMedia }).matchMedia;
+    delete document.documentElement.dataset.device;
+  });
+
   it("renders only the PC shell for desktop SSR headers and only the Mobile shell for mobile headers", async () => {
     const { default: ProtectedLayout } = await import("../app/(protected)/layout");
     mocks.cookieValue = "A".repeat(43);
@@ -314,5 +320,101 @@ describe("protected server layout", () => {
     );
     expect(screen.queryByTestId("app-shell-sidebar")).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
+  });
+
+  it("switches AppShell and useDevice on viewport transitions unless an explicit cookie override locks it", async () => {
+    let matches = true;
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+    const mediaQueryList = {
+      media: "(min-width: 1024px)",
+      get matches() {
+        return matches;
+      },
+      onchange: null,
+      addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+        listeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+        listeners.delete(listener);
+      },
+      dispatchEvent: () => true,
+    } as unknown as MediaQueryList;
+    Object.defineProperty(window, "matchMedia", {
+      value: () => mediaQueryList,
+      configurable: true,
+      writable: true,
+    });
+
+    function DeviceProbe() {
+      return <span data-testid="layout-device-probe">{useDevice()}</span>;
+    }
+
+    const { default: ProtectedLayout } = await import("../app/(protected)/layout");
+    mocks.cookieValue = "A".repeat(43);
+    mocks.read.mockResolvedValue({ userId: "user-1" });
+    mocks.userAgent =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/134.0.0.0 Safari/537.36";
+    mocks.secChUaMobile = "?0";
+
+    const unlockedView = await ProtectedLayout({ children: <DeviceProbe /> });
+    const unlockedRender = render(
+      <QueryProvider>
+        <I18nProvider>{unlockedView}</I18nProvider>
+      </QueryProvider>,
+    );
+
+    expect(screen.getByTestId("app-shell-root")).toHaveAttribute("data-device-shell", "desktop");
+    expect(screen.getByTestId("app-shell-sidebar")).toBeInTheDocument();
+    expect(screen.getByTestId("layout-device-probe")).toHaveTextContent("desktop");
+    expect(document.documentElement.dataset.device).toBe("desktop");
+
+    await act(async () => {
+      matches = false;
+      const event = { matches: false, media: "(min-width: 1024px)" } as MediaQueryListEvent;
+      for (const listener of listeners) {
+        listener(event);
+      }
+    });
+
+    expect(await screen.findByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
+    expect(screen.getByTestId("app-shell-root")).toHaveAttribute("data-device-shell", "mobile");
+    expect(screen.queryByTestId("app-shell-sidebar")).not.toBeInTheDocument();
+    expect(screen.getByTestId("layout-device-probe")).toHaveTextContent("mobile");
+    expect(document.documentElement.dataset.device).toBe("mobile");
+
+    await act(async () => {
+      matches = true;
+      const event = { matches: true, media: "(min-width: 1024px)" } as MediaQueryListEvent;
+      for (const listener of listeners) {
+        listener(event);
+      }
+    });
+
+    expect(await screen.findByTestId("app-shell-sidebar")).toBeInTheDocument();
+    expect(screen.getByTestId("app-shell-root")).toHaveAttribute("data-device-shell", "desktop");
+    expect(screen.queryByRole("navigation", { name: /mobile navigation/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId("layout-device-probe")).toHaveTextContent("desktop");
+    expect(document.documentElement.dataset.device).toBe("desktop");
+    unlockedRender.unmount();
+
+    mocks.deviceCookie = "desktop";
+    const lockedView = await ProtectedLayout({ children: <DeviceProbe /> });
+    render(
+      <QueryProvider>
+        <I18nProvider>{lockedView}</I18nProvider>
+      </QueryProvider>,
+    );
+
+    await act(async () => {
+      matches = false;
+      const event = { matches: false, media: "(min-width: 1024px)" } as MediaQueryListEvent;
+      for (const listener of listeners) {
+        listener(event);
+      }
+    });
+
+    expect(screen.getByTestId("app-shell-root")).toHaveAttribute("data-device-shell", "desktop");
+    expect(screen.getByTestId("app-shell-sidebar")).toBeInTheDocument();
+    expect(screen.getByTestId("layout-device-probe")).toHaveTextContent("desktop");
   });
 });
