@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DeviceProvider } from "../components/device-provider";
 import { I18nProvider } from "../components/i18n-provider";
 import { NotificationProvider } from "../components/notification-provider";
 import { ProtectedShell } from "../components/protected-shell";
@@ -104,7 +105,7 @@ describe("ProtectedShell", () => {
     expect(screen.queryByRole("heading", { level: 1, name: "Dashboard" })).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: /primary navigation/i })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: /secondary navigation/i })).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: /mobile navigation/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^transactions$/i }).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /logout/i })).toBeInTheDocument();
   });
@@ -231,7 +232,8 @@ describe("ProtectedShell", () => {
         </AppShell>
       </I18nProvider>,
     );
-    expect(screen.queryByRole("heading", { level: 1, name: "Transactions" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1, name: "Dashboard" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Transactions" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Old action" })).not.toBeInTheDocument();
   });
 
@@ -330,15 +332,19 @@ describe("ProtectedShell", () => {
     mockPathname = "/tools/import-pdf";
 
     render(
-      <I18nProvider>
-        <AppShell>
-          <ProtectedShell title="Import PDF" hideContentHeader>
-            <div>Body</div>
-          </ProtectedShell>
-        </AppShell>
-      </I18nProvider>,
+      <DeviceProvider device="mobile" locked>
+        <I18nProvider>
+          <AppShell>
+            <ProtectedShell title="Import PDF" hideContentHeader>
+              <div>Body</div>
+            </ProtectedShell>
+          </AppShell>
+        </I18nProvider>
+      </DeviceProvider>,
     );
 
+    expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: /primary navigation/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /toggle navigation/i })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^add$/i }));
@@ -394,7 +400,8 @@ describe("ProtectedShell", () => {
       </QueryProvider>,
     );
 
-    expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: /primary navigation/i })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: /mobile navigation/i })).not.toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(
       expect.arrayContaining([
@@ -405,7 +412,8 @@ describe("ProtectedShell", () => {
         expect.stringMatching(/^\/api\/bff\/categories$/),
       ]),
     );
-    await waitFor(() => expect(screen.getByText(/Test User/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/dashboard|overview/i));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).not.toContain("Test User");
     expect(screen.getByRole("navigation", { name: /primary navigation/i })).toBeInTheDocument();
   });
 
@@ -488,9 +496,8 @@ describe("ProtectedShell", () => {
       </QueryProvider>,
     );
 
-    expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("Unable to load dashboard")).toBeInTheDocument());
     expect(screen.getByRole("navigation", { name: /primary navigation/i })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Unable to load dashboard")).toBeInTheDocument());
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -516,13 +523,23 @@ describe("ProtectedShell", () => {
 
     await waitFor(() => expect(screen.getByText("Unable to load dashboard")).toBeInTheDocument());
     expect(screen.queryByText(/Unexpected|JSON|SyntaxError/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: /primary navigation/i })).toBeInTheDocument();
   });
 
   it("starts content at the viewport top and reserves mobile navigation space", () => {
-    const source = readFileSync(join(process.cwd(), "src/components/app-shell.tsx"), "utf8");
-    expect(source).toContain("pb-24");
-    expect(source).toContain("pt-4");
-    expect(source).not.toContain("top-[72px]");
+    const desktopShell = readFileSync(
+      join(process.cwd(), "src/components/shell/desktop/AppShell.tsx"),
+      "utf8",
+    );
+    const mobileShell = readFileSync(
+      join(process.cwd(), "src/components/shell/mobile/AppShell.tsx"),
+      "utf8",
+    );
+    const mobileCss = readFileSync(join(process.cwd(), "src/app/mobile.css"), "utf8");
+    expect(desktopShell).toContain("pt-4");
+    expect(mobileShell).toContain("pt-4");
+    expect(mobileCss).toContain("6rem");
+    expect(desktopShell).not.toContain("top-[72px]");
+    expect(mobileShell).not.toContain("top-[72px]");
   });
 });

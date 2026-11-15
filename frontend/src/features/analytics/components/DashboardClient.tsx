@@ -732,16 +732,11 @@ export function DashboardClient() {
 
   usePageHeader(
     {
-      title: (
-        <>
-          {t("nav.dashboard")}
-          {data?.profile.name ? <span className="sr-only">{data.profile.name}</span> : null}
-        </>
-      ),
+      title: t("nav.dashboard"),
       controls: <MonthNavigator value={month} max={maxMonth} onChange={setMonth} />,
       actions: <AddTransactionButton />,
     },
-    [month, maxMonth, data?.profile.name, t],
+    [month, maxMonth, t],
   );
 
   if (isLoading) return <DashboardCardsSkeleton />;

@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AddTransactionButton } from "../../components/add-transaction-button";
 import { Button } from "../../components/button";
+import { useDevice } from "../../components/device-provider";
 import { MonthNavigator } from "../../components/ui/month-navigator";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { useAccounts, type Account } from "../accounts";
@@ -15,7 +16,6 @@ import {
   deleteTransaction,
   updateTransaction,
   TransactionEditorForm,
-  TransactionScopedReviewSurface,
   type Transaction,
   type TransactionFormErrors,
   type TransactionFormModel,
@@ -23,15 +23,12 @@ import {
 } from "../transactions";
 import { calendarKeys, useCalendarDay, useCalendarSummary } from "./queries";
 import type { CalendarDayAggregate, CalendarDayItem } from "./model";
-import {
-  CalendarCreateDialog,
-  CalendarDeleteDialog,
-  CalendarMobileReviewDialog,
-} from "./components/CalendarDialogs";
-import { CalendarFilterBar, CalendarMonthSection, CalendarWeekSection } from "./components/CalendarViews";
+import { CalendarDesktopView } from "./desktop/CalendarView";
+import { CalendarCreateDialog, CalendarDeleteDialog } from "./components/CalendarDialogs";
+import { CalendarMobileView } from "./mobile/CalendarView";
+import { CalendarFilterBar } from "./components/CalendarViews";
 import { DayDetailPanel, type DayDetailItem } from "./components/DayDetailPanel";
 import {
-  CALENDAR_DESKTOP_MEDIA_QUERY,
   CALENDAR_HINT_KEY,
   CALENDAR_STATE_PATH,
   type CalendarTypeFilter,
@@ -60,6 +57,8 @@ const EMPTY_ITEMS: CalendarDayItem[] = [];
 
 export function CalendarScreen() {
   const { t, lang } = useI18n();
+  const device = useDevice();
+  const isDesktop = device === "desktop";
   const notification = useNotification();
   const queryClient = useQueryClient();
   const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
@@ -163,19 +162,7 @@ export function CalendarScreen() {
     if (typeof window !== "undefined" && !localStorage.getItem(CALENDAR_HINT_KEY)) {
       setShowHint(true);
     }
-
-    if (typeof window === "undefined") return () => {};
-    const mql = window.matchMedia(CALENDAR_DESKTOP_MEDIA_QUERY);
-    const onChange = (event: MediaQueryListEvent) => {
-      if (event.matches) {
-        closeEdit();
-        setDayPanelOpen(false);
-        setSelectedReviewTxn(null);
-      }
-    };
-    if (mql.matches) setDayPanelOpen(false);
-    mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
+    return () => {};
   }, []);
   useSyncExternalStore(
     subscribeMountAndMedia,
@@ -221,7 +208,7 @@ export function CalendarScreen() {
   const selectDay = (dateKey: string) => {
     setSelectedDate(dateKey);
     setSelectedReviewTxn(null);
-    if (typeof window !== "undefined" && !window.matchMedia(CALENDAR_DESKTOP_MEDIA_QUERY).matches) {
+    if (!isDesktop) {
       setDayPanelOpen(true);
     }
   };
@@ -463,6 +450,16 @@ export function CalendarScreen() {
     setEditingSaving(false);
   };
 
+  const [prevDevice, setPrevDevice] = useState(device);
+  if (prevDevice !== device) {
+    setPrevDevice(device);
+    if (device === "desktop") {
+      closeEdit();
+      setDayPanelOpen(false);
+      setSelectedReviewTxn(null);
+    }
+  }
+
   const saveEdit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editing || editingSaving) return;
@@ -611,7 +608,7 @@ export function CalendarScreen() {
     (item: DayDetailItem | CalendarDayItem) => {
       const dayItem = dayItems.find((i) => i.id === item.id) || item;
       setSelectedReviewTxn(mapCalendarDayItemToTransaction(dayItem));
-      if (typeof window !== "undefined" && !window.matchMedia(CALENDAR_DESKTOP_MEDIA_QUERY).matches) {
+      if (!isDesktop) {
         setDayPanelOpen(true);
         setReviewOpen(false);
       } else {
@@ -619,7 +616,7 @@ export function CalendarScreen() {
         setReviewOpen(true);
       }
     },
-    [dayItems],
+    [dayItems, isDesktop],
   );
 
   const calendarViewAllHref = useMemo(() => {
@@ -700,24 +697,26 @@ export function CalendarScreen() {
               setSelectedDate(toDateKey(nextMonthDate));
             }}
           />
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="hidden h-8 px-2.5 text-xs sm:inline-flex"
-            onClick={() => {
-              const tKey = todayKey();
-              setSelectedDate(tKey);
-              setCurrentMonth(startOfMonth(parseDateKey(tKey)));
-            }}
-          >
-            {t("calendar.actions.today")}
-          </Button>
+          {isDesktop ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="inline-flex h-8 px-2.5 text-xs"
+              onClick={() => {
+                const tKey = todayKey();
+                setSelectedDate(tKey);
+                setCurrentMonth(startOfMonth(parseDateKey(tKey)));
+              }}
+            >
+              {t("calendar.actions.today")}
+            </Button>
+          ) : null}
         </div>
       ),
       actions: <AddTransactionButton />,
     },
-    [monthKey, t],
+    [isDesktop, monthKey, t],
   );
 
   const refQueryError = accountsError || categoriesError;
@@ -753,6 +752,38 @@ export function CalendarScreen() {
       }}
     />
   );
+
+  const monthSectionProps = {
+    weekdayLabels,
+    monthLoading,
+    gridDates,
+    monthData,
+    currentMonth,
+    selectedDate,
+    topExpenseDates,
+    dragOverDate,
+    setDragOverDate,
+    calendarCurrency,
+    locale,
+    onSelectDay: selectDay,
+    onAddWithDate: addWithDate,
+    onMoveTxnDate: moveTxnDate,
+  };
+
+  const weekSectionProps = {
+    weekDates,
+    weekAggregates,
+    weekTotals,
+    weekNet,
+    weekAvgExpense,
+    weekMaxExpense,
+    topExpenseDayKey,
+    weekdayLabels,
+    selectedDate,
+    calendarCurrency,
+    locale,
+    onSelectDay: selectDay,
+  };
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
@@ -792,97 +823,117 @@ export function CalendarScreen() {
         </div>
       ) : null}
 
-      {viewMode === "month" ? (
-        <div
-          data-ui="calendar-desktop-layout"
-          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]"
-        >
-          <CalendarMonthSection
-            weekdayLabels={weekdayLabels}
-            monthLoading={monthLoading}
-            gridDates={gridDates}
-            monthData={monthData}
-            currentMonth={currentMonth}
-            selectedDate={selectedDate}
-            topExpenseDates={topExpenseDates}
-            dragOverDate={dragOverDate}
-            setDragOverDate={setDragOverDate}
-            calendarCurrency={calendarCurrency}
-            locale={locale}
-            onSelectDay={selectDay}
-            onAddWithDate={addWithDate}
-            onMoveTxnDate={moveTxnDate}
-          />
-
-          <div data-ui="calendar-desktop-selected-day" className="hidden lg:block">
-            {renderDayDetail()}
-          </div>
-        </div>
-      ) : viewMode === "week" ? (
-        <div
-          data-ui="calendar-desktop-layout"
-          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]"
-        >
-          <CalendarWeekSection
-            weekDates={weekDates}
-            weekAggregates={weekAggregates}
-            weekTotals={weekTotals}
-            weekNet={weekNet}
-            weekAvgExpense={weekAvgExpense}
-            weekMaxExpense={weekMaxExpense}
-            topExpenseDayKey={topExpenseDayKey}
-            weekdayLabels={weekdayLabels}
-            selectedDate={selectedDate}
-            calendarCurrency={calendarCurrency}
-            locale={locale}
-            onSelectDay={selectDay}
-          />
-
-          <div data-ui="calendar-desktop-selected-day" className="hidden lg:block">
-            {renderDayDetail()}
-          </div>
-        </div>
+      {isDesktop ? (
+        <CalendarDesktopView
+          viewMode={viewMode}
+          monthSectionProps={monthSectionProps}
+          weekSectionProps={weekSectionProps}
+          dayDetailNode={renderDayDetail()}
+          reviewSurfaceProps={{
+            isOpen: reviewOpen,
+            onClose: () => {
+              closeEdit();
+              setReviewOpen(false);
+              setSelectedReviewTxn(null);
+            },
+            title: selectedDateObj.toLocaleDateString(locale, {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            }),
+            transactions: dayTransactions,
+            selectedTransaction: selectedReviewTxn,
+            onSelectTransaction: (txn) => setSelectedReviewTxn(txn),
+            editingTransaction: editing ? mapCalendarDayItemToTransaction(editing) : null,
+            editContent: editing ? (
+              <TransactionEditorForm
+                form={editForm}
+                setForm={setEditForm}
+                accounts={accounts}
+                categories={categories}
+                preserveCategoryId={editing.categoryId}
+                errors={editErrors}
+                errorMessage={editError}
+                submitting={editingSaving}
+                onSubmit={saveEdit}
+                onCancel={closeEdit}
+                submitLabel={t("transactions.buttons.save")}
+                submittingLabel={t("common.saving")}
+              />
+            ) : null,
+            accountName: resolveAccountName,
+            categoryName: resolveCategoryName,
+            accountCurrency: resolveAccountCurrency,
+            currency: calendarCurrency,
+            locale,
+            isLoading: dayLoading,
+            isError: Boolean(dayQueryError),
+            errorMessage: dayQueryError ? extractErrorMessage(dayQueryError, t) : null,
+            onRetry: () => {
+              queryClient.invalidateQueries({ queryKey: calendarKeys.day(selectedDate, monthFilters) });
+            },
+            viewAllHref: calendarViewAllHref,
+            onEdit: (txn) => {
+              const item = dayItems.find((i) => i.id === txn.transactionId);
+              if (item) {
+                openEdit(item);
+              }
+            },
+            onDelete: (txn) => {
+              setReviewOpen(false);
+              const item = dayItems.find((i) => i.id === txn.transactionId);
+              if (item) {
+                setPendingDeleteTxn(item);
+              }
+            },
+          }}
+        />
       ) : (
-        <div className="mx-auto w-full max-w-2xl">{renderDayDetail()}</div>
+        <CalendarMobileView
+          viewMode={viewMode}
+          monthSectionProps={monthSectionProps}
+          weekSectionProps={weekSectionProps}
+          dayDetailNode={renderDayDetail()}
+          mobileReviewDialogProps={{
+            open: dayPanelOpen,
+            onClose: () => {
+              closeEdit();
+              setDayPanelOpen(false);
+              setSelectedReviewTxn(null);
+            },
+            editing,
+            editForm,
+            setEditForm,
+            editErrors,
+            editError,
+            editingSaving,
+            onSubmitEdit: saveEdit,
+            onCancelEdit: closeEdit,
+            selectedReviewTxn,
+            onClearSelectedReviewTxn: () => setSelectedReviewTxn(null),
+            selectedDateObj,
+            locale,
+            accounts,
+            categories,
+            calendarCurrency,
+            resolveAccountName,
+            resolveCategoryName,
+            resolveAccountCurrency,
+            onEditFromDetail: (txn) => {
+              const item = dayItems.find((i) => i.id === txn.transactionId);
+              if (item) openEdit(item);
+            },
+            onDeleteFromDetail: (txn) => {
+              setDayPanelOpen(false);
+              setSelectedReviewTxn(null);
+              const item = dayItems.find((i) => i.id === txn.transactionId);
+              if (item) setPendingDeleteTxn(item);
+            },
+            dayDetailNode: renderDayDetail("h-full max-h-none rounded-none border-0 shadow-none"),
+          }}
+        />
       )}
-
-      <CalendarMobileReviewDialog
-        open={dayPanelOpen}
-        onClose={() => {
-          closeEdit();
-          setDayPanelOpen(false);
-          setSelectedReviewTxn(null);
-        }}
-        editing={editing}
-        editForm={editForm}
-        setEditForm={setEditForm}
-        editErrors={editErrors}
-        editError={editError}
-        editingSaving={editingSaving}
-        onSubmitEdit={saveEdit}
-        onCancelEdit={closeEdit}
-        selectedReviewTxn={selectedReviewTxn}
-        onClearSelectedReviewTxn={() => setSelectedReviewTxn(null)}
-        selectedDateObj={selectedDateObj}
-        locale={locale}
-        accounts={accounts}
-        categories={categories}
-        calendarCurrency={calendarCurrency}
-        resolveAccountName={resolveAccountName}
-        resolveCategoryName={resolveCategoryName}
-        resolveAccountCurrency={resolveAccountCurrency}
-        onEditFromDetail={(txn) => {
-          const item = dayItems.find((i) => i.id === txn.transactionId);
-          if (item) openEdit(item);
-        }}
-        onDeleteFromDetail={(txn) => {
-          setDayPanelOpen(false);
-          setSelectedReviewTxn(null);
-          const item = dayItems.find((i) => i.id === txn.transactionId);
-          if (item) setPendingDeleteTxn(item);
-        }}
-        dayDetailNode={renderDayDetail("h-full max-h-none rounded-none border-0 shadow-none")}
-      />
 
       <CalendarCreateDialog
         open={showCreateDialog}
@@ -903,68 +954,6 @@ export function CalendarScreen() {
         locale={locale}
         resolveAccountName={resolveAccountName}
         resolveCategoryName={resolveCategoryName}
-      />
-
-      <TransactionScopedReviewSurface
-        isOpen={reviewOpen}
-        onClose={() => {
-          closeEdit();
-          setReviewOpen(false);
-          setSelectedReviewTxn(null);
-        }}
-        title={selectedDateObj.toLocaleDateString(locale, {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        })}
-        transactions={dayTransactions}
-        selectedTransaction={selectedReviewTxn}
-        onSelectTransaction={(txn) => setSelectedReviewTxn(txn)}
-        editingTransaction={editing ? mapCalendarDayItemToTransaction(editing) : null}
-        editContent={
-          editing ? (
-            <TransactionEditorForm
-              form={editForm}
-              setForm={setEditForm}
-              accounts={accounts}
-              categories={categories}
-              preserveCategoryId={editing.categoryId}
-              errors={editErrors}
-              errorMessage={editError}
-              submitting={editingSaving}
-              onSubmit={saveEdit}
-              onCancel={closeEdit}
-              submitLabel={t("transactions.buttons.save")}
-              submittingLabel={t("common.saving")}
-            />
-          ) : null
-        }
-        accountName={resolveAccountName}
-        categoryName={resolveCategoryName}
-        accountCurrency={resolveAccountCurrency}
-        currency={calendarCurrency}
-        locale={locale}
-        isLoading={dayLoading}
-        isError={Boolean(dayQueryError)}
-        errorMessage={dayQueryError ? extractErrorMessage(dayQueryError, t) : null}
-        onRetry={() => {
-          queryClient.invalidateQueries({ queryKey: calendarKeys.day(selectedDate, monthFilters) });
-        }}
-        viewAllHref={calendarViewAllHref}
-        onEdit={(txn) => {
-          const item = dayItems.find((i) => i.id === txn.transactionId);
-          if (item) {
-            openEdit(item);
-          }
-        }}
-        onDelete={(txn) => {
-          setReviewOpen(false);
-          const item = dayItems.find((i) => i.id === txn.transactionId);
-          if (item) {
-            setPendingDeleteTxn(item);
-          }
-        }}
       />
     </div>
   );

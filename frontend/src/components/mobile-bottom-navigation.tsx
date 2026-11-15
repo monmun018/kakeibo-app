@@ -88,7 +88,7 @@ function BottomSheet({
 
   return (
     <Transition show={open} as={Fragment}>
-      <Dialog onClose={onClose} className="relative z-50 lg:hidden">
+      <Dialog onClose={onClose} className="relative z-50">
         <Transition.Child
           as={Fragment}
           enter="ease-out duration-200"
@@ -174,7 +174,7 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
     <>
       <nav
         aria-label={t("shell.mobileNavigation")}
-        className="app-shell-mobile-navigation fixed inset-x-0 bottom-0 z-40 border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(20,33,29,0.06)] lg:hidden"
+        className="app-shell-mobile-navigation fixed inset-x-0 bottom-0 z-40 border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(20,33,29,0.06)]"
       >
         <div className="mx-auto grid h-[72px] max-w-lg grid-cols-5 gap-1">
           {renderRouteItem(homeItem, t("nav.home"))}

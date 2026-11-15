@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Download, Search, SlidersHorizontal, Upload, X } from "lucide-react";
+import { useDevice } from "../../../components/device-provider";
 import { useI18n } from "../../../components/i18n-provider";
 import { formatMoney } from "../../../lib/money-format";
 import { summarizeVisibleTransactions } from "../transaction-list-presentation";
@@ -57,6 +58,7 @@ export function TransactionsToolbar({
   onClearAllFilters,
 }: TransactionsToolbarProps) {
   const { t } = useI18n();
+  const isMobile = useDevice() === "mobile";
   const visibleSummaries = summarizeVisibleTransactions(transactions);
 
   return (
@@ -109,19 +111,21 @@ export function TransactionsToolbar({
           </button>
           <Link
             href="/tools/import-csv"
+            aria-label="Import CSV"
             className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3.5 text-sm font-semibold text-[var(--color-text-base)] shadow-xs transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
             title="Import file CSV"
           >
-            <Upload className="h-4 w-4" />
-            <span className="hidden sm:inline">Import CSV</span>
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            {isMobile ? null : <span>Import CSV</span>}
           </Link>
           <Link
             href="/tools/export"
+            aria-label="Export"
             className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3.5 text-sm font-semibold text-[var(--color-text-base)] shadow-xs transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
             title="Xuất dữ liệu giao dịch"
           >
-            <Download className="h-4 w-4" />
-            <span className="hidden sm:inline">Export</span>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {isMobile ? null : <span>Export</span>}
           </Link>
         </div>
 

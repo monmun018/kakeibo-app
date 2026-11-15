@@ -13,6 +13,7 @@ vi.mock("../components/notification-provider", () => ({
   useNotification: () => notification,
 }));
 
+import { DeviceProvider } from "../components/device-provider";
 import { PdfImportFlow } from "../features/import-pdf/PdfImportFlow";
 
 const accounts = [{ id: "acct-1", name: "Cash", currency: "JPY" }];
@@ -85,8 +86,9 @@ describe("PdfImportFlow", () => {
     expect(new Headers((previewCall[1] as RequestInit).headers).has("Content-Type")).toBe(false);
 
     expect(screen.getByText("Review")).toHaveAttribute("aria-current", "step");
-    expect(container.querySelector('[data-layout="import-mobile-cards"]')).toHaveClass("md:hidden");
-    expect(container.querySelector('[data-layout="import-desktop-table"]')).toHaveClass("hidden", "md:block");
+    expect(container.querySelector('[data-layout="import-desktop-table"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-layout="import-desktop-table"]')).not.toHaveClass("hidden");
+    expect(container.querySelector('[data-layout="import-mobile-cards"]')).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Continue to issues" }));
 
     expect(
@@ -119,5 +121,49 @@ describe("PdfImportFlow", () => {
     });
     expect(await screen.findByText("Import complete")).toBeInTheDocument();
     expect(screen.getByText("1 created")).toBeInTheDocument();
+  });
+
+  it("renders only mobile preview cards when mounted inside a locked mobile DeviceProvider", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/bff/accounts") return json(accounts);
+      if (url === "/api/bff/categories") return json(categories);
+      if (url.endsWith("/preview")) {
+        return json({
+          previewId: "preview-mobile",
+          parserVersion: "1",
+          items: [
+            {
+              id: "row-0",
+              txnDate: "2026-08-01",
+              description: "Lawson",
+              amountSigned: -650,
+              currency: "JPY",
+              type: "EXPENSE",
+            },
+          ],
+          warnings: [],
+        });
+      }
+      return json({ error: { code: "NOT_FOUND" } }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container } = render(
+      <DeviceProvider device="mobile" locked>
+        <PdfImportFlow />
+      </DeviceProvider>,
+    );
+    await screen.findByRole("option", { name: "Cash (JPY)" });
+
+    const file = new File(["%PDF-1.4"], "statement.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Choose PDF statement"), file);
+    await user.click(screen.getByRole("button", { name: "Create preview" }));
+
+    expect(await screen.findByText("Review transactions")).toBeInTheDocument();
+    expect(container.querySelector('[data-layout="import-mobile-cards"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-layout="import-mobile-cards"]')).not.toHaveClass("md:hidden");
+    expect(container.querySelector('[data-layout="import-desktop-table"]')).not.toBeInTheDocument();
   });
 });

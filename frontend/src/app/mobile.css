@@ -1,0 +1,48 @@
+/* Mobile protected shell stylesheet: loaded exclusively for MobileAppShell. */
+
+[data-device-shell="mobile"] .app-shell-frame {
+  padding-block-start: var(--safe-area-top);
+  background: var(--color-bg-canvas);
+}
+
+[data-device-shell="mobile"] .app-shell-header,
+[data-device-shell="mobile"] .app-shell-main {
+  padding-inline-start: calc(1rem + var(--safe-area-left));
+  padding-inline-end: calc(1rem + var(--safe-area-right));
+}
+
+[data-device-shell="mobile"] .app-shell-main {
+  padding-block-end: calc(6rem + var(--safe-area-bottom));
+}
+
+[data-device-shell="mobile"] .app-shell-mobile-navigation {
+  padding-inline-start: calc(0.5rem + var(--safe-area-left));
+  padding-inline-end: calc(0.5rem + var(--safe-area-right));
+}
+
+.app-shell-bottom-sheet-panel {
+  padding-inline-start: calc(1rem + var(--safe-area-left));
+  padding-inline-end: calc(1rem + var(--safe-area-right));
+}
+
+.calendar-mobile-review-header {
+  padding-block-start: max(0.75rem, var(--safe-area-top));
+  padding-inline-end: max(1rem, calc(1rem + var(--safe-area-right)));
+  padding-block-end: 0.75rem;
+  padding-inline-start: max(1rem, calc(1rem + var(--safe-area-left)));
+}
+
+.calendar-mobile-review-content {
+  padding-block-start: 1rem;
+  padding-inline-end: max(1rem, calc(1rem + var(--safe-area-right)));
+  padding-block-end: max(1rem, var(--safe-area-bottom));
+  padding-inline-start: max(1rem, calc(1rem + var(--safe-area-left)));
+}
+
+@media (pointer: coarse) {
+  [data-device-shell="mobile"] .app-shell-mobile-navigation button,
+  [data-device-shell="mobile"] .app-shell-mobile-navigation a {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}

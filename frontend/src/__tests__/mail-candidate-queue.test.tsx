@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DeviceProvider } from "../components/device-provider";
 
 const api = vi.hoisted(() => ({
   listCandidates: vi.fn(),
@@ -465,11 +466,11 @@ describe("Mail candidate queue", () => {
       await user.selectOptions(accountSelectsB[0], "account-2");
       await user.selectOptions(categorySelectsB[0], "category-2");
 
-      // Both desktop (index 0) and mobile (index 1) reflect the draft
+      // Only the desktop table renders on PC and reflects the inline draft
+      expect(accountSelectsB).toHaveLength(1);
       expect(accountSelectsB[0]).toHaveValue("account-2");
-      expect(accountSelectsB[1]).toHaveValue("account-2");
+      expect(categorySelectsB).toHaveLength(1);
       expect(categorySelectsB[0]).toHaveValue("category-2");
-      expect(categorySelectsB[1]).toHaveValue("category-2");
 
       // Perform single action on candidate A
       if (action === "confirm") {
@@ -483,17 +484,17 @@ describe("Mail candidate queue", () => {
 
       await waitFor(() => expect(api.listCandidates).toHaveBeenCalledTimes(2));
 
-      // Candidate B keeps its inline edits across both desktop and mobile views and stays selected
+      // Candidate B keeps its inline edits on the desktop table and stays selected
       const remainingAccountSelectsB = screen.getAllByLabelText("Account (Rakuten)");
       const remainingCategorySelectsB = screen.getAllByLabelText("Category (Rakuten)");
+      expect(remainingAccountSelectsB).toHaveLength(1);
       expect(remainingAccountSelectsB[0]).toHaveValue("account-2");
-      expect(remainingAccountSelectsB[1]).toHaveValue("account-2");
+      expect(remainingCategorySelectsB).toHaveLength(1);
       expect(remainingCategorySelectsB[0]).toHaveValue("category-2");
-      expect(remainingCategorySelectsB[1]).toHaveValue("category-2");
 
       const remainingCheckboxesB = screen.getAllByRole("checkbox", { name: "Chọn Rakuten" });
+      expect(remainingCheckboxesB).toHaveLength(1);
       expect(remainingCheckboxesB[0]).toBeChecked();
-      expect(remainingCheckboxesB[1]).toBeChecked();
       expect(screen.getByRole("button", { name: "Confirm 1" })).toBeEnabled();
 
       // Confirming candidate B now sends the preserved draft values
@@ -1010,9 +1011,9 @@ describe("Mail candidate queue", () => {
       total: 1,
     });
 
-    // Modal must remain closed and Deferred tab rows must render and remain intact
+    // Modal must remain closed and Deferred tab row must render once without duplicate mobile DOM
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(await screen.findAllByLabelText("Account (Deferred Shop)")).toHaveLength(2);
+    expect(await screen.findAllByLabelText("Account (Deferred Shop)")).toHaveLength(1);
     expect(screen.getAllByLabelText("Account (Deferred Shop)")[0]).toHaveValue("account-1");
   });
 
@@ -1084,9 +1085,27 @@ describe("Mail candidate queue", () => {
       total: 1,
     });
 
-    // The Deferred tab must display Rakuten Deferred and not leave stale Mercari rows
-    expect(await screen.findAllByLabelText("Account (Rakuten Deferred)")).toHaveLength(2);
+    // The Deferred tab must display Rakuten Deferred without duplicate mobile DOM and not leave stale Mercari rows
+    expect(await screen.findAllByLabelText("Account (Rakuten Deferred)")).toHaveLength(1);
     expect(screen.queryByLabelText("Account (Mercari)")).not.toBeInTheDocument();
+  });
+
+  it("renders only mobile candidate cards when mounted inside a locked mobile DeviceProvider", async () => {
+    api.listCandidates.mockResolvedValueOnce({
+      items: [candidate("cand-mobile", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null })],
+      nextCursor: null,
+      total: 1,
+    });
+
+    const { container } = render(
+      <DeviceProvider device="mobile" locked>
+        <MailCandidateQueue />
+      </DeviceProvider>,
+    );
+
+    expect(await screen.findByLabelText("Account (Mercari)")).toBeInTheDocument();
+    expect(container.querySelector('[data-layout="mail-queue-mobile-cards"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-layout="mail-queue-desktop-table"]')).not.toBeInTheDocument();
   });
 
   it("stays on the current pagination cursor on bulk partial success so failed and unselected drafts and selections on page 2 remain accessible", async () => {

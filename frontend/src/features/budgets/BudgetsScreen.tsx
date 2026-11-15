@@ -4,12 +4,14 @@ import { Dialog, Transition } from "@headlessui/react";
 import React, { Fragment, useCallback, useMemo, useRef, useState, FormEvent } from "react";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "../../components/button";
+import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { MonthNavigator } from "../../components/ui/month-navigator";
 import { ActionMenu } from "../../components/ui/action-menu";
 import { LoadingState } from "../../components/ui/empty-state";
-import { BudgetProgress, type BudgetProgressStatus } from "../../components/ui/budget-progress";
+import { BudgetDesktopCard } from "./desktop/BudgetCard";
+import { BudgetMobileCard } from "./mobile/BudgetCard";
 import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
 import {
   type MoneyFractionMode,
@@ -63,6 +65,7 @@ const EMPTY_BUDGETS: Budget[] = [];
 
 export function BudgetsScreen() {
   const { t } = useI18n();
+  const isMobile = useDevice() === "mobile";
   const notification = useNotification();
   const [month, setMonth] = useState(monthKey());
 
@@ -422,14 +425,17 @@ export function BudgetsScreen() {
         <button
           type="button"
           onClick={openCreateCategory}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[var(--color-primary-800)] text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] sm:w-auto sm:px-4"
+          aria-label={t("categoriesPage.newCategory")}
+          className={`inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[var(--color-primary-800)] text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] ${
+            isMobile ? "w-10" : "w-auto px-4"
+          }`}
         >
-          <Plus className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">{t("categoriesPage.newCategory")}</span>
+          <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {isMobile ? null : <span>{t("categoriesPage.newCategory")}</span>}
         </button>
       ),
     },
-    [month, t],
+    [isMobile, month, t],
   );
 
   const displayError =
@@ -508,196 +514,34 @@ export function BudgetsScreen() {
 
         {budgetedRows.map((row) => {
           const rowState = rowActionState[row.categoryId] ?? "idle";
-          const isSaving = rowState === "saving";
-          const isHighlighted = rowSuccessHighlight[row.categoryId] === true;
-          const CategoryIcon = getCategoryIcon(row.categoryIcon);
-          const status: BudgetProgressStatus =
-            row.percentage > 100 ? "over" : row.percentage > 70 ? "warning" : "healthy";
-          const statusLabel =
-            row.percentage > 100
-              ? t("budgetsPage.status.overBudget")
-              : row.percentage > 70
-                ? t("budgetsPage.status.warningZone")
-                : t("budgetsPage.status.healthy");
+          const cardProps = {
+            row,
+            draftAmount: draftAmounts[row.categoryId] ?? "",
+            fractionDigits,
+            inputPlaceholder,
+            quickAdjustValues,
+            isSaving: rowState === "saving",
+            isSuccessSaved: rowState === "success",
+            isHighlighted: rowSuccessHighlight[row.categoryId] === true,
+            onSave: () => {
+              void handleSaveCategory(row.categoryId);
+            },
+            onDraftChange: (next: string) =>
+              setDraftAmounts((prev) => ({
+                ...prev,
+                [row.categoryId]: sanitizeDraftInput(next),
+              })),
+            onQuickAdjust: (value: number) => applyQuickAdjust(row.categoryId, value),
+            onUseSpent: () => applyRowPreset(row.categoryId, row.spent),
+            onEditCategory: () => openEditCategory(row.categoryId),
+            onClearBudget: () => handleClearBudget(row.categoryId),
+            onDeleteCategory: () => handleDeleteCategory(row.categoryId),
+          };
 
-          return (
-            <form
-              key={row.categoryId}
-              onSubmit={(event) => {
-                event.preventDefault();
-                void handleSaveCategory(row.categoryId);
-              }}
-              className={`rounded-[18px] border bg-[var(--color-surface-default)] p-4 shadow-[var(--shadow-soft)] transition ${
-                isHighlighted
-                  ? "border-[var(--color-success-300)] ring-2 ring-[var(--color-success-100)]"
-                  : "border-[var(--color-border-subtle)]"
-              }`}
-            >
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div className="flex-1 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
-                        style={{
-                          backgroundColor: row.categoryColor
-                            ? `${row.categoryColor}18`
-                            : "var(--color-surface-muted)",
-                        }}
-                      >
-                        <CategoryIcon
-                          className="h-4.5 w-4.5"
-                          style={{ color: row.categoryColor || "var(--color-primary-600)" }}
-                        />
-                      </span>
-                      <span className="text-base font-bold text-[var(--color-text-strong)]">
-                        {row.categoryName}
-                      </span>
-                    </div>
-
-                    <div className="lg:hidden">
-                      <ActionMenu
-                        items={[
-                          {
-                            label: t("common.edit"),
-                            icon: Pencil,
-                            onClick: () => openEditCategory(row.categoryId),
-                          },
-                          {
-                            label: t("budgetsPage.removeBudget"),
-                            onClick: () => handleClearBudget(row.categoryId),
-                          },
-                          {
-                            label: t("transactions.buttons.delete"),
-                            icon: Trash2,
-                            variant: "danger",
-                            onClick: () => handleDeleteCategory(row.categoryId),
-                          },
-                        ]}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
-                        {t("budgetsPage.budgetLabel")}
-                      </p>
-                      <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">
-                        {fmt(row.amount)}
-                      </p>
-                    </div>
-                    <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
-                        {t("budgetsPage.spent")}
-                      </p>
-                      <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">
-                        {fmt(row.spent)}
-                      </p>
-                    </div>
-                    <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
-                        {t("budgetsPage.remaining")}
-                      </p>
-                      <p
-                        className={`mt-0.5 text-sm font-bold ${
-                          row.remaining < 0
-                            ? "text-[var(--color-error-700)]"
-                            : "text-[var(--color-text-strong)]"
-                        }`}
-                      >
-                        {fmt(row.remaining)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <BudgetProgress
-                    percentage={row.percentage}
-                    status={status}
-                    label={t("budgetsPage.usage")}
-                    statusLabel={statusLabel}
-                    meta={
-                      <div className="flex items-center justify-between text-[10px] font-medium text-[var(--color-text-muted)]">
-                        <span>0%</span>
-                        <span>{row.percentage.toFixed(1)}%</span>
-                        <span>100%</span>
-                      </div>
-                    }
-                  />
-                </div>
-
-                <div className="min-w-64 rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3 lg:w-72">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
-                      {t("budgetsPage.editBudget")}
-                    </p>
-                    <div className="hidden lg:block" data-testid={`budgeted-actions-${row.categoryId}`}>
-                      <ActionMenu
-                        items={[
-                          {
-                            label: t("common.edit"),
-                            icon: Pencil,
-                            onClick: () => openEditCategory(row.categoryId),
-                          },
-                          {
-                            label: t("budgetsPage.removeBudget"),
-                            onClick: () => handleClearBudget(row.categoryId),
-                          },
-                          {
-                            label: t("transactions.buttons.delete"),
-                            icon: Trash2,
-                            variant: "danger",
-                            onClick: () => handleDeleteCategory(row.categoryId),
-                          },
-                        ]}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-2 flex gap-2">
-                    <input
-                      type="text"
-                      inputMode={fractionDigits === 0 ? "numeric" : "decimal"}
-                      value={draftAmounts[row.categoryId] ?? ""}
-                      onChange={(event) =>
-                        setDraftAmounts((prev) => ({
-                          ...prev,
-                          [row.categoryId]: sanitizeDraftInput(event.target.value),
-                        }))
-                      }
-                      placeholder={inputPlaceholder}
-                      disabled={isSaving}
-                      className="w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-sm text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-                    />
-                    <Button type="submit" size="sm" disabled={isSaving}>
-                      {t("budgetsPage.update")}
-                    </Button>
-                  </div>
-
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {quickAdjustValues.map((value) => (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() => applyQuickAdjust(row.categoryId, value)}
-                        disabled={isSaving}
-                        className="rounded-[6px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-base)] transition hover:border-[var(--color-primary-300)] hover:bg-[var(--color-primary-50)] hover:text-[var(--color-primary-700)]"
-                      >
-                        +{value >= 1000 ? `${value / 1000}K` : value}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => applyRowPreset(row.categoryId, row.spent)}
-                      disabled={isSaving}
-                      className="rounded-[6px] border border-[var(--color-success-200)] bg-[var(--color-success-50)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-success-700)] transition hover:bg-[var(--color-success-100)]"
-                    >
-                      {t("budgetsPage.useSpent")}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </form>
+          return isMobile ? (
+            <BudgetMobileCard key={row.categoryId} {...cardProps} />
+          ) : (
+            <BudgetDesktopCard key={row.categoryId} {...cardProps} />
           );
         })}
       </div>

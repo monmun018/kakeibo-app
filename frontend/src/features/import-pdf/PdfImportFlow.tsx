@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { Button } from "../../components/button";
+import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
@@ -13,13 +14,15 @@ import { TransactionsSecondaryNav } from "../../components/transactions-secondar
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
 import { extractErrorMessage } from "../../lib/api-error";
-import { MoneyText } from "../../components/ui/money-text";
 import { formatNumberAmount } from "../../lib/money-format";
 import { useSafeQueryClient } from "../../lib/query-client";
 import { importPdfBreadcrumb } from "../../lib/route-context";
 import { type Account, listAccounts } from "../accounts";
 import { type Category, listCategories } from "../categories";
 import { commitImport, createImportPreview } from "./api";
+import { PdfImportDesktopTable } from "./desktop/PreviewTable";
+import { formatPdfImportItemLabel } from "./format";
+import { PdfImportMobileCards } from "./mobile/PreviewCards";
 import type { ImportItem, ImportPreview, ImportResult } from "./model";
 
 type Step = "upload" | "review" | "issues" | "confirm";
@@ -36,15 +39,12 @@ function rowIndex(item: ImportItem, fallback: number) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function itemLabel(item: ImportItem) {
-  return item.description || item.rawLine || "Untitled transaction";
-}
-
 const EMPTY_ACCOUNTS: Account[] = [];
 const EMPTY_CATEGORIES: Category[] = [];
 
 export function PdfImportFlow() {
   const { t } = useI18n();
+  const isMobile = useDevice() === "mobile";
   const notification = useNotification();
   const queryClient = useSafeQueryClient();
   const [step, setStep] = useState<Step>("upload");
@@ -348,55 +348,19 @@ export function PdfImportFlow() {
                   {selectedIds.size === preview.items.length ? "Clear all" : "Select all"}
                 </Button>
               </div>
-              <div
-                data-layout="import-mobile-cards"
-                className="divide-y divide-[var(--color-border-subtle)] md:hidden"
-              >
-                {preview.items.map((item, index) => (
-                  <ImportCard
-                    key={item.id}
-                    item={item}
-                    index={index}
-                    checked={selectedIds.has(item.id)}
-                    onToggle={() => toggleRow(item.id)}
-                  />
-                ))}
-              </div>
-              <div data-layout="import-desktop-table" className="hidden md:block">
-                <table className="w-full text-sm">
-                  <thead className="bg-[var(--color-surface-muted)] text-left text-[var(--color-text-muted)]">
-                    <tr>
-                      <th className="px-4 py-3">Select</th>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Description</th>
-                      <th className="px-4 py-3 text-right">Amount</th>
-                      <th className="px-4 py-3">Type</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--color-border-subtle)]">
-                    {preview.items.map((item) => (
-                      <tr key={item.id}>
-                        <td className="px-4 py-3">
-                          <input
-                            aria-label={`Select ${itemLabel(item)}`}
-                            type="checkbox"
-                            checked={selectedIds.has(item.id)}
-                            onChange={() => toggleRow(item.id)}
-                          />
-                        </td>
-                        <td className="px-4 py-3">{item.txnDate || "—"}</td>
-                        <td className="px-4 py-3 font-medium text-[var(--color-text-strong)]">
-                          {itemLabel(item)}
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          <MoneyText value={item.amountSigned || 0} currency={item.currency || "VND"} />
-                        </td>
-                        <td className="px-4 py-3">{item.type || "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              {isMobile ? (
+                <PdfImportMobileCards
+                  items={preview.items}
+                  selectedIds={selectedIds}
+                  onToggleRow={toggleRow}
+                />
+              ) : (
+                <PdfImportDesktopTable
+                  items={preview.items}
+                  selectedIds={selectedIds}
+                  onToggleRow={toggleRow}
+                />
+              )}
               <div className="flex justify-between gap-2 border-t border-[var(--color-border-subtle)] p-4">
                 <Button variant="secondary" onClick={() => setStep("upload")}>
                   Back
@@ -446,11 +410,11 @@ export function PdfImportFlow() {
                                 className="mt-3"
                                 onClick={() => toggleRow(affected.id)}
                               >
-                                Exclude {itemLabel(affected)}
+                                Exclude {formatPdfImportItemLabel(affected)}
                               </Button>
                             ) : affected ? (
                               <p className="label-md mt-3 text-[var(--color-text-muted)]">
-                                Excluded: {itemLabel(affected)}
+                                Excluded: {formatPdfImportItemLabel(affected)}
                               </p>
                             ) : null}
                           </div>
@@ -506,38 +470,5 @@ export function PdfImportFlow() {
         </div>
       )}
     </ProtectedShell>
-  );
-}
-
-function ImportCard({
-  item,
-  index,
-  checked,
-  onToggle,
-}: {
-  item: ImportItem;
-  index: number;
-  checked: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <label className="flex cursor-pointer items-start gap-3 p-4">
-      <input
-        aria-label={`Select ${itemLabel(item)}`}
-        type="checkbox"
-        checked={checked}
-        onChange={onToggle}
-        className="mt-1"
-      />
-      <span className="min-w-0 flex-1">
-        <span className="title-sm block text-[var(--color-text-strong)]">{itemLabel(item)}</span>
-        <span className="body-sm mt-1 flex flex-wrap justify-between gap-2 text-[var(--color-text-muted)]">
-          <span>{item.txnDate || `Row ${index + 1}`}</span>
-          <span className="font-semibold tabular-nums text-[var(--color-text-base)]">
-            <MoneyText value={item.amountSigned || 0} currency={item.currency || "VND"} />
-          </span>
-        </span>
-      </span>
-    </label>
   );
 }
