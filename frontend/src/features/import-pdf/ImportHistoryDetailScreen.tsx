@@ -8,7 +8,6 @@ import { Breadcrumb } from "../../components/breadcrumb";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
-import { TransactionsSecondaryNav } from "../../components/transactions-secondary-nav";
 import { ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
 import { usePageHeader } from "../../hooks/use-page-header";
@@ -42,7 +41,7 @@ export function ImportHistoryDetailScreen() {
   const error = queryError ? extractErrorMessage(queryError, t) || "Failed to load history detail." : null;
 
   return (
-    <ProtectedShell title="Import Detail" showRouteBreadcrumb={false} hideContentHeader>
+    <ProtectedShell title="Import Detail" showRouteBreadcrumb={false}>
       <Breadcrumb
         items={importPdfBreadcrumb("detail", {
           tools: t("navGroups.tools"),
@@ -61,7 +60,6 @@ export function ImportHistoryDetailScreen() {
           <Button variant="secondary">Back to history</Button>
         </Link>
       </div>
-      <TransactionsSecondaryNav />
 
       {loading ? <LoadingState label="Loading import detail…" /> : null}
       {error ? (

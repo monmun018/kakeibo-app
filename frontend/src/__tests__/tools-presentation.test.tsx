@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
   usePathname: () => "/tools",
   useRouter: () => ({
     replace: vi.fn(),
@@ -41,6 +42,7 @@ import { QueryProvider } from "../components/query-provider";
 import { ImportHistoryScreen } from "../features/import-pdf/ImportHistoryScreen";
 import ToolsLandingPage from "../app/(protected)/tools/page";
 import ImportPdfPage from "../app/(protected)/tools/import-pdf/page";
+import { redirect } from "next/navigation";
 
 describe("Import and OCR presentation", () => {
   it("shows one page heading and preserves breadcrumb and actions on PDF history", () => {
@@ -59,14 +61,19 @@ describe("Import and OCR presentation", () => {
       expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Import history");
       expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Import history");
-      expect(screen.getAllByRole("link", { name: "Start import" }).length).toBeGreaterThan(0);
-      expect(screen.getByRole("link", { name: "Back to overview" })).toHaveAttribute(
+      expect(screen.getByRole("link", { name: "Start import" })).toHaveAttribute(
         "href",
-        "/tools/import-pdf",
+        "/tools/import-pdf/start",
       );
+      expect(screen.queryByRole("link", { name: "Back to overview" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Overview" })).not.toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+  it("redirects the former overview URL to import history", () => {
+    ImportPdfPage();
+    expect(redirect).toHaveBeenCalledWith("/tools/import-pdf/history");
   });
   it("presents tools as user-facing data entry methods", () => {
     render(
@@ -82,23 +89,6 @@ describe("Import and OCR presentation", () => {
       "/tools/import-pdf/start",
     );
     expect(screen.getByRole("link", { name: "Open scanner" })).toHaveAttribute("href", "/tools/receipt-ocr");
-  });
-
-  it("keeps import start and history as the overview actions", () => {
-    render(<ImportPdfPage />);
-    expect(screen.getByRole("link", { name: "Start import" })).toHaveAttribute(
-      "href",
-      "/tools/import-pdf/start",
-    );
-    expect(screen.getByRole("link", { name: "Import history" })).toHaveAttribute(
-      "href",
-      "/tools/import-pdf/history",
-    );
-    expect(screen.getByRole("link", { name: /Công cụ/ })).toHaveAttribute("href", "/tools");
-    expect(screen.getByRole("link", { name: /Import statement/ })).toHaveAttribute(
-      "href",
-      "/tools/import-pdf",
-    );
   });
 
   it("keeps email import under Tools without adding a high-level navigation item", () => {

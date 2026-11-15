@@ -10,9 +10,9 @@ import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
-import { TransactionsSecondaryNav } from "../../components/transactions-secondary-nav";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
+import { usePageHeader } from "../../hooks/use-page-header";
 import { extractErrorMessage } from "../../lib/api-error";
 import { formatNumberAmount } from "../../lib/money-format";
 import { useSafeQueryClient } from "../../lib/query-client";
@@ -44,6 +44,7 @@ const EMPTY_CATEGORIES: Category[] = [];
 
 export function PdfImportFlow() {
   const { t } = useI18n();
+  usePageHeader({ title: t("toolsPage.startImport") }, [t]);
   const isMobile = useDevice() === "mobile";
   const notification = useNotification();
   const queryClient = useSafeQueryClient();
@@ -171,7 +172,6 @@ export function PdfImportFlow() {
           detail: t("shell.detail"),
         })}
       />
-      <TransactionsSecondaryNav />
 
       {result ? (
         <Surface padding="lg" className="text-center">

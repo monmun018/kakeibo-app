@@ -8,7 +8,6 @@ import { Breadcrumb } from "../../components/breadcrumb";
 import { Button } from "../../components/button";
 import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
-import { TransactionsSecondaryNav } from "../../components/transactions-secondary-nav";
 import { Badge } from "../../components/ui/badge";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
@@ -60,26 +59,22 @@ export function ImportHistoryScreen() {
   const maxPage = Math.max(0, Math.ceil(total / size) - 1);
 
   return (
-    <ProtectedShell title="Import History" showRouteBreadcrumb={false} hideContentHeader>
-      <Breadcrumb
-        items={importPdfBreadcrumb("history", {
-          tools: t("navGroups.tools"),
-          tool: t("nav.importStatement"),
-          overview: t("navGroups.overview"),
-          start: t("toolsPage.startImport"),
-          history: t("toolsPage.importHistory"),
-          detail: t("shell.detail"),
-        })}
-      />
-      <div className="mb-4 flex flex-wrap gap-2">
+    <ProtectedShell title="Import History" showRouteBreadcrumb={false}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <Breadcrumb
+          items={importPdfBreadcrumb("history", {
+            tools: t("navGroups.tools"),
+            tool: t("nav.importStatement"),
+            overview: t("navGroups.overview"),
+            start: t("toolsPage.startImport"),
+            history: t("toolsPage.importHistory"),
+            detail: t("shell.detail"),
+          })}
+        />
         <Link href="/tools/import-pdf/start" className="inline-flex">
           <Button variant="primary">Start import</Button>
         </Link>
-        <Link href="/tools/import-pdf" className="inline-flex">
-          <Button variant="secondary">Back to overview</Button>
-        </Link>
       </div>
-      <TransactionsSecondaryNav />
 
       {error ? (
         <ErrorState
@@ -100,11 +95,6 @@ export function ImportHistoryScreen() {
           icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
           title="No import history yet"
           description="Run your first statement import and the sessions will appear here for later review."
-          action={
-            <Link href="/tools/import-pdf/start" className="inline-flex">
-              <Button variant="primary">Start import</Button>
-            </Link>
-          }
         />
       ) : null}
 
