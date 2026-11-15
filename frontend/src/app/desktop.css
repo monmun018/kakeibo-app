@@ -1,0 +1,60 @@
+/* Desktop (PC) protected shell stylesheet: loaded exclusively for DesktopAppShell. */
+
+.app-shell-frame,
+.app-shell-sidebar {
+  padding-block-start: var(--safe-area-top);
+}
+
+.app-shell-frame {
+  border: 1px solid var(--color-border-default);
+  background: var(--color-surface-default);
+  box-shadow:
+    0 8px 22px rgba(15, 23, 42, 0.05),
+    0 2px 6px rgba(15, 23, 42, 0.035);
+  backdrop-filter: blur(10px);
+}
+
+.app-shell-header,
+.app-shell-main {
+  padding-inline-start: calc(2rem + var(--safe-area-left));
+  padding-inline-end: calc(2rem + var(--safe-area-right));
+}
+
+.app-shell-main {
+  scrollbar-gutter: stable;
+}
+
+.app-sidebar-link {
+  display: flex;
+  min-block-size: 2.75rem;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  padding-inline: 1rem;
+  padding-block: 0.625rem;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  transition:
+    background-color 180ms ease-out,
+    border-color 180ms ease-out,
+    box-shadow 180ms ease-out,
+    color 180ms ease-out;
+}
+
+.app-sidebar-link:hover {
+  background: rgba(218, 244, 235, 0.52);
+}
+
+.app-sidebar-link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+
+.app-sidebar-link-active {
+  color: var(--brand-strong);
+  background: rgba(218, 244, 235, 0.78);
+  border-color: rgba(131, 216, 191, 0.7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}

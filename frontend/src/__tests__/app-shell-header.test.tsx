@@ -1,5 +1,16 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const navMocks = vi.hoisted(() => ({
+  pathname: "/",
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => navMocks.pathname,
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 import { AppShell } from "../components/app-shell";
 import { I18nProvider } from "../components/i18n-provider";
 import { usePageHeader } from "../hooks/use-page-header";
@@ -19,6 +30,10 @@ function TestChildWithoutHeader() {
 }
 
 describe("AppShell Persistent Top Header", () => {
+  beforeEach(() => {
+    navMocks.pathname = "/";
+  });
+
   it("renders top header slot when page sets header configuration", () => {
     render(
       <QueryProvider>
@@ -101,5 +116,36 @@ describe("AppShell Persistent Top Header", () => {
     );
 
     expect(screen.getByTestId("app-shell-content-column")).toHaveClass("border-0");
+  });
+
+  it("keeps the top header mounted with route fallback title across loading transitions", () => {
+    navMocks.pathname = "/dashboard";
+    const { rerender } = render(
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell>
+            <TestChildWithHeader />
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
+    );
+
+    expect(screen.getByTestId("app-shell-top-header")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Overview Header");
+
+    // Simulate navigating to /transactions while ProtectedLoading renders without usePageHeader
+    navMocks.pathname = "/transactions";
+    rerender(
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell>
+            <div aria-label="Loading page">Skeleton</div>
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
+    );
+
+    expect(screen.getByTestId("app-shell-top-header")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/transactions/i);
   });
 });

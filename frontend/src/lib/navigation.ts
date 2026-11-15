@@ -277,3 +277,31 @@ export function resolveActiveNavItem(pathname: string, items = allNavigationItem
     .filter((item) => isNavItemActive(pathname, item))
     .sort((left, right) => right.href.length - left.href.length)[0];
 }
+
+function matchesNavChild(pathname: string, child: NavChildItem) {
+  if (child.matchPaths) return child.matchPaths.some((path) => matchesPathname(pathname, path));
+  if (matchesPathname(pathname, child.href)) return true;
+  if (child.startsWith && matchesPathname(pathname, child.startsWith)) return true;
+  return false;
+}
+
+/**
+ * Resolves the fallback i18n title key for a protected route so the shell header stays
+ * persistently visible with the destination title while route segments transition or stream.
+ */
+export function resolveRouteHeaderTitleKey(pathname: string): string | null {
+  if (!pathname) return null;
+  const activeItem = resolveActiveNavItem(pathname);
+  if (!activeItem) return null;
+
+  if (activeItem.children) {
+    const activeChild = activeItem.children
+      .filter((child) => matchesNavChild(pathname, child))
+      .sort((left, right) => right.href.length - left.href.length)[0];
+    if (activeChild) {
+      return activeChild.headerTitleKey ?? activeChild.labelKey;
+    }
+  }
+
+  return activeItem.headerTitleKey ?? activeItem.labelKey;
+}

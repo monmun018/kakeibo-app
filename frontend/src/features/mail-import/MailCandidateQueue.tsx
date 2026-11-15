@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/button";
+import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
@@ -15,10 +16,11 @@ import {
   listExpenseCategories,
   mailImportErrorMessage,
 } from "./api";
+import { MailQueueDesktopTable } from "./desktop/CandidateQueueTable";
 import { MailCandidateConfirmDialog } from "./MailCandidateConfirmDialog";
 import { MailCandidateDiscardDialog } from "./MailCandidateDiscardDialog";
-import { CandidateMobileCard, CandidateRow } from "./MailCandidateQueueItems";
 import { MailCandidateReviewDialog } from "./MailCandidateReviewDialog";
+import { MailQueueMobileCards } from "./mobile/CandidateQueueCards";
 import type {
   BulkCandidateOutcome,
   BulkConfirmOptions,
@@ -46,6 +48,7 @@ interface CandidateDraft {
 
 export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?: number | string } = {}) {
   const { t } = useI18n();
+  const isMobile = useDevice() === "mobile";
   const notification = useNotification();
   const [status, setStatus] = useState<CandidateStatus>("PENDING_REVIEW");
   const [sort, setSort] = useState<"transactionDate,desc" | "transactionDate,asc">("transactionDate,desc");
@@ -578,85 +581,49 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
               </div>
             </div>
 
-            {/* Desktop Table */}
-            <div className="mt-4 hidden overflow-x-auto md:block">
-              <table className="w-full text-left">
-                <thead className="body-sm border-b border-[var(--color-border-default)] text-[var(--color-text-muted)]">
-                  <tr>
-                    <th className="py-2.5 w-16">
-                      <label className="inline-flex items-center gap-1.5">
-                        <input
-                          type="checkbox"
-                          checked={selected.size === current.length && current.length > 0}
-                          onChange={toggleAll}
-                          aria-label={t("mailImport.queue.select")}
-                        />
-                        <span>{t("mailImport.queue.select")}</span>
-                      </label>
-                    </th>
-                    <th className="py-2.5 w-28">{t("mailImport.detail.date")}</th>
-                    <th className="py-2.5 min-w-[140px]">{t("mailImport.detail.merchant")}</th>
-                    <th className="py-2.5 w-44">{t("mailImport.detail.account")}</th>
-                    <th className="py-2.5 w-40">{t("mailImport.detail.category")}</th>
-                    <th className="py-2.5 text-right w-28">{t("mailImport.detail.amount")}</th>
-                    <th className="py-2.5 text-right min-w-[280px]">{t("mailImport.queue.actions")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {current.map((item) => (
-                    <CandidateRow
-                      key={item.id}
-                      item={item}
-                      selected={selected.has(item.id)}
-                      busy={busy}
-                      accounts={accounts}
-                      categories={categories}
-                      jpyAccounts={jpyAccounts}
-                      onToggle={() =>
-                        setSelected((old) => {
-                          const next = new Set(old);
-                          next.has(item.id) ? next.delete(item.id) : next.add(item.id);
-                          return next;
-                        })
-                      }
-                      onAccountChange={(accId) => handleAccountChange(item.id, accId)}
-                      onCategoryChange={(catId) => handleCategoryChange(item.id, catId)}
-                      onReview={() => setReviewCandidate(item)}
-                      onAction={(action) => void runSingleAction(item, action)}
-                      onDiscard={() => setSingleDiscardCandidate(item)}
-                      t={t}
-                    />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Cards */}
-            <div className="mt-4 grid gap-3 md:hidden">
-              {current.map((item) => (
-                <CandidateMobileCard
-                  key={item.id}
-                  item={item}
-                  selected={selected.has(item.id)}
-                  busy={busy}
-                  categories={categories}
-                  jpyAccounts={jpyAccounts}
-                  onToggle={() =>
-                    setSelected((old) => {
-                      const next = new Set(old);
-                      next.has(item.id) ? next.delete(item.id) : next.add(item.id);
-                      return next;
-                    })
-                  }
-                  onAccountChange={(accId) => handleAccountChange(item.id, accId)}
-                  onCategoryChange={(catId) => handleCategoryChange(item.id, catId)}
-                  onReview={() => setReviewCandidate(item)}
-                  onAction={(action) => void runSingleAction(item, action)}
-                  onDiscard={() => setSingleDiscardCandidate(item)}
-                  t={t}
-                />
-              ))}
-            </div>
+            {isMobile ? (
+              <MailQueueMobileCards
+                items={current}
+                selected={selected}
+                busy={busy}
+                categories={categories}
+                jpyAccounts={jpyAccounts}
+                onToggleItem={(id) =>
+                  setSelected((old) => {
+                    const next = new Set(old);
+                    next.has(id) ? next.delete(id) : next.add(id);
+                    return next;
+                  })
+                }
+                onAccountChange={handleAccountChange}
+                onCategoryChange={handleCategoryChange}
+                onReview={(item) => setReviewCandidate(item)}
+                onAction={(item, action) => void runSingleAction(item, action)}
+                onDiscard={(item) => setSingleDiscardCandidate(item)}
+              />
+            ) : (
+              <MailQueueDesktopTable
+                items={current}
+                selected={selected}
+                busy={busy}
+                accounts={accounts}
+                categories={categories}
+                jpyAccounts={jpyAccounts}
+                onToggleAll={toggleAll}
+                onToggleItem={(id) =>
+                  setSelected((old) => {
+                    const next = new Set(old);
+                    next.has(id) ? next.delete(id) : next.add(id);
+                    return next;
+                  })
+                }
+                onAccountChange={handleAccountChange}
+                onCategoryChange={handleCategoryChange}
+                onReview={(item) => setReviewCandidate(item)}
+                onAction={(item, action) => void runSingleAction(item, action)}
+                onDiscard={(item) => setSingleDiscardCandidate(item)}
+              />
+            )}
 
             <div className="body-sm mt-4 flex items-center justify-between text-[var(--color-text-muted)]">
               <span>{t("mailImport.queue.total", { count: page.total })}</span>

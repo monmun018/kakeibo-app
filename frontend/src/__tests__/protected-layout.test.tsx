@@ -11,6 +11,9 @@ import { QueryProvider } from "../components/query-provider";
 const mocks = vi.hoisted(() => ({
   cookieValue: undefined as string | undefined,
   sidebarValue: undefined as string | undefined,
+  deviceCookie: undefined as string | undefined,
+  userAgent: undefined as string | undefined,
+  secChUaMobile: undefined as string | undefined,
   read: vi.fn(),
   redirect: vi.fn((destination: string) => {
     throw new Error(`REDIRECT:${destination}`);
@@ -25,8 +28,18 @@ vi.mock("next/headers", () => ({
           ? mocks.cookieValue
           : name === "sidebar-collapsed"
             ? mocks.sidebarValue
-            : undefined;
+            : name === "kakeibo-device"
+              ? mocks.deviceCookie
+              : undefined;
       return value ? { value } : undefined;
+    },
+  }),
+  headers: async () => ({
+    get: (name: string) => {
+      const normalized = name.toLowerCase();
+      if (normalized === "user-agent") return mocks.userAgent ?? null;
+      if (normalized === "sec-ch-ua-mobile") return mocks.secChUaMobile ?? null;
+      return null;
     },
   }),
 }));
@@ -54,6 +67,9 @@ describe("protected server layout", () => {
     localStorage.clear();
     mocks.cookieValue = undefined;
     mocks.sidebarValue = undefined;
+    mocks.deviceCookie = undefined;
+    mocks.userAgent = undefined;
+    mocks.secChUaMobile = undefined;
     mocks.read.mockReset();
     mocks.redirect.mockClear();
   });
@@ -269,5 +285,34 @@ describe("protected server layout", () => {
     const source = readFileSync(join(process.cwd(), "src/app/(protected)/error.tsx"), "utf8");
     expect(source).toContain("reset()");
     expect(source).not.toContain("min-h-screen");
+  });
+
+  it("renders only the PC shell for desktop SSR headers and only the Mobile shell for mobile headers", async () => {
+    const { default: ProtectedLayout } = await import("../app/(protected)/layout");
+    mocks.cookieValue = "A".repeat(43);
+    mocks.read.mockResolvedValue({ userId: "user-1" });
+
+    mocks.userAgent =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/134.0.0.0 Safari/537.36";
+    mocks.secChUaMobile = "?0";
+    const desktopView = await ProtectedLayout({ children: <div>PC Content</div> });
+    const desktopRender = render(
+      <QueryProvider>
+        <I18nProvider>{desktopView}</I18nProvider>
+      </QueryProvider>,
+    );
+    expect(screen.getByTestId("app-shell-sidebar")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: /mobile navigation/i })).not.toBeInTheDocument();
+    desktopRender.unmount();
+
+    mocks.secChUaMobile = "?1";
+    const mobileView = await ProtectedLayout({ children: <div>Mobile Content</div> });
+    render(
+      <QueryProvider>
+        <I18nProvider>{mobileView}</I18nProvider>
+      </QueryProvider>,
+    );
+    expect(screen.queryByTestId("app-shell-sidebar")).not.toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: /mobile navigation/i })).toBeInTheDocument();
   });
 });

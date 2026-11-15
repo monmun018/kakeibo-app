@@ -1,10 +1,12 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { DeviceProvider } from "../components/device-provider";
 import { I18nProvider } from "../components/i18n-provider";
 import { NotificationProvider } from "../components/notification-provider";
 import { QueryProvider } from "../components/query-provider";
 import { ThemeProvider } from "../components/theme-provider";
+import { resolveServerDevice } from "../lib/server-device";
 
 import { Plus_Jakarta_Sans, Noto_Sans_JP, Inter } from "next/font/google";
 
@@ -49,20 +51,25 @@ export const viewport: Viewport = {
   themeColor: "#f5f6f2",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const device = await resolveServerDevice();
+
   return (
     <html
       lang="en"
+      data-device={device}
       className={`bg-[var(--color-bg-canvas)] ${plusJakartaSans.variable} ${notoSansJp.variable} ${inter.variable}`}
     >
       <body className="min-h-screen bg-[var(--color-bg-canvas)] text-[var(--color-text-strong)]">
-        <ThemeProvider>
-          <QueryProvider>
-            <I18nProvider>
-              <NotificationProvider>{children}</NotificationProvider>
-            </I18nProvider>
-          </QueryProvider>
-        </ThemeProvider>
+        <DeviceProvider device={device} locked>
+          <ThemeProvider>
+            <QueryProvider>
+              <I18nProvider>
+                <NotificationProvider>{children}</NotificationProvider>
+              </I18nProvider>
+            </QueryProvider>
+          </ThemeProvider>
+        </DeviceProvider>
       </body>
     </html>
   );

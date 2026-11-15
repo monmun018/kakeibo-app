@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { AppShell } from "../../components/app-shell";
+import { DeviceProvider } from "../../components/device-provider";
 import { NotificationCenter } from "../../components/notification-center/NotificationCenter";
 import { NotificationCenterProvider } from "../../components/notification-center/notification-center-provider";
 import { RealtimeProvider } from "../../providers/RealtimeProvider";
 import { isValidSessionId, SESSION_COOKIE_NAME } from "../../auth/cookie";
 import { sessionService } from "../../auth/session-service";
+import { resolveServerDevice } from "../../lib/server-device";
 import { parseSidebarPreference, SIDEBAR_PREFERENCE_KEY } from "../../lib/sidebar-preference";
 
 export default async function ProtectedLayout({ children }: { children: ReactNode }) {
@@ -23,17 +24,30 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
   }
   if (!session) redirect("/api/auth/session-expired");
 
+  const device = await resolveServerDevice();
   const sidebarPreference = parseSidebarPreference(cookieStore.get(SIDEBAR_PREFERENCE_KEY)?.value);
   const appShellProps = {
     initialSidebarCollapsed: sidebarPreference ?? false,
     initialSidebarPreferenceKnown: sidebarPreference !== undefined,
   };
+
+  let shell: ReactNode;
+  if (device === "mobile") {
+    const { MobileAppShell } = await import("../../components/shell/mobile/AppShell");
+    shell = <MobileAppShell>{children}</MobileAppShell>;
+  } else {
+    const { DesktopAppShell } = await import("../../components/shell/desktop/AppShell");
+    shell = <DesktopAppShell {...appShellProps}>{children}</DesktopAppShell>;
+  }
+
   return (
-    <RealtimeProvider key={session.userId} userId={session.userId}>
-      <NotificationCenterProvider>
-        <AppShell {...appShellProps}>{children}</AppShell>
-        <NotificationCenter />
-      </NotificationCenterProvider>
-    </RealtimeProvider>
+    <DeviceProvider device={device} locked>
+      <RealtimeProvider key={session.userId} userId={session.userId}>
+        <NotificationCenterProvider>
+          {shell}
+          <NotificationCenter />
+        </NotificationCenterProvider>
+      </RealtimeProvider>
+    </DeviceProvider>
   );
 }

@@ -6,11 +6,12 @@ export type HeaderSlotConfig = {
   controls?: ReactNode;
   actions?: ReactNode;
   hidden?: boolean;
+  ownerPath?: string | null;
 };
 
 export type HeaderStore = HeaderSlotConfig & {
   setHeader: (config: HeaderSlotConfig) => void;
-  clearHeader: () => void;
+  clearHeader: (ownerPath?: string | null) => void;
 };
 
 export const useHeaderStore = create<HeaderStore>((set) => ({
@@ -18,18 +19,27 @@ export const useHeaderStore = create<HeaderStore>((set) => ({
   controls: null,
   actions: null,
   hidden: false,
+  ownerPath: null,
   setHeader: (config) =>
     set({
       title: config.title ?? null,
       controls: config.controls ?? null,
       actions: config.actions ?? null,
       hidden: config.hidden ?? false,
+      ownerPath: config.ownerPath ?? null,
     }),
-  clearHeader: () =>
-    set({
-      title: null,
-      controls: null,
-      actions: null,
-      hidden: false,
+  clearHeader: (ownerPath) =>
+    set((state) => {
+      // Ignore cleanup from a previous route after the next route has already claimed the header.
+      if (ownerPath && state.ownerPath && state.ownerPath !== ownerPath) {
+        return state;
+      }
+      return {
+        title: null,
+        controls: null,
+        actions: null,
+        hidden: false,
+        ownerPath: null,
+      };
     }),
 }));

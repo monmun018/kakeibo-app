@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AddTransactionButton } from "../../components/add-transaction-button";
+import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { TransactionScopedReviewSurface } from "./components/TransactionScopedReviewSurface";
@@ -447,62 +448,46 @@ export function TransactionsScreen() {
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
+  const isMobile = useDevice() === "mobile";
+  const segmentedPaddingClass = isMobile ? "p-0.5" : "p-1";
+  const segmentedButtonSizeClass = isMobile ? "px-2.5 py-1 text-xs" : "px-3.5 py-1.5 text-sm";
+
   usePageHeader(
     {
       title: t("nav.transactions"),
       controls: (
         <div className="flex min-w-0 items-center gap-1.5">
-          <div className="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-[12px] bg-[var(--color-bg-subtle)] p-0.5 sm:p-1">
-            <button
-              type="button"
-              onClick={() => updateTypeFilter("")}
-              className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
-                activeType === ""
-                  ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
-                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-              }`}
-            >
-              {t("transactions.types.all") || "Tất cả"}
-            </button>
-            <button
-              type="button"
-              onClick={() => updateTypeFilter("expense")}
-              className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
-                activeType === "expense"
-                  ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
-                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-              }`}
-            >
-              {t("transactions.types.expense")}
-            </button>
-            <button
-              type="button"
-              onClick={() => updateTypeFilter("income")}
-              className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
-                activeType === "income"
-                  ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
-                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-              }`}
-            >
-              {t("transactions.types.income")}
-            </button>
-            <button
-              type="button"
-              onClick={() => updateTypeFilter("transfer")}
-              className={`shrink-0 rounded-[9px] px-2.5 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
-                activeType === "transfer"
-                  ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
-                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-              }`}
-            >
-              {t("transactions.types.transfer")}
-            </button>
+          <div
+            className={`inline-flex max-w-full overflow-x-auto no-scrollbar rounded-[12px] bg-[var(--color-bg-subtle)] ${segmentedPaddingClass}`}
+          >
+            {(
+              [
+                { value: "" as const, label: t("transactions.types.all") || "Tất cả" },
+                { value: "expense" as const, label: t("transactions.types.expense") },
+                { value: "income" as const, label: t("transactions.types.income") },
+                { value: "transfer" as const, label: t("transactions.types.transfer") },
+              ] as const
+            ).map((option) => (
+              <button
+                key={option.value || "all"}
+                type="button"
+                onClick={() => updateTypeFilter(option.value)}
+                className={`shrink-0 rounded-[9px] font-semibold transition ${segmentedButtonSizeClass} ${
+                  activeType === option.value
+                    ? "bg-[var(--color-surface-default)] text-[var(--color-text-strong)] shadow-xs border border-[var(--color-border-subtle)]"
+                    : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
         </div>
       ),
       actions: <AddTransactionButton />,
     },
     [
+      isMobile,
       activeType,
       activeAccountId,
       activeCategoryId,
