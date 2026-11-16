@@ -8,6 +8,9 @@ import kakeibo.api.error.ApiErrorResponse;
 import kakeibo.api.error.FeatureTemporarilyDisabledException;
 import kakeibo.contexts.dataportability.backup.application.RestoreInvalidArchiveException;
 import kakeibo.contexts.dataportability.backup.application.RestoreTargetConflictException;
+import kakeibo.contexts.dataportability.csv.application.CsvConfigurationException;
+import kakeibo.contexts.dataportability.csv.application.CsvPresetException;
+import kakeibo.contexts.dataportability.csv.application.CsvSessionReuploadRequiredException;
 import kakeibo.contexts.identity.auth.application.AuthEmailAlreadyRegisteredException;
 import kakeibo.contexts.identity.auth.application.AuthGoogleFailedException;
 import kakeibo.contexts.identity.auth.application.AuthInvalidCredentialsException;
@@ -382,6 +385,30 @@ public class GlobalExceptionHandler {
         logWarn(request, HttpStatus.CONFLICT, ex.errorCode(), ex);
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiErrorResponse.of(ex.errorCode(), ex.getMessage(), ex.details()));
+    }
+
+    @ExceptionHandler(CsvPresetException.class)
+    public ResponseEntity<ApiErrorResponse> handleCsvPreset(
+            CsvPresetException ex, HttpServletRequest request) {
+        logWarn(request, HttpStatus.UNPROCESSABLE_CONTENT, ex.errorCode(), ex);
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
+                .body(ApiErrorResponse.of(ex.errorCode(), ex.getMessage(), ex.details()));
+    }
+
+    @ExceptionHandler(CsvConfigurationException.class)
+    public ResponseEntity<ApiErrorResponse> handleCsvConfiguration(
+            CsvConfigurationException ex, HttpServletRequest request) {
+        logWarn(request, HttpStatus.BAD_REQUEST, ex.errorCode(), ex);
+        return ResponseEntity.badRequest()
+                .body(ApiErrorResponse.of(ex.errorCode(), ex.getMessage(), ex.details()));
+    }
+
+    @ExceptionHandler(CsvSessionReuploadRequiredException.class)
+    public ResponseEntity<ApiErrorResponse> handleCsvSessionReuploadRequired(
+            CsvSessionReuploadRequiredException ex, HttpServletRequest request) {
+        logWarn(request, HttpStatus.CONFLICT, ex.errorCode(), ex);
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiErrorResponse.of(ex.errorCode(), ex.getMessage()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

@@ -217,16 +217,55 @@ export function createFixtureServer(port = 4310) {
         size: 20,
       };
     else if (p === "/mail-import/candidates") value = { items: [], nextCursor: null, total: 0 };
+    else if (p === "/import/csv/presets")
+      value = {
+        presets: [
+          {
+            presetId: "PAYPAY",
+            schemaVersion: 1,
+            label: "PayPay (JP / EN)",
+            description: "PayPay CSV",
+            supportedEncodings: ["UTF-8"],
+            supportedDelimiters: [","],
+            options: [],
+          },
+        ],
+      };
     else if (p === "/import/csv/history") value = { items: [] };
     else if (p === "/import/csv/upload")
       value = {
         sessionId: "session-123",
+        presetId: "PAYPAY",
+        schemaVersion: 1,
+        presetLabel: "PayPay (JP / EN)",
         detectedEncoding: "UTF-8",
         detectedDelimiter: ",",
-        headers: ["Date", "Amount", "Category"],
-        suggestedMapping: { txnDateColumn: "Date", amountColumn: "Amount", categoryColumn: "Category" },
-        previewRows: [["2026-10-01", "1500", "Food"]],
+        headers: [
+          "Date & Time",
+          "Amount Outgoing (Yen)",
+          "Amount Incoming (Yen)",
+          "Transaction Type",
+          "Business Name",
+          "Method",
+          "Transaction ID",
+        ],
+        previewRows: [["2026/10/01 09:00:00", "1500", "-", "Payment", "Cafe", "PayPay Balance", "TX_1"]],
         estimatedTotalRows: 1,
+        defaultOptions: { accountMode: "SINGLE_ACCOUNT", includePointTransactions: false },
+        presetMetadata: {
+          paypay: {
+            methods: [
+              {
+                methodKey: "PAYPAY_BALANCE",
+                displayLabel: "PayPay Balance",
+                autoCreatable: true,
+                combinedSource: false,
+                defaultRowCount: 1,
+                withPointsRowCount: 1,
+              },
+            ],
+          },
+        },
       };
     else if (p === "/transactions/import/pdf/history") value = { items: [], page: 0, size: 20, total: 0 };
     else if (p === "/transactions/import/pdf/preview")

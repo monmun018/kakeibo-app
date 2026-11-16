@@ -1,5 +1,10 @@
 package kakeibo.contexts.dataportability.csv.infrastructure.persistence;
 
+import jakarta.persistence.EntityManager;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -15,11 +20,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public class JpaCsvImportSessionRepository implements CsvImportSessionRepository {
 
-    private final CsvImportSessionJpaRepository jpaRepository;
+    private static final int LONG_BYTE_COUNT = Long.BYTES;
 
-    /** Creates the adapter wrapping Spring Data JPA. */
-    public JpaCsvImportSessionRepository(CsvImportSessionJpaRepository jpaRepository) {
+    private final CsvImportSessionJpaRepository jpaRepository;
+    private final EntityManager entityManager;
+
+    /** Creates the adapter wrapping Spring Data JPA and native PostgreSQL advisory locks. */
+    public JpaCsvImportSessionRepository(
+            CsvImportSessionJpaRepository jpaRepository, EntityManager entityManager) {
         this.jpaRepository = jpaRepository;
+        this.entityManager = entityManager;
     }
 
     @Override
@@ -39,6 +49,21 @@ public class JpaCsvImportSessionRepository implements CsvImportSessionRepository
     }
 
     @Override
+    @Transactional
+    public Optional<CsvImportSession> findByIdAndUserIdForUpdate(UUID id, UUID userId) {
+        return jpaRepository.findByIdAndUserIdForUpdate(id, userId).map(this::toDomain);
+    }
+
+    @Override
+    public void acquireUserCommitLock(UUID userId, String namespace) {
+        long lockKey = computeAdvisoryLockKey(userId, namespace);
+        entityManager
+                .createNativeQuery("SELECT pg_advisory_xact_lock(:lockKey)")
+                .setParameter("lockKey", lockKey)
+                .getSingleResult();
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<CsvImportSession> findByUserId(UUID userId, int limit) {
         return jpaRepository.findByUserIdWithLimit(userId, limit).stream().map(this::toDomain).toList();
@@ -50,6 +75,17 @@ public class JpaCsvImportSessionRepository implements CsvImportSessionRepository
         return jpaRepository.findExpiredSessions(now, limit).stream().map(this::toDomain).toList();
     }
 
+    private long computeAdvisoryLockKey(UUID userId, String namespace) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            String rawKey = namespace + ":" + userId;
+            byte[] hashBytes = digest.digest(rawKey.getBytes(StandardCharsets.UTF_8));
+            return ByteBuffer.wrap(hashBytes, 0, LONG_BYTE_COUNT).getLong();
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 digest algorithm is unavailable", ex);
+        }
+    }
+
     private void copyToEntity(CsvImportSession domain, CsvImportSessionEntity entity) {
         entity.setId(domain.id());
         entity.setUserId(domain.userId());
@@ -57,7 +93,12 @@ public class JpaCsvImportSessionRepository implements CsvImportSessionRepository
         entity.setFileSha256(domain.fileSha256());
         entity.setDetectedEncoding(domain.detectedEncoding());
         entity.setDetectedDelimiter(String.valueOf(domain.detectedDelimiter()));
-        entity.setColumnMappingJson(domain.columnMappingJson());
+        entity.setPresetId(domain.presetId());
+        entity.setPresetSchemaVersion(domain.presetSchemaVersion());
+        entity.setPresetOptionsJson(domain.presetOptionsJson());
+        if (entity.getColumnMappingJson() == null) {
+            entity.setColumnMappingJson("{}");
+        }
         entity.setPreviewRowsJson(domain.previewRowsJson());
         entity.setRawPayloadPath(domain.rawPayloadPath());
         entity.setTotalRows(domain.totalRows());
@@ -67,6 +108,8 @@ public class JpaCsvImportSessionRepository implements CsvImportSessionRepository
         entity.setStatus(domain.status().name());
         entity.setCommittedCount(domain.committedCount());
         entity.setSkippedCount(domain.skippedCount());
+        entity.setFilteredCount(domain.filteredCount());
+        entity.setDuplicateCount(domain.duplicateCount());
         entity.setErrorReportPath(domain.errorReportPath());
         entity.setTargetAccountId(domain.targetAccountId());
         entity.setTargetCategoryId(domain.targetCategoryId());
@@ -87,7 +130,9 @@ public class JpaCsvImportSessionRepository implements CsvImportSessionRepository
                 entity.getFileSha256(),
                 entity.getDetectedEncoding(),
                 delimiter,
-                entity.getColumnMappingJson(),
+                entity.getPresetId(),
+                entity.getPresetSchemaVersion(),
+                entity.getPresetOptionsJson(),
                 entity.getPreviewRowsJson(),
                 entity.getRawPayloadPath(),
                 entity.getTotalRows(),
@@ -97,6 +142,8 @@ public class JpaCsvImportSessionRepository implements CsvImportSessionRepository
                 CsvImportStatus.valueOf(entity.getStatus()),
                 entity.getCommittedCount(),
                 entity.getSkippedCount(),
+                entity.getFilteredCount(),
+                entity.getDuplicateCount(),
                 entity.getErrorReportPath(),
                 entity.getTargetAccountId(),
                 entity.getTargetCategoryId(),

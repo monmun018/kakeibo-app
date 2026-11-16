@@ -145,6 +145,7 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
   )
     return normalizedMethod === "GET";
 
+  if (exact(path, "import", "csv", "presets")) return normalizedMethod === "GET";
   if (exact(path, "import", "csv", "upload")) return normalizedMethod === "POST";
   if (
     path[0] === "import" &&

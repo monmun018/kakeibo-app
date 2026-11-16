@@ -5,52 +5,176 @@ import Link from "next/link";
 import { useNotification } from "../../components/notification-provider";
 import { listAccounts, type Account } from "../accounts";
 import { listCategories, type Category } from "../categories";
-import { uploadCsvFile, updateMapping, commitImport, listImportHistory, downloadErrorReport } from "./api";
+import {
+  extractCsvApiError,
+  listCsvPresets,
+  uploadCsvFile,
+  updateSessionConfig,
+  commitImport,
+  listImportHistory,
+  downloadErrorReport,
+} from "./api";
 import type {
+  CsvPresetDescriptor,
   CsvUploadResponse,
-  CsvColumnMapping,
+  PayPayAccountMode,
   UnmatchedFieldStrategy,
   CsvCommitResponse,
   CsvImportSession,
+  PayPayMethodObservation,
+  KakeiboExportAccountRef,
+  KakeiboExportCategoryRef,
 } from "./model";
 
-type Step = "upload" | "mapping" | "completed";
+type Step = "upload" | "configure" | "completed";
+
+type UploadErrorFeedback = {
+  code: string;
+  message: string;
+  missingColumns: string[];
+  duplicateColumns: string[];
+  candidates: Array<{ presetId: string; label: string }>;
+};
+
+type ConfigErrorFeedback = {
+  code: string;
+  message: string;
+  highlightedNames: string[];
+};
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.map((item) => String(item)) : [];
+}
+
+function extractUploadFeedback(err: unknown): UploadErrorFeedback {
+  const apiErr = extractCsvApiError(err);
+  if (!apiErr.isApiError) {
+    return {
+      code: "UNKNOWN",
+      message: apiErr.serverMessage || "Tải file thất bại",
+      missingColumns: [],
+      duplicateColumns: [],
+      candidates: [],
+    };
+  }
+
+  const details = apiErr.details;
+  const diagnostics = Array.isArray(details.diagnostics)
+    ? (details.diagnostics as Array<Record<string, unknown>>)
+    : [];
+  const firstDiag = diagnostics[0] ?? details;
+
+  const missingColumns = stringArray(firstDiag.missingColumns);
+  const duplicateColumns = stringArray(firstDiag.duplicateColumns);
+  const candidates = Array.isArray(details.candidates)
+    ? (details.candidates as Array<Record<string, unknown>>).map((c) => ({
+        presetId: String(c.presetId ?? ""),
+        label: String(c.label ?? c.presetId ?? ""),
+      }))
+    : [];
+
+  let message = apiErr.serverMessage || "Định dạng file CSV không được hỗ trợ.";
+  if (apiErr.code === "CSV_PRESET_UNSUPPORTED" && !apiErr.serverMessage) {
+    message = "File CSV không khớp bất kỳ định dạng nào được hỗ trợ.";
+  } else if (apiErr.code === "CSV_PRESET_AMBIGUOUS") {
+    message = "Có nhiều định dạng khớp với file này. Vui lòng chọn đúng preset và tải lại.";
+  } else if (apiErr.code === "CSV_PRESET_MISMATCH" && !apiErr.serverMessage) {
+    message = "Header của file không khớp với định dạng đã chọn.";
+  }
+
+  return {
+    code: apiErr.code,
+    message,
+    missingColumns,
+    duplicateColumns,
+    candidates,
+  };
+}
+
+function extractConfigFeedback(err: unknown): ConfigErrorFeedback {
+  const apiErr = extractCsvApiError(err);
+  if (!apiErr.isApiError) {
+    return {
+      code: "UNKNOWN",
+      message: apiErr.serverMessage || "Không thể thực hiện import",
+      highlightedNames: [],
+    };
+  }
+
+  const details = apiErr.details;
+  const names = [
+    ...stringArray(details.missingMethods),
+    ...stringArray(details.nonAutoCreatableMethods),
+    ...stringArray(details.invalidAccounts),
+    ...stringArray(details.currencyMismatchAccounts),
+    ...stringArray(details.missingAccounts),
+    ...stringArray(details.ambiguousAccounts),
+    ...stringArray(details.sameTransferAccounts),
+    ...stringArray(details.missingCategories),
+    ...stringArray(details.ambiguousCategories),
+    ...stringArray(details.categoryTypeMismatches),
+  ];
+
+  const message =
+    apiErr.code === "CSV_SESSION_REUPLOAD_REQUIRED"
+      ? "Phiên CSV cũ không còn tương thích. Vui lòng tải lại file CSV để nhận diện preset."
+      : apiErr.serverMessage || "Cấu hình tài khoản hoặc danh mục chưa hợp lệ.";
+
+  return {
+    code: apiErr.code,
+    message,
+    highlightedNames: names,
+  };
+}
 
 export function CsvImportFlow() {
   const notification = useNotification();
   const [isPending, startTransition] = useTransition();
 
-  // Current Step
   const [step, setStep] = useState<Step>("upload");
-
-  // Step 1: Upload state
   const [dragOver, setDragOver] = useState(false);
+
+  // Step 1: Presets and upload state
+  const [presets, setPresets] = useState<CsvPresetDescriptor[]>([]);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>("AUTO");
   const [uploadResult, setUploadResult] = useState<CsvUploadResponse | null>(null);
+  const [uploadError, setUploadError] = useState<UploadErrorFeedback | null>(null);
 
-  // Step 2: Mapping configuration
-  const [mapping, setMapping] = useState<CsvColumnMapping>({});
-  const [unmatchedStrategy, setUnmatchedStrategy] = useState<UnmatchedFieldStrategy>("STRICT");
+  // Step 2: PayPay & Kakeibo Export configuration
+  const [accountMode, setAccountMode] = useState<PayPayAccountMode>("SINGLE_ACCOUNT");
   const [targetAccountId, setTargetAccountId] = useState<string>("");
-  const [targetCategoryId, setTargetCategoryId] = useState<string>("");
+  const [includePointTransactions, setIncludePointTransactions] = useState<boolean>(false);
+  const [unmatchedStrategy, setUnmatchedStrategy] = useState<UnmatchedFieldStrategy>("STRICT");
+  const [methodAccountIds, setMethodAccountIds] = useState<Record<string, string>>({});
+  const [accountMappings, setAccountMappings] = useState<Record<string, string>>({});
+  const [categoryMappings, setCategoryMappings] = useState<Record<string, string>>({});
+  const [configError, setConfigError] = useState<ConfigErrorFeedback | null>(null);
 
-  // References
+  // Reference data
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
 
-  // Step 3: Commit result
+  // Step 3: Commit result & history
   const [commitResult, setCommitResult] = useState<CsvCommitResponse | null>(null);
-
-  // History list
   const [history, setHistory] = useState<CsvImportSession[]>([]);
+
+  const activeAccounts = accounts.filter((a) => !a.archivedAt);
+  const activeJpyAccounts = activeAccounts.filter((a) => a.currency === "JPY");
 
   const loadDependencies = useCallback(async () => {
     try {
-      const [accs, cats, hist] = await Promise.all([listAccounts(), listCategories(), listImportHistory(10)]);
+      const [presetRes, accs, cats, hist] = await Promise.all([
+        listCsvPresets().catch(() => ({ presets: [] })),
+        listAccounts(),
+        listCategories(),
+        listImportHistory(10),
+      ]);
+      setPresets(presetRes.presets || []);
       setAccounts(accs);
       setCategories(cats);
       setHistory(hist.items || []);
     } catch {
-      // Ignored non-critical load failure
+      // Non-critical initial metadata load failure
     }
   }, []);
 
@@ -64,52 +188,132 @@ export function CsvImportFlow() {
   );
   useSyncExternalStore(subscribeDependencies, () => null, () => null);
 
+  const initializePresetConfigState = (res: CsvUploadResponse) => {
+    setConfigError(null);
+    setAccountMode("SINGLE_ACCOUNT");
+    setIncludePointTransactions(false);
+    setUnmatchedStrategy("STRICT");
+
+    const jpyList = activeJpyAccounts;
+    setTargetAccountId(jpyList.length === 1 ? jpyList[0].id : "");
+
+    if (res.presetId === "PAYPAY") {
+      const methods = res.presetMetadata?.paypay?.methods ?? [];
+      const initialMethodMap: Record<string, string> = {};
+      for (const m of methods) {
+        if (m.suggestedAccountId) {
+          initialMethodMap[m.methodKey] = m.suggestedAccountId;
+        }
+      }
+      setMethodAccountIds(initialMethodMap);
+      setAccountMappings({});
+      setCategoryMappings({});
+    } else if (res.presetId === "KAKEIBO_EXPORT") {
+      const expAccounts = res.presetMetadata?.kakeiboExport?.accounts ?? [];
+      const expCategories = res.presetMetadata?.kakeiboExport?.categories ?? [];
+      const initialAccMap: Record<string, string> = {};
+      for (const a of expAccounts) {
+        if (a.suggestedAccountId) {
+          initialAccMap[a.name] = a.suggestedAccountId;
+        }
+      }
+      const initialCatMap: Record<string, string> = {};
+      for (const c of expCategories) {
+        if (c.suggestedCategoryId) {
+          initialCatMap[c.name] = c.suggestedCategoryId;
+        }
+      }
+      setAccountMappings(initialAccMap);
+      setCategoryMappings(initialCatMap);
+      setMethodAccountIds({});
+    }
+  };
+
   const handleFileUpload = async (file: File) => {
     if (!file.name.toLowerCase().endsWith(".csv") && !file.name.toLowerCase().endsWith(".txt")) {
-      notification.error("Vui lòng chọn file định dạng CSV hoặc TXT");
+      setUploadError({
+        code: "INVALID_FILE_EXTENSION",
+        message: "Vui lòng chọn file định dạng CSV (.csv hoặc .txt).",
+        missingColumns: [],
+        duplicateColumns: [],
+        candidates: [],
+      });
+      return;
+    }
+
+    setUploadError(null);
+    startTransition(async () => {
+      try {
+        const res = await uploadCsvFile(file, selectedPresetId);
+        setUploadResult(res);
+        initializePresetConfigState(res);
+        setStep("configure");
+        notification.success(`Đã nhận diện ${res.presetLabel} (${res.estimatedTotalRows} dòng)`);
+      } catch (err: unknown) {
+        setUploadError(extractUploadFeedback(err));
+      }
+    });
+  };
+
+  const visiblePayPayMethods: PayPayMethodObservation[] = (
+    uploadResult?.presetMetadata?.paypay?.methods ?? []
+  ).filter((m) => (includePointTransactions ? m.withPointsRowCount > 0 : m.defaultRowCount > 0));
+
+  const kakeiboAccounts: KakeiboExportAccountRef[] =
+    uploadResult?.presetMetadata?.kakeiboExport?.accounts ?? [];
+  const kakeiboCategories: KakeiboExportCategoryRef[] =
+    uploadResult?.presetMetadata?.kakeiboExport?.categories ?? [];
+
+  const handleCommit = async () => {
+    if (!uploadResult) return;
+
+    setConfigError(null);
+
+    if (uploadResult.presetId === "PAYPAY" && accountMode === "SINGLE_ACCOUNT" && !targetAccountId) {
+      setConfigError({
+        code: "MISSING_TARGET_ACCOUNT",
+        message: "Vui lòng chọn tài khoản JPY đích trước khi xác nhận import.",
+        highlightedNames: [],
+      });
       return;
     }
 
     startTransition(async () => {
       try {
-        const res = await uploadCsvFile(file);
-        setUploadResult(res);
-        setMapping(res.suggestedMapping || {});
-        setStep("mapping");
-        notification.success(
-          `Đã đọc file thành công (${res.detectedEncoding}, ${res.estimatedTotalRows} dòng)`,
-        );
-      } catch (err: unknown) {
-        notification.error(err instanceof Error ? err.message : "Tải file thất bại");
-      }
-    });
-  };
+        const presetOptions: Record<string, unknown> =
+          uploadResult.presetId === "PAYPAY"
+            ? {
+                accountMode,
+                includePointTransactions,
+                methodAccountIds: accountMode === "BY_METHOD" ? methodAccountIds : {},
+              }
+            : {
+                accountMappings,
+                categoryMappings,
+              };
 
-  const handleCommit = async () => {
-    if (!uploadResult) return;
-
-    startTransition(async () => {
-      try {
-        // Step 1: Save mapping configuration
-        await updateMapping(uploadResult.sessionId, {
-          mapping,
-          unmatchedStrategy,
-          targetAccountId: targetAccountId || null,
-          targetCategoryId: targetCategoryId || null,
+        await updateSessionConfig(uploadResult.sessionId, {
+          presetOptions,
+          unmatchedStrategy:
+            uploadResult.presetId === "PAYPAY" && accountMode === "BY_METHOD"
+              ? unmatchedStrategy
+              : "STRICT",
+          targetAccountId:
+            uploadResult.presetId === "PAYPAY" && accountMode === "SINGLE_ACCOUNT"
+              ? targetAccountId || null
+              : null,
         });
 
-        // Step 2: Execute commit
         const res = await commitImport(uploadResult.sessionId);
         setCommitResult(res);
         setStep("completed");
 
-        notification.success(`Đã import thành công ${res.importedCount} giao dịch!`);
+        notification.success(`Đã ghi mới ${res.importedCount} giao dịch!`);
 
-        // Refresh history
         const hist = await listImportHistory(10);
         setHistory(hist.items || []);
       } catch (err: unknown) {
-        notification.error(err instanceof Error ? err.message : "Thực hiện import thất bại");
+        setConfigError(extractConfigFeedback(err));
       }
     });
   };
@@ -133,21 +337,25 @@ export function CsvImportFlow() {
 
   const handleReset = () => {
     setUploadResult(null);
-    setMapping({});
+    setUploadError(null);
+    setConfigError(null);
     setCommitResult(null);
     setStep("upload");
+  };
+
+  const formatPresetBadge = (presetId?: string | null) => {
+    if (presetId === "PAYPAY") return "PayPay";
+    if (presetId === "KAKEIBO_EXPORT") return "Kakeibo Export";
+    return "Phiên cũ";
   };
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[var(--color-text-base)]">
-          Import dữ liệu từ file CSV
-        </h1>
+        <h1 className="text-xl font-bold tracking-tight text-[var(--color-text-base)]">CSV</h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          Tải lên bảng sao kê ngân hàng, thẻ tín dụng hoặc ứng dụng sổ thu chi để chuyển đổi thành giao dịch
-          Kakeibo.
+          Nhập dữ liệu giao dịch từ các định dạng CSV được hỗ trợ (PayPay JP/EN và Kakeibo Export).
         </p>
       </div>
 
@@ -165,12 +373,12 @@ export function CsvImportFlow() {
         <span
           className={step === "upload" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"}
         >
-          Chọn file
+          Chọn file & Định dạng
         </span>
         <span className="text-[var(--color-border-strong)]">──</span>
         <span
           className={`flex h-7 w-7 items-center justify-center rounded-full ${
-            step === "mapping"
+            step === "configure"
               ? "bg-[var(--color-primary)] text-white"
               : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"
           }`}
@@ -178,9 +386,11 @@ export function CsvImportFlow() {
           2
         </span>
         <span
-          className={step === "mapping" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"}
+          className={
+            step === "configure" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"
+          }
         >
-          Ghép cột & Cấu hình
+          Xem trước & Cấu hình
         </span>
         <span className="text-[var(--color-border-strong)]">──</span>
         <span
@@ -203,7 +413,93 @@ export function CsvImportFlow() {
 
       {/* STEP 1: UPLOAD */}
       {step === "upload" && (
-        <div className="card space-y-4 p-6">
+        <div className="card space-y-5 p-6">
+          {/* Supported formats & preset selector */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label htmlFor="csv-preset-select" className="label-sm mb-1.5 block">
+                Định dạng CSV
+              </label>
+              <select
+                id="csv-preset-select"
+                value={selectedPresetId}
+                onChange={(e) => {
+                  setSelectedPresetId(e.target.value);
+                  setUploadError(null);
+                }}
+                className="input-field w-full text-sm"
+              >
+                <option value="AUTO">Tự động nhận diện (Khuyên dùng)</option>
+                {presets.map((p) => (
+                  <option key={p.presetId} value={p.presetId}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3 text-xs text-[var(--color-text-muted)]">
+              <p className="font-semibold text-[var(--color-text-base)]">Định dạng đang hỗ trợ</p>
+              <ul className="mt-1 space-y-1">
+                {presets.length > 0 ? (
+                  presets.map((p) => (
+                    <li key={p.presetId}>
+                      <span className="font-medium text-[var(--color-text-base)]">{p.label}:</span>{" "}
+                      {p.description}
+                    </li>
+                  ))
+                ) : (
+                  <>
+                    <li>
+                      <span className="font-medium text-[var(--color-text-base)]">PayPay (JP / EN):</span>{" "}
+                      File CSV lịch sử giao dịch tiếng Nhật hoặc tiếng Anh từ PayPay.
+                    </li>
+                    <li>
+                      <span className="font-medium text-[var(--color-text-base)]">Kakeibo Export:</span>{" "}
+                      File CSV xuất từ chức năng Export dữ liệu của Kakeibo.
+                    </li>
+                  </>
+                )}
+              </ul>
+            </div>
+          </div>
+
+          {uploadError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+            >
+              <p className="font-semibold">{uploadError.message}</p>
+              {uploadError.missingColumns.length > 0 && (
+                <p className="mt-1 text-xs">
+                  Cột thiếu: <span className="font-mono">{uploadError.missingColumns.join(", ")}</span>
+                </p>
+              )}
+              {uploadError.duplicateColumns.length > 0 && (
+                <p className="mt-1 text-xs">
+                  Cột bị lặp: <span className="font-mono">{uploadError.duplicateColumns.join(", ")}</span>
+                </p>
+              )}
+              {uploadError.candidates.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {uploadError.candidates.map((c) => (
+                    <button
+                      key={c.presetId}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPresetId(c.presetId);
+                        setUploadError(null);
+                      }}
+                      className="btn-secondary text-xs"
+                    >
+                      Chọn {c.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -229,7 +525,7 @@ export function CsvImportFlow() {
               Kéo thả file CSV vào đây, hoặc click để chọn file
             </h3>
             <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-              Hỗ trợ mã hóa UTF-8, Shift-JIS (Excel Nhật Bản), EUC-JP và tự động nhận diện dấu phân cách
+              Chỉ nhận file CSV UTF-8 khớp định dạng PayPay (JP/EN) hoặc Kakeibo Export
             </p>
             <label className="btn-secondary mt-4 cursor-pointer">
               <span>Chọn file từ máy tính</span>
@@ -248,24 +544,28 @@ export function CsvImportFlow() {
         </div>
       )}
 
-      {/* STEP 2: MAPPING & PREVIEW */}
-      {step === "mapping" && uploadResult && (
+      {/* STEP 2: CONFIGURE & PREVIEW */}
+      {step === "configure" && uploadResult && (
         <div className="space-y-6">
-          {/* File summary */}
+          {/* Detected preset summary */}
           <div className="card flex flex-wrap items-center justify-between gap-4 p-4">
-            <div className="text-sm">
-              <span className="font-semibold text-[var(--color-text-base)]">Encoding:</span>{" "}
-              <span className="rounded bg-[var(--color-surface-muted)] px-2 py-0.5 font-mono text-xs">
-                {uploadResult.detectedEncoding}
-              </span>{" "}
-              <span className="ml-3 font-semibold text-[var(--color-text-base)]">Phân cách:</span>{" "}
-              <span className="rounded bg-[var(--color-surface-muted)] px-2 py-0.5 font-mono text-xs">
-                {uploadResult.detectedDelimiter === "\t" ? "TAB" : `"${uploadResult.detectedDelimiter}"`}
-              </span>{" "}
-              <span className="ml-3 font-semibold text-[var(--color-text-base)]">Ước tính:</span>{" "}
-              <span>{uploadResult.estimatedTotalRows} dòng</span>
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+                Preset: {uploadResult.presetLabel} (v{uploadResult.schemaVersion})
+              </span>
+              <span>
+                <span className="font-semibold text-[var(--color-text-base)]">Encoding:</span>{" "}
+                <span className="rounded bg-[var(--color-surface-muted)] px-2 py-0.5 font-mono text-xs">
+                  {uploadResult.detectedEncoding}
+                </span>
+              </span>
+              <span>
+                <span className="font-semibold text-[var(--color-text-base)]">Số dòng:</span>{" "}
+                {uploadResult.estimatedTotalRows}
+              </span>
             </div>
             <button
+              type="button"
               onClick={handleReset}
               className="text-xs font-medium text-[var(--color-text-muted)] hover:underline"
             >
@@ -273,241 +573,359 @@ export function CsvImportFlow() {
             </button>
           </div>
 
-          {/* Mapping settings card */}
-          <div className="card space-y-4 p-6">
-            <h2 className="text-base font-semibold text-[var(--color-text-base)]">
-              Ghép các cột dữ liệu từ CSV
-            </h2>
-            <p className="text-xs text-[var(--color-text-muted)]">
-              Chọn cột tương ứng từ file của bạn. Kakeibo đã tự động phát hiện và gợi ý sẵn bên dưới.
-            </p>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {/* Ngày giao dịch */}
-              <div>
-                <label className="label-sm mb-1 block">
-                  Ngày giao dịch <span className="text-red-500">*</span>
-                </label>
-                <select
-                  value={mapping.txnDateColumn || ""}
-                  onChange={(e) => setMapping({ ...mapping, txnDateColumn: e.target.value || null })}
-                  className="input-field w-full text-sm"
+          {/* Read columns summary */}
+          <div className="card p-4">
+            <p className="text-xs font-semibold text-[var(--color-text-base)]">Các cột đã đọc từ file</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {uploadResult.headers.map((header) => (
+                <span
+                  key={header}
+                  className="rounded border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-2 py-0.5 font-mono text-xs text-[var(--color-text-base)]"
                 >
-                  <option value="">-- Chưa chọn --</option>
-                  {uploadResult.headers.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Số tiền chung */}
-              <div>
-                <label className="label-sm mb-1 block">Cột Số tiền (Tổng hợp)</label>
-                <select
-                  value={mapping.amountColumn || ""}
-                  onChange={(e) => setMapping({ ...mapping, amountColumn: e.target.value || null })}
-                  className="input-field w-full text-sm"
-                >
-                  <option value="">-- Không dùng --</option>
-                  {uploadResult.headers.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Cột Chi tiêu riêng */}
-              <div>
-                <label className="label-sm mb-1 block">Cột Số tiền Chi tiêu (Nếu có cột riêng)</label>
-                <select
-                  value={mapping.expenseAmountColumn || ""}
-                  onChange={(e) => setMapping({ ...mapping, expenseAmountColumn: e.target.value || null })}
-                  className="input-field w-full text-sm"
-                >
-                  <option value="">-- Không dùng --</option>
-                  {uploadResult.headers.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Cột Thu nhập riêng */}
-              <div>
-                <label className="label-sm mb-1 block">Cột Số tiền Thu nhập (Nếu có cột riêng)</label>
-                <select
-                  value={mapping.incomeAmountColumn || ""}
-                  onChange={(e) => setMapping({ ...mapping, incomeAmountColumn: e.target.value || null })}
-                  className="input-field w-full text-sm"
-                >
-                  <option value="">-- Không dùng --</option>
-                  {uploadResult.headers.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Loại giao dịch */}
-              <div>
-                <label className="label-sm mb-1 block">Cột Loại (Chi tiêu / Thu nhập / Chuyển khoản)</label>
-                <select
-                  value={mapping.typeColumn || ""}
-                  onChange={(e) => setMapping({ ...mapping, typeColumn: e.target.value || null })}
-                  className="input-field w-full text-sm"
-                >
-                  <option value="">-- Không dùng --</option>
-                  {uploadResult.headers.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Tài khoản */}
-              <div>
-                <label className="label-sm mb-1 block">Cột Tài khoản nguồn / Ví</label>
-                <select
-                  value={mapping.accountColumn || ""}
-                  onChange={(e) => setMapping({ ...mapping, accountColumn: e.target.value || null })}
-                  className="input-field w-full text-sm"
-                >
-                  <option value="">-- Không dùng --</option>
-                  {uploadResult.headers.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Danh mục */}
-              <div>
-                <label className="label-sm mb-1 block">Cột Danh mục</label>
-                <select
-                  value={mapping.categoryColumn || ""}
-                  onChange={(e) => setMapping({ ...mapping, categoryColumn: e.target.value || null })}
-                  className="input-field w-full text-sm"
-                >
-                  <option value="">-- Không dùng --</option>
-                  {uploadResult.headers.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Đối tác / Cửa hàng */}
-              <div>
-                <label className="label-sm mb-1 block">Cột Đối tác / Nơi mua sắm</label>
-                <select
-                  value={mapping.counterpartyColumn || ""}
-                  onChange={(e) => setMapping({ ...mapping, counterpartyColumn: e.target.value || null })}
-                  className="input-field w-full text-sm"
-                >
-                  <option value="">-- Không dùng --</option>
-                  {uploadResult.headers.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Ghi chú */}
-              <div>
-                <label className="label-sm mb-1 block">Cột Ghi chú / Nội dung</label>
-                <select
-                  value={mapping.noteColumn || ""}
-                  onChange={(e) => setMapping({ ...mapping, noteColumn: e.target.value || null })}
-                  className="input-field w-full text-sm"
-                >
-                  <option value="">-- Không dùng --</option>
-                  {uploadResult.headers.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <hr className="border-[var(--color-border-subtle)] my-4" />
-
-            {/* Strategy & Defaults */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {/* Unmatched Strategy */}
-              <div>
-                <label className="label-sm mb-1 block">Xử lý tài khoản / danh mục chưa có</label>
-                <select
-                  value={unmatchedStrategy}
-                  onChange={(e) => setUnmatchedStrategy(e.target.value as UnmatchedFieldStrategy)}
-                  className="input-field w-full text-sm font-medium"
-                >
-                  <option value="STRICT">Lọc dòng lỗi thành Report CSV riêng (Khuyên dùng)</option>
-                  <option value="AUTO_CREATE">Tự động tạo mới tài khoản/danh mục</option>
-                </select>
-              </div>
-
-              {/* Fallback account */}
-              <div>
-                <label className="label-sm mb-1 block">
-                  Tài khoản mặc định (Nếu file không có cột tài khoản)
-                </label>
-                <select
-                  value={targetAccountId}
-                  onChange={(e) => setTargetAccountId(e.target.value)}
-                  className="input-field w-full text-sm"
-                >
-                  <option value="">-- Chọn tài khoản mặc định --</option>
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({a.type})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Fallback category */}
-              <div>
-                <label className="label-sm mb-1 block">
-                  Danh mục mặc định (Nếu file không có cột danh mục)
-                </label>
-                <select
-                  value={targetCategoryId}
-                  onChange={(e) => setTargetCategoryId(e.target.value)}
-                  className="input-field w-full text-sm"
-                >
-                  <option value="">-- Chọn danh mục mặc định --</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.type === "expense" ? "Chi tiêu" : "Thu nhập"})
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  {header}
+                </span>
+              ))}
             </div>
           </div>
 
-          {/* Sample preview table */}
-          <div className="card space-y-3 p-6">
-            <h3 className="text-sm font-semibold text-[var(--color-text-base)]">
-              Xem trước 10 dòng mẫu từ file
-            </h3>
-            <div className="overflow-x-auto rounded border border-[var(--color-border-subtle)]">
+          {configError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+            >
+              <p className="font-semibold">{configError.message}</p>
+              {configError.highlightedNames.length > 0 && (
+                <p className="mt-1 text-xs">
+                  Mục cần kiểm tra:{" "}
+                  <span className="font-mono font-semibold">
+                    {configError.highlightedNames.join(", ")}
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* PAYPAY PRESET CONFIGURATION */}
+          {uploadResult.presetId === "PAYPAY" && (
+            <div className="card space-y-5 p-6">
+              <div>
+                <h2 className="text-base font-semibold text-[var(--color-text-base)]">
+                  Cấu hình nhập PayPay CSV
+                </h2>
+                <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                  Các giao dịch nạp ví (Top-Up / チャージ) sẽ được tự động bỏ qua để tránh tính trùng với giao dịch từ thẻ hoặc ngân hàng.
+                </p>
+              </div>
+
+              {/* Point movements toggle */}
+              <label className="flex items-start gap-2.5 rounded-lg border border-[var(--color-border-subtle)] p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={includePointTransactions}
+                  onChange={(e) => setIncludePointTransactions(e.target.checked)}
+                  className="mt-0.5 h-4 w-4"
+                />
+                <span>
+                  <span className="font-medium text-[var(--color-text-base)]">
+                    Bao gồm biến động điểm PayPay
+                  </span>
+                  <span className="block text-xs text-[var(--color-text-muted)]">
+                    Mặc định tắt để không tính điểm nhận/đầu tư/hết hạn vào thu chi JPY.
+                  </span>
+                </span>
+              </label>
+
+              {/* Account mode selector */}
+              <div className="space-y-3">
+                <label className="label-sm block">Chế độ tài khoản</label>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setAccountMode("SINGLE_ACCOUNT")}
+                    className={`rounded-lg border p-3 text-left text-sm transition ${
+                      accountMode === "SINGLE_ACCOUNT"
+                        ? "border-[var(--color-primary)] bg-[var(--color-surface-muted)] font-semibold"
+                        : "border-[var(--color-border-subtle)]"
+                    }`}
+                  >
+                    Một tài khoản
+                    <span className="mt-0.5 block text-xs font-normal text-[var(--color-text-muted)]">
+                      Ghi toàn bộ giao dịch PayPay vào một tài khoản JPY duy nhất.
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAccountMode("BY_METHOD")}
+                    className={`rounded-lg border p-3 text-left text-sm transition ${
+                      accountMode === "BY_METHOD"
+                        ? "border-[var(--color-primary)] bg-[var(--color-surface-muted)] font-semibold"
+                        : "border-[var(--color-border-subtle)]"
+                    }`}
+                  >
+                    Ghép theo phương thức
+                    <span className="mt-0.5 block text-xs font-normal text-[var(--color-text-muted)]">
+                      Chọn tài khoản JPY riêng cho từng phương thức thanh toán trong file.
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {accountMode === "SINGLE_ACCOUNT" ? (
+                <div>
+                  <label htmlFor="paypay-single-account" className="label-sm mb-1.5 block">
+                    Tài khoản JPY đích <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    id="paypay-single-account"
+                    value={targetAccountId}
+                    onChange={(e) => setTargetAccountId(e.target.value)}
+                    className="input-field w-full text-sm"
+                  >
+                    <option value="">-- Chọn tài khoản JPY --</option>
+                    {activeJpyAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({a.type})
+                      </option>
+                    ))}
+                  </select>
+                  {activeJpyAccounts.length === 0 && (
+                    <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+                      Bạn chưa có tài khoản JPY đang hoạt động. Tạo tài khoản mới hoặc chuyển sang chế độ &ldquo;Ghép theo phương thức&rdquo; để tự động tạo các ví PayPay/thẻ.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div>
+                    <label htmlFor="paypay-unmatched-strategy" className="label-sm mb-1.5 block">
+                      Xử lý phương thức chưa ghép tài khoản
+                    </label>
+                    <select
+                      id="paypay-unmatched-strategy"
+                      value={unmatchedStrategy}
+                      onChange={(e) =>
+                        setUnmatchedStrategy(e.target.value as UnmatchedFieldStrategy)
+                      }
+                      className="input-field w-full text-sm"
+                    >
+                      <option value="STRICT">Bắt buộc chọn sẵn tài khoản (Khuyên dùng)</option>
+                      <option value="AUTO_CREATE">Tự động tạo tài khoản PayPay/Thẻ chưa ghép lúc commit</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <p className="text-xs font-semibold text-[var(--color-text-base)]">
+                      Phương thức xuất hiện trong file ({visiblePayPayMethods.length})
+                    </p>
+                    {visiblePayPayMethods.map((method) => {
+                      const rowCount = includePointTransactions
+                        ? method.withPointsRowCount
+                        : method.defaultRowCount;
+                      const mappedId = methodAccountIds[method.methodKey] || "";
+                      return (
+                        <div
+                          key={method.methodKey}
+                          className="flex flex-col gap-2 rounded-lg border border-[var(--color-border-subtle)] p-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="text-sm">
+                            <p className="font-medium text-[var(--color-text-base)]">
+                              {method.displayLabel}{" "}
+                              <span className="text-xs font-normal text-[var(--color-text-muted)]">
+                                ({rowCount} dòng)
+                              </span>
+                            </p>
+                            {method.combinedSource && (
+                              <p className="text-xs text-[var(--color-text-muted)]">
+                                Giao dịch kết hợp nhiều nguồn: toàn bộ số tiền JPY sẽ ghi vào tài khoản được chọn.
+                              </p>
+                            )}
+                            {!method.autoCreatable && !mappedId && (
+                              <p className="text-xs text-amber-700 dark:text-amber-300">
+                                Phương thức này không tự động tạo; cần ghép tài khoản thủ công.
+                              </p>
+                            )}
+                            {method.autoCreatable && unmatchedStrategy === "AUTO_CREATE" && !mappedId && (
+                              <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                                Sẽ tự động tạo tài khoản JPY ({method.suggestedAccountType || "ewallet"}).
+                              </p>
+                            )}
+                          </div>
+                          <select
+                            aria-label={`Tài khoản cho ${method.displayLabel}`}
+                            value={mappedId}
+                            onChange={(e) =>
+                              setMethodAccountIds({
+                                ...methodAccountIds,
+                                [method.methodKey]: e.target.value,
+                              })
+                            }
+                            className="input-field w-full text-sm sm:w-64"
+                          >
+                            <option value="">
+                              {method.autoCreatable && unmatchedStrategy === "AUTO_CREATE"
+                                ? "-- Tự động tạo khi commit --"
+                                : "-- Chọn tài khoản JPY --"}
+                            </option>
+                            {activeJpyAccounts.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.name} ({a.type})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button type="button" onClick={handleReset} className="btn-secondary">
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCommit}
+                  disabled={isPending}
+                  className="btn-primary"
+                >
+                  {isPending ? "Đang xử lý..." : "Xác nhận & Import"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* KAKEIBO EXPORT PRESET CONFIGURATION */}
+          {uploadResult.presetId === "KAKEIBO_EXPORT" && (
+            <div className="card space-y-5 p-6">
+              <div>
+                <h2 className="text-base font-semibold text-[var(--color-text-base)]">
+                  Ghép tài khoản & danh mục cho Kakeibo Export
+                </h2>
+                <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                  File Kakeibo Export không chứa ID giao dịch nguồn, vì vậy nhập lại cùng một file có thể ghi lặp giao dịch.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-xs font-semibold text-[var(--color-text-base)]">
+                  Tài khoản trong file ({kakeiboAccounts.length})
+                </p>
+                {kakeiboAccounts.map((accRef) => (
+                  <div
+                    key={accRef.name}
+                    className="flex flex-col gap-2 rounded-lg border border-[var(--color-border-subtle)] p-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="text-sm">
+                      <p className="font-medium text-[var(--color-text-base)]">
+                        {accRef.name}{" "}
+                        <span className="text-xs font-normal text-[var(--color-text-muted)]">
+                          ({accRef.currencies.join(", ")})
+                        </span>
+                      </p>
+                      {accRef.ambiguous && (
+                        <p className="text-xs text-amber-700 dark:text-amber-300">
+                          Có nhiều tài khoản trùng tên; vui lòng chọn đúng tài khoản đích.
+                        </p>
+                      )}
+                    </div>
+                    <select
+                      aria-label={`Ghép tài khoản ${accRef.name}`}
+                      value={accountMappings[accRef.name] || ""}
+                      onChange={(e) =>
+                        setAccountMappings({
+                          ...accountMappings,
+                          [accRef.name]: e.target.value,
+                        })
+                      }
+                      className="input-field w-full text-sm sm:w-64"
+                    >
+                      <option value="">-- Chọn tài khoản --</option>
+                      {activeAccounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name} ({a.currency})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+
+              {kakeiboCategories.length > 0 && (
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold text-[var(--color-text-base)]">
+                    Danh mục trong file ({kakeiboCategories.length})
+                  </p>
+                  {kakeiboCategories.map((catRef) => (
+                    <div
+                      key={catRef.name}
+                      className="flex flex-col gap-2 rounded-lg border border-[var(--color-border-subtle)] p-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="text-sm">
+                        <p className="font-medium text-[var(--color-text-base)]">
+                          {catRef.name}{" "}
+                          <span className="text-xs font-normal text-[var(--color-text-muted)]">
+                            ({catRef.transactionTypes.join(", ")})
+                          </span>
+                        </p>
+                        {catRef.ambiguous && (
+                          <p className="text-xs text-amber-700 dark:text-amber-300">
+                            Có nhiều danh mục trùng tên; vui lòng chọn rõ.
+                          </p>
+                        )}
+                      </div>
+                      <select
+                        aria-label={`Ghép danh mục ${catRef.name}`}
+                        value={categoryMappings[catRef.name] || ""}
+                        onChange={(e) =>
+                          setCategoryMappings({
+                            ...categoryMappings,
+                            [catRef.name]: e.target.value,
+                          })
+                        }
+                        className="input-field w-full text-sm sm:w-64"
+                      >
+                        <option value="">-- Chọn danh mục --</option>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.type})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button type="button" onClick={handleReset} className="btn-secondary">
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCommit}
+                  disabled={isPending}
+                  className="btn-primary"
+                >
+                  {isPending ? "Đang xử lý..." : "Xác nhận & Import"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Preview rows table */}
+          <div className="card overflow-hidden">
+            <div className="border-b border-[var(--color-border-subtle)] px-6 py-4">
+              <h3 className="text-sm font-semibold text-[var(--color-text-base)]">
+                Xem trước 10 dòng mẫu từ file
+              </h3>
+            </div>
+            <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
                   <tr>
-                    <th className="p-2.5">#</th>
                     {uploadResult.headers.map((h, i) => (
-                      <th key={i} className="p-2.5 whitespace-nowrap">
+                      <th key={i} className="whitespace-nowrap px-4 py-2 font-medium">
                         {h}
                       </th>
                     ))}
@@ -515,10 +933,12 @@ export function CsvImportFlow() {
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border-subtle)]">
                   {uploadResult.previewRows.map((row, rIdx) => (
-                    <tr key={rIdx} className="hover:bg-[var(--color-surface-muted)]/50">
-                      <td className="p-2.5 font-mono text-[var(--color-text-muted)]">{rIdx + 1}</td>
+                    <tr key={rIdx}>
                       {row.map((cell, cIdx) => (
-                        <td key={cIdx} className="p-2.5 whitespace-nowrap">
+                        <td
+                          key={cIdx}
+                          className="max-w-[200px] truncate whitespace-nowrap px-4 py-2 text-[var(--color-text-base)]"
+                        >
                           {cell}
                         </td>
                       ))}
@@ -528,141 +948,126 @@ export function CsvImportFlow() {
               </table>
             </div>
           </div>
-
-          {/* Action buttons */}
-          <div className="flex justify-end gap-3">
-            <button onClick={handleReset} className="btn-secondary text-sm">
-              Hủy bỏ
-            </button>
-            <button
-              onClick={handleCommit}
-              disabled={isPending || !mapping.txnDateColumn}
-              className="btn-primary text-sm font-medium"
-            >
-              {isPending ? "Đang xử lý import..." : "Xác nhận Import vào Sổ"}
-            </button>
-          </div>
         </div>
       )}
 
-      {/* STEP 3: RESULT SUMMARY */}
+      {/* STEP 3: COMPLETED */}
       {step === "completed" && commitResult && (
-        <div className="card space-y-6 p-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 text-2xl">
-              ✓
+        <div className="card space-y-6 p-6 text-center">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-3xl dark:bg-emerald-950/60">
+            ✅
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-[var(--color-text-base)]">
+              Hoàn tất Import dữ liệu CSV
+            </h2>
+            <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+              Đã ghi nhận các giao dịch hợp lệ vào Kakeibo Ledger.
+            </p>
+          </div>
+
+          <div className="mx-auto grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="rounded-lg bg-[var(--color-surface-muted)] p-4">
+              <div className="text-2xl font-bold text-emerald-600">{commitResult.importedCount}</div>
+              <div className="text-xs text-[var(--color-text-muted)]">Đã ghi mới</div>
             </div>
-            <div>
-              <h2 className="text-base font-bold text-[var(--color-text-base)]">
-                Hoàn tất quá trình Import!
-              </h2>
-              <p className="text-xs text-[var(--color-text-muted)]">
-                Dữ liệu hợp lệ đã được ghi nhận trực tiếp vào sổ giao dịch.
-              </p>
+            <div className="rounded-lg bg-[var(--color-surface-muted)] p-4">
+              <div className="text-2xl font-bold text-slate-600 dark:text-slate-300">
+                {commitResult.filteredCount}
+              </div>
+              <div className="text-xs text-[var(--color-text-muted)]">Đã lọc</div>
+            </div>
+            <div className="rounded-lg bg-[var(--color-surface-muted)] p-4">
+              <div className="text-2xl font-bold text-blue-600">{commitResult.duplicateCount}</div>
+              <div className="text-xs text-[var(--color-text-muted)]">Trùng lặp</div>
+            </div>
+            <div className="rounded-lg bg-[var(--color-surface-muted)] p-4">
+              <div className="text-2xl font-bold text-amber-600">{commitResult.errorCount}</div>
+              <div className="text-xs text-[var(--color-text-muted)]">Dòng lỗi</div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-4">
-              <span className="text-xs font-semibold text-emerald-800">
-                Giao dịch thành công
-              </span>
-              <div className="mt-1 text-2xl font-extrabold text-emerald-600">
-                {commitResult.importedCount}
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-4">
-              <span className="text-xs font-semibold text-amber-800">
-                Dòng lỗi hoặc không khớp
-              </span>
-              <div className="mt-1 text-2xl font-extrabold text-amber-600">
-                {commitResult.errorCount}
-              </div>
-            </div>
-          </div>
-
-          {/* Download error report banner */}
           {commitResult.errorReportAvailable && (
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] p-4">
-              <div className="text-sm">
-                <div className="font-semibold text-[var(--color-text-base)]">
-                  Có {commitResult.errorCount} dòng dữ liệu bị lỗi được tách riêng
-                </div>
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  Tải file Error Report CSV để xem chi tiết lý do và chỉnh sửa trước khi import lại.
-                </p>
-              </div>
+            <div className="mx-auto max-w-md rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
+              <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                Các dòng lỗi dữ liệu đã được tách riêng ra file Error Report để bạn kiểm tra.
+              </p>
               <button
+                type="button"
                 onClick={() => handleDownloadError(commitResult.sessionId)}
-                className="btn-primary text-xs"
+                className="btn-secondary mt-3 text-xs"
               >
                 📥 Tải file báo cáo lỗi CSV
               </button>
             </div>
           )}
 
-          <div className="flex flex-wrap justify-between gap-3 pt-2">
-            <button onClick={handleReset} className="btn-secondary text-sm">
+          <div className="flex justify-center gap-3 pt-2">
+            <button type="button" onClick={handleReset} className="btn-secondary">
               Import file khác
             </button>
-            <Link href="/transactions" className="btn-primary text-sm">
-              Xem danh sách giao dịch →
+            <Link href="/transactions" className="btn-primary">
+              Xem giao dịch
             </Link>
           </div>
         </div>
       )}
 
-      {/* History table */}
+      {/* HISTORY SECTION */}
       {history.length > 0 && (
-        <div className="card space-y-4 p-6">
-          <h2 className="text-base font-semibold text-[var(--color-text-base)]">Lịch sử Import gần đây</h2>
-          <div className="overflow-x-auto rounded border border-[var(--color-border-subtle)]">
+        <div className="card overflow-hidden">
+          <div className="border-b border-[var(--color-border-subtle)] px-6 py-4">
+            <h3 className="text-sm font-semibold text-[var(--color-text-base)]">
+              Lịch sử Import CSV gần đây
+            </h3>
+          </div>
+          <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
                 <tr>
-                  <th className="p-3">File</th>
-                  <th className="p-3">Thời gian</th>
-                  <th className="p-3">Trạng thái</th>
-                  <th className="p-3">Thành công</th>
-                  <th className="p-3">Lỗi</th>
-                  <th className="p-3 text-right">Báo cáo lỗi</th>
+                  <th className="px-6 py-3 font-medium">Tên file</th>
+                  <th className="px-6 py-3 font-medium">Preset</th>
+                  <th className="px-6 py-3 font-medium">Trạng thái</th>
+                  <th className="px-6 py-3 font-medium">Ghi mới</th>
+                  <th className="px-6 py-3 font-medium">Đã lọc</th>
+                  <th className="px-6 py-3 font-medium">Trùng</th>
+                  <th className="px-6 py-3 font-medium">Lỗi</th>
+                  <th className="px-6 py-3 font-medium">Ngày tạo</th>
+                  <th className="px-6 py-3 text-right font-medium">Hành động</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border-subtle)]">
                 {history.map((item) => (
-                  <tr key={item.sessionId} className="hover:bg-[var(--color-surface-muted)]/50">
-                    <td className="p-3 font-medium text-[var(--color-text-base)]">{item.originalFilename}</td>
-                    <td className="p-3 text-[var(--color-text-muted)]">
-                      {new Date(item.createdAt).toLocaleString("vi-VN")}
+                  <tr key={item.sessionId} className="hover:bg-[var(--color-surface-muted)]">
+                    <td className="px-6 py-3 font-medium text-[var(--color-text-base)]">
+                      {item.originalFilename}
                     </td>
-                    <td className="p-3">
-                      <span
-                        className={`rounded px-2 py-0.5 text-[10px] font-bold ${
-                          item.status === "COMMITTED"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-gray-100 text-gray-700"
-                        }`}
-                      >
+                    <td className="px-6 py-3 text-[var(--color-text-muted)]">
+                      {formatPresetBadge(item.presetId)}
+                    </td>
+                    <td className="px-6 py-3">
+                      <span className="inline-flex rounded-full bg-[var(--color-surface-muted)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-text-base)]">
                         {item.status}
                       </span>
                     </td>
-                    <td className="p-3 font-semibold text-emerald-600">
-                      {item.committedCount ?? item.validRows ?? 0}
+                    <td className="px-6 py-3 text-emerald-600">{item.committedCount ?? 0}</td>
+                    <td className="px-6 py-3 text-slate-600 dark:text-slate-300">
+                      {item.filteredCount ?? 0}
                     </td>
-                    <td className="p-3 font-semibold text-amber-600">
-                      {item.skippedCount ?? item.errorRows ?? 0}
+                    <td className="px-6 py-3 text-blue-600">{item.duplicateCount ?? 0}</td>
+                    <td className="px-6 py-3 text-amber-600">{item.errorRows ?? 0}</td>
+                    <td className="px-6 py-3 text-[var(--color-text-muted)]">
+                      {new Date(item.createdAt).toLocaleString()}
                     </td>
-                    <td className="p-3 text-right">
-                      {item.hasErrorReport ? (
+                    <td className="px-6 py-3 text-right">
+                      {item.hasErrorReport && (
                         <button
+                          type="button"
                           onClick={() => handleDownloadError(item.sessionId)}
-                          className="font-medium text-[var(--color-primary)] hover:underline"
+                          className="text-xs font-medium text-[var(--color-primary)] hover:underline"
                         >
                           Tải CSV lỗi
                         </button>
-                      ) : (
-                        <span className="text-[var(--color-text-muted)]">-</span>
                       )}
                     </td>
                   </tr>

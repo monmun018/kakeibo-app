@@ -39,6 +39,16 @@ public class CsvImportSessionEntity {
     @Column(name = "detected_delimiter", nullable = false, length = 1)
     private String detectedDelimiter;
 
+    @Column(name = "preset_id", length = 32)
+    private String presetId;
+
+    @Column(name = "preset_schema_version")
+    private Integer presetSchemaVersion;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "preset_options_json", columnDefinition = "jsonb", nullable = false)
+    private String presetOptionsJson;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "column_mapping_json", columnDefinition = "jsonb", nullable = false)
     private String columnMappingJson;
@@ -70,6 +80,12 @@ public class CsvImportSessionEntity {
 
     @Column(name = "skipped_count")
     private Integer skippedCount;
+
+    @Column(name = "filtered_count", nullable = false)
+    private int filteredCount;
+
+    @Column(name = "duplicate_count", nullable = false)
+    private int duplicateCount;
 
     @Column(name = "error_report_path", length = 500)
     private String errorReportPath;

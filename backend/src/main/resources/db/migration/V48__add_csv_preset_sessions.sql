@@ -1,0 +1,6 @@
+ALTER TABLE csv_import_sessions
+    ADD COLUMN IF NOT EXISTS preset_id VARCHAR(32),
+    ADD COLUMN IF NOT EXISTS preset_schema_version INTEGER,
+    ADD COLUMN IF NOT EXISTS preset_options_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    ADD COLUMN IF NOT EXISTS filtered_count INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS duplicate_count INTEGER NOT NULL DEFAULT 0;

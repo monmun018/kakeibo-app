@@ -6,13 +6,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-import kakeibo.api.contract.export.CsvImportDtos.CsvColumnMappingDto;
 import kakeibo.api.contract.export.CsvImportDtos.CsvCommitResponse;
 import kakeibo.api.contract.export.CsvImportDtos.CsvImportHistoryListResponse;
 import kakeibo.api.contract.export.CsvImportDtos.CsvImportSessionResponse;
+import kakeibo.api.contract.export.CsvImportDtos.CsvPresetListResponse;
 import kakeibo.api.contract.export.CsvImportDtos.CsvUploadResponse;
-import kakeibo.api.contract.export.CsvImportDtos.UpdateMappingRequest;
+import kakeibo.api.contract.export.CsvImportDtos.UpdateSessionConfigRequest;
 import kakeibo.contexts.dataportability.csv.application.CsvImportCommandService;
 import kakeibo.contexts.dataportability.csv.application.CsvImportCommandService.CommitResult;
 import kakeibo.contexts.dataportability.csv.application.CsvImportCommandService.UploadPreviewResult;
@@ -36,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
-/** Exposes REST endpoints for uploading, previewing, mapping, and committing CSV import files. */
+/** Exposes REST endpoints for preset-based CSV import upload, configuration, commit, and history. */
 @RestController
 @RequestMapping("/import/csv")
 public class CsvImportController {
@@ -51,11 +52,19 @@ public class CsvImportController {
         this.queryService = queryService;
     }
 
-    /** Uploads a CSV file, detects format properties, and creates an initial preview session. */
+    /** Lists all supported CSV presets available for upload. */
+    @GetMapping("/presets")
+    public ResponseEntity<CsvPresetListResponse> listPresets() {
+        return ResponseEntity.ok(new CsvPresetListResponse(commandService.listPresets()));
+    }
+
+    /** Uploads a CSV file, matches a registered preset, and creates an initial preview session. */
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @MutationAction("import.csv.upload")
     public ResponseEntity<CsvUploadResponse> uploadFile(
-            @AuthenticationPrincipal UserPrincipal principal, @RequestParam("file") MultipartFile file)
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "presetId", required = false) String presetId)
             throws IOException {
 
         if (file == null || file.isEmpty()) {
@@ -64,35 +73,38 @@ public class CsvImportController {
 
         UploadPreviewResult preview =
                 commandService.uploadAndPreview(
-                        principal.id(), file.getOriginalFilename(), file.getBytes());
+                        principal.id(), file.getOriginalFilename(), file.getBytes(), presetId);
 
         return ResponseEntity.ok(
                 new CsvUploadResponse(
                         preview.sessionId(),
+                        preview.presetId(),
+                        preview.schemaVersion(),
+                        preview.presetLabel(),
                         preview.detectedEncoding(),
                         preview.detectedDelimiter(),
                         preview.headers(),
-                        CsvColumnMappingDto.fromDomain(preview.suggestedMapping()),
                         preview.previewRows(),
-                        preview.estimatedTotalRows()));
+                        preview.totalRows(),
+                        preview.defaultOptions(),
+                        preview.presetMetadata()));
     }
 
-    /** Updates column mapping and strategy settings for a pending import session. */
+    /** Updates preset configuration options and target account settings for a pending session. */
     @PatchMapping("/sessions/{sessionId}")
     @MutationAction("import.csv.mapping")
-    public ResponseEntity<CsvImportSessionResponse> updateMapping(
+    public ResponseEntity<CsvImportSessionResponse> configureSession(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID sessionId,
-            @RequestBody UpdateMappingRequest request) {
+            @RequestBody UpdateSessionConfigRequest request) {
 
         CsvImportSession session =
-                commandService.updateMapping(
+                commandService.configureSession(
                         principal.id(),
                         sessionId,
-                        request.mapping() != null ? request.mapping().toDomain() : null,
+                        request.presetOptions() != null ? request.presetOptions() : Map.of(),
                         request.toStrategy(),
-                        request.targetAccountId(),
-                        request.targetCategoryId());
+                        request.targetAccountId());
 
         return ResponseEntity.ok(CsvImportSessionResponse.fromDomain(session));
     }
@@ -110,6 +122,8 @@ public class CsvImportController {
                         result.sessionId(),
                         result.importedCount(),
                         result.errorCount(),
+                        result.filteredCount(),
+                        result.duplicateCount(),
                         result.errorReportAvailable()));
     }
 
@@ -120,7 +134,13 @@ public class CsvImportController {
 
         return queryService
                 .getSession(principal.id(), sessionId)
-                .map(s -> ResponseEntity.ok(CsvImportSessionResponse.fromDomain(s)))
+                .map(
+                        session -> {
+                            Map<String, Object> metadata =
+                                    commandService.inspectSessionMetadata(session);
+                            return ResponseEntity.ok(
+                                    CsvImportSessionResponse.fromDomain(session, metadata));
+                        })
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
@@ -152,7 +172,7 @@ public class CsvImportController {
                 .body(body);
     }
 
-    /** Lists past CSV import session records for the authenticated user. */
+    /** Lists the user's recent CSV import sessions. */
     @GetMapping("/history")
     public ResponseEntity<CsvImportHistoryListResponse> listHistory(
             @AuthenticationPrincipal UserPrincipal principal,

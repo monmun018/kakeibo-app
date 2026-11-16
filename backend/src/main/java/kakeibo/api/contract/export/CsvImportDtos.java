@@ -2,95 +2,66 @@ package kakeibo.api.contract.export;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-import kakeibo.contexts.dataportability.csv.domain.CsvColumnMapping;
 import kakeibo.contexts.dataportability.csv.domain.CsvImportSession;
+import kakeibo.contexts.dataportability.csv.domain.CsvPresetDescriptor;
 import kakeibo.contexts.dataportability.csv.domain.UnmatchedFieldStrategy;
 
-/** Public HTTP DTOs for CSV Import endpoints. */
+/** Public HTTP DTOs for preset-based CSV Import endpoints. */
 public class CsvImportDtos {
 
-    /** Response returned upon initial CSV file upload with detected format and sample preview. */
+    /** Lists supported CSV import presets returned by {@code GET /import/csv/presets}. */
+    public record CsvPresetListResponse(List<CsvPresetDescriptor> presets) {}
+
+    /** Response returned upon initial CSV file upload with detected preset and preview data. */
     public record CsvUploadResponse(
             UUID sessionId,
+            String presetId,
+            int schemaVersion,
+            String presetLabel,
             String detectedEncoding,
             String detectedDelimiter,
             List<String> headers,
-            CsvColumnMappingDto suggestedMapping,
             List<List<String>> previewRows,
-            int estimatedTotalRows) {}
+            int estimatedTotalRows,
+            Map<String, Object> defaultOptions,
+            Map<String, Object> presetMetadata) {}
 
-    /** Column mapping structure exposed via HTTP. */
-    public record CsvColumnMappingDto(
-            String txnDateColumn,
-            String amountColumn,
-            String incomeAmountColumn,
-            String expenseAmountColumn,
-            String typeColumn,
-            String accountColumn,
-            String toAccountColumn,
-            String categoryColumn,
-            String counterpartyColumn,
-            String noteColumn) {
-
-        public static CsvColumnMappingDto fromDomain(CsvColumnMapping m) {
-            if (m == null)
-                return new CsvColumnMappingDto(null, null, null, null, null, null, null, null, null, null);
-            return new CsvColumnMappingDto(
-                    m.txnDateColumn(),
-                    m.amountColumn(),
-                    m.incomeAmountColumn(),
-                    m.expenseAmountColumn(),
-                    m.typeColumn(),
-                    m.accountColumn(),
-                    m.toAccountColumn(),
-                    m.categoryColumn(),
-                    m.counterpartyColumn(),
-                    m.noteColumn());
-        }
-
-        public CsvColumnMapping toDomain() {
-            return new CsvColumnMapping(
-                    txnDateColumn,
-                    amountColumn,
-                    incomeAmountColumn,
-                    expenseAmountColumn,
-                    typeColumn,
-                    accountColumn,
-                    toAccountColumn,
-                    categoryColumn,
-                    counterpartyColumn,
-                    noteColumn);
-        }
-    }
-
-    /** Request payload to update column mappings and unmatched field strategies. */
-    public record UpdateMappingRequest(
-            CsvColumnMappingDto mapping,
+    /** Request payload to configure preset-specific options on a pending CSV import session. */
+    public record UpdateSessionConfigRequest(
+            Map<String, Object> presetOptions,
             String unmatchedStrategy,
-            UUID targetAccountId,
-            UUID targetCategoryId) {
+            UUID targetAccountId) {
 
         public UnmatchedFieldStrategy toStrategy() {
             if (unmatchedStrategy == null || unmatchedStrategy.isBlank()) {
                 return UnmatchedFieldStrategy.STRICT;
             }
             try {
-                return UnmatchedFieldStrategy.valueOf(unmatchedStrategy.toUpperCase());
+                return UnmatchedFieldStrategy.valueOf(unmatchedStrategy.trim().toUpperCase());
             } catch (IllegalArgumentException ex) {
-                return UnmatchedFieldStrategy.STRICT;
+                throw new IllegalArgumentException(
+                        "Invalid unmatchedStrategy: " + unmatchedStrategy);
             }
         }
     }
 
     /** Response returned after committing valid rows to the Ledger. */
     public record CsvCommitResponse(
-            UUID sessionId, int importedCount, int errorCount, boolean errorReportAvailable) {}
+            UUID sessionId,
+            int importedCount,
+            int errorCount,
+            int filteredCount,
+            int duplicateCount,
+            boolean errorReportAvailable) {}
 
     /** Response detail of a CSV import session. */
     public record CsvImportSessionResponse(
             UUID sessionId,
             String originalFilename,
+            String presetId,
+            Integer schemaVersion,
             String detectedEncoding,
             String detectedDelimiter,
             String status,
@@ -99,16 +70,26 @@ public class CsvImportDtos {
             Integer errorRows,
             Integer committedCount,
             Integer skippedCount,
+            int filteredCount,
+            int duplicateCount,
             boolean hasErrorReport,
             UUID targetAccountId,
             UUID targetCategoryId,
+            Map<String, Object> presetMetadata,
             OffsetDateTime createdAt,
             OffsetDateTime expiresAt) {
 
         public static CsvImportSessionResponse fromDomain(CsvImportSession session) {
+            return fromDomain(session, Map.of());
+        }
+
+        public static CsvImportSessionResponse fromDomain(
+                CsvImportSession session, Map<String, Object> presetMetadata) {
             return new CsvImportSessionResponse(
                     session.id(),
                     session.originalFilename(),
+                    session.presetId(),
+                    session.presetSchemaVersion(),
                     session.detectedEncoding(),
                     String.valueOf(session.detectedDelimiter()),
                     session.status().name(),
@@ -117,9 +98,12 @@ public class CsvImportDtos {
                     session.errorRows(),
                     session.committedCount(),
                     session.skippedCount(),
+                    session.filteredCount(),
+                    session.duplicateCount(),
                     session.errorReportPath() != null && !session.errorReportPath().isBlank(),
                     session.targetAccountId(),
                     session.targetCategoryId(),
+                    presetMetadata == null ? Map.of() : presetMetadata,
                     session.createdAt(),
                     session.expiresAt());
         }
