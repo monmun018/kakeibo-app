@@ -38,6 +38,6 @@ export function useUpdateProfileMutation() {
  */
 export function useUpdatePasswordMutation() {
   return useMutation({
-    mutationFn: (input: UpdatePasswordInput) => updatePassword(input),
+    mutationFn: ({ input, grantId }: { input: UpdatePasswordInput; grantId?: string }) => updatePassword(input, grantId),
   });
 }

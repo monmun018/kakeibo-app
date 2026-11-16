@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../components/i18n-provider";
 import { QueryProvider } from "../components/query-provider";
 import { getQueryClient } from "../lib/query-client";
@@ -73,5 +73,70 @@ describe("Settings capability states", () => {
     expect(source).not.toMatch(/localStorage\.clear|downloadJson|URL\.createObjectURL/);
     expect(source).not.toMatch(/setTwoFaOpen|setPremiumOpen|setDeleteAccountOpen|Export started/);
     expect(source).not.toContain("Lưu cài đặt");
+  });
+
+  it("signs out another browser only after verifying the password for that device", async () => {
+    const deviceId = "00000000-0000-7000-8000-000000000501";
+    const target = `session:revoke:${deviceId}`;
+    let signedOut = false;
+    const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/bff/users/me/sessions") {
+        return Response.json({
+          sessions: signedOut ? [] : [{
+            deviceId,
+            browserLabel: "Firefox on Windows",
+            current: false,
+            trusted: true,
+            lastActiveAt: "2026-11-16T15:00:00Z",
+            absoluteExpiresAt: "2027-01-16T15:00:00Z",
+          }],
+        });
+      }
+      if (path.endsWith(`/sessions/${deviceId}/revoke`)) {
+        if (new Headers(init?.headers).get("X-Reauth-Grant") === "single-use-grant") {
+          signedOut = true;
+          return Response.json({ deviceId, revokedCurrentSession: false });
+        }
+        return Response.json({ error: {
+          code: "REAUTH_REQUIRED",
+          details: { action: "REVOKE_SESSION", target, allowedMethods: ["PASSWORD"] },
+        } }, { status: 403 });
+      }
+      if (path === "/api/auth/reauth/verify-password") {
+        const body = JSON.parse(String(init?.body));
+        if (body.currentPassword !== "current-password") {
+          return Response.json({ error: { code: "REAUTH_INVALID_PASSWORD" } }, { status: 400 });
+        }
+        return Response.json({ verified: true, grantId: "single-use-grant" });
+      }
+      return Response.json({ baseCurrency: "VND" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <SettingsPage />
+        </I18nProvider>
+      </QueryProvider>,
+    );
+
+    const browser = await screen.findByText("Firefox on Windows");
+    fireEvent.click(within(browser.closest("li")!).getByRole("button", { name: /sign out/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm your identity" });
+    const passwordInput = within(dialog).getByLabelText("Current password");
+    const verify = within(dialog).getByRole("button", { name: "Verify and continue" });
+    fireEvent.change(passwordInput, { target: { value: "wrong-password" } });
+    fireEvent.click(verify);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("The current password is incorrect.");
+    expect(signedOut).toBe(false);
+
+    fireEvent.change(passwordInput, { target: { value: "current-password" } });
+    fireEvent.click(verify);
+    await waitFor(() => expect(screen.queryByText("Firefox on Windows")).not.toBeInTheDocument());
+    expect(signedOut).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/reauth/verify-password", expect.objectContaining({
+      body: JSON.stringify({ action: "REVOKE_SESSION", target, currentPassword: "current-password" }),
+    }));
   });
 });

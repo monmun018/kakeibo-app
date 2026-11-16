@@ -14,7 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** JPA representation of refresh-family lifetime and revocation state. */
+/** JPA representation of refresh-family lifetime, session policy, device binding, and revocation state. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -29,6 +29,25 @@ public class RefreshTokenFamilyEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private UserEntity user;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "device_id", nullable = false)
+    private AuthDeviceEntity device;
+
+    @Column(nullable = false)
+    private boolean trusted;
+
+    @Column(name = "idle_ttl_seconds", nullable = false)
+    private long idleTtlSeconds = 86400L;
+
+    @Column(name = "absolute_ttl_seconds", nullable = false)
+    private long absoluteTtlSeconds = 604800L;
+
+    @Column(name = "rollover_window_seconds", nullable = false)
+    private long rolloverWindowSeconds = 0L;
+
+    @Column(name = "browser_label", nullable = false, length = 120)
+    private String browserLabel = "Unknown browser";
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -41,9 +60,15 @@ public class RefreshTokenFamilyEntity {
     @Column(name = "last_rotated_at", nullable = false)
     private OffsetDateTime lastRotatedAt;
 
+    @Column(name = "last_active_at", nullable = false)
+    private OffsetDateTime lastActiveAt;
+
     @Column(name = "revoked_at")
     private OffsetDateTime revokedAt;
 
     @Column(name = "revocation_reason", length = 80)
     private String revocationReason;
+
+    @Column(name = "successor_family_id")
+    private UUID successorFamilyId;
 }

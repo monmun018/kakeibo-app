@@ -135,6 +135,34 @@ export const jaTranslations: Record<string, any> = {
       invalid: "値が正しくありません。",
     },
     codes: {
+      REAUTH_REQUIRED: {
+        title: "本人確認が必要です",
+        description: "この操作を完了するにはもう一度本人確認を行ってください。",
+      },
+      REAUTH_INVALID_PASSWORD: {
+        title: "本人確認に失敗しました",
+        description: "現在のパスワードが正しくありません。",
+      },
+      REAUTH_INVALID_CODE: {
+        title: "本人確認に失敗しました",
+        description: "確認コードが正しくありません。",
+      },
+      REAUTH_CHALLENGE_EXPIRED: {
+        title: "コードの有効期限が切れました",
+        description: "新しいコードをリクエストしてもう一度お試しください。",
+      },
+      REAUTH_CHALLENGE_EXHAUSTED: {
+        title: "試行回数の上限に達しました",
+        description: "新しいコードをリクエストしてもう一度お試しください。",
+      },
+      EMAIL_DELIVERY_UNAVAILABLE: {
+        title: "コードを送信できませんでした",
+        description: "現在メールを送信できません。しばらくしてからお試しください。",
+      },
+      REAUTH_METHOD_NOT_ALLOWED: {
+        title: "この確認方法は利用できません",
+        description: "ダイアログを閉じてからもう一度操作してください。",
+      },
       NETWORK_ERROR: {
         title: "システムに接続できません",
         description: "接続を確認して、もう一度お試しください。",
@@ -293,6 +321,39 @@ export const jaTranslations: Record<string, any> = {
     none: "なし",
     close: "閉じる",
   },
+  browserSessions: {
+    title: "ログイン中のブラウザー",
+    loadError: "ログイン中のブラウザーを読み込めませんでした。",
+    empty: "ログイン中のブラウザーはありません。",
+    current: "このブラウザー",
+    trusted: "信頼済み",
+    temporary: "一時セッション",
+    lastActive: "最終利用 {date}",
+    expires: "有効期限 {date}",
+    signOut: "ログアウト",
+    signOutBrowser: "{browser} からログアウト",
+    signOutAll: "すべてのブラウザーからログアウト",
+    signedOut: "ブラウザーからログアウトしました。",
+  },
+  reauth: {
+    title: "本人確認",
+    description: "本人確認を行ってから続行してください。",
+    emailDescription: "アカウントに登録されているメールアドレスに6桁のコードを送信します。",
+    codeSent: "{email} にコードを送信しました。",
+    codeLabel: "確認コード",
+    sendCode: "コードを送信",
+    resendCode: "コードを再送信",
+    verify: "確認して続行",
+    actions: {
+      CHANGE_PASSWORD: "パスワードを更新し、すべてのブラウザーからログアウトするには本人確認が必要です。",
+      CREATE_TRANSACTION_EXPORT: "取引明細をエクスポートするには本人確認が必要です。",
+      CREATE_BACKUP_EXPORT: "バックアップを作成するには本人確認が必要です。",
+      DOWNLOAD_EXPORT_FILE: "このファイルをダウンロードするには本人確認が必要です。",
+      COMMIT_RESTORE: "このバックアップからデータを復元するには本人確認が必要です。",
+      REVOKE_SESSION: "選択したブラウザーからログアウトするには本人確認が必要です。",
+      REVOKE_ALL_SESSIONS: "このブラウザーを含め、すべてのブラウザーからログアウトするには本人確認が必要です。",
+    },
+  },
   settingsPage: {
     title: "設定",
     description: "Kakeibo の表示と言語を選択します。",
@@ -371,6 +432,8 @@ export const jaTranslations: Record<string, any> = {
     expandSidebar: "サイドバーを開く",
   },
   auth: {
+    trustBrowser: "このブラウザーを信頼する",
+    trustBrowserHint: "個人の端末でログイン状態を長く維持します。",
     welcomeBack: "おかえりなさい",
     createAccount: "アカウント作成",
     logIn: "ログイン",
@@ -1030,6 +1093,7 @@ export const jaTranslations: Record<string, any> = {
     apply: "適用",
   },
   profile: {
+    passwordChangeSignsOut: "パスワードを更新すると、すべてのブラウザーからログアウトします。",
     title: "プロフィール",
     description: "アカウント情報を確認・更新します。",
     info: "情報",

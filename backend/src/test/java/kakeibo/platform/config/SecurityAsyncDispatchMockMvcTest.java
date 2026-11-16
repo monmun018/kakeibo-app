@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import kakeibo.platform.security.AccessTokenSessionValidator;
 import kakeibo.platform.security.JwtAuthenticationFilter;
 import kakeibo.platform.security.JwtService;
 import kakeibo.platform.security.UserPrincipal;
@@ -54,7 +55,12 @@ class SecurityAsyncDispatchMockMvcTest {
     @Test
     @DisplayName("Authenticated request to streaming endpoint succeeds across async dispatch")
     void authenticatedStreamingRequestSucceedsAcrossAsyncDispatch() throws Exception {
-        String token = jwtService.generateAccessToken(USER_ID, USER_EMAIL);
+        String token =
+                jwtService.generateAccessToken(
+                        USER_ID,
+                        USER_EMAIL,
+                        "USER",
+                        UUID.fromString("00000000-0000-7000-8000-000000000099"));
 
         MvcResult mvcResult =
                 mockMvc
@@ -105,6 +111,11 @@ class SecurityAsyncDispatchMockMvcTest {
                     "security-async-test-secret-at-least-32-chars",
                     accessTokenExpSeconds,
                     refreshTokenExpSeconds);
+        }
+
+        @Bean
+        AccessTokenSessionValidator accessTokenSessionValidator() {
+            return (userId, familyId, now) -> true;
         }
 
         @Bean

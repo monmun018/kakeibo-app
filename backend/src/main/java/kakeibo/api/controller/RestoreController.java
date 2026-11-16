@@ -1,5 +1,6 @@
 package kakeibo.api.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.List;
@@ -14,6 +15,8 @@ import kakeibo.contexts.dataportability.backup.application.RestoreCommandService
 import kakeibo.contexts.dataportability.backup.application.RestoreQueryService;
 import kakeibo.contexts.dataportability.backup.application.RestoreQueryService.RestoreSessionSummary;
 import kakeibo.platform.observability.MutationAction;
+import kakeibo.platform.observability.RequestCorrelationFilter;
+import kakeibo.platform.security.ReauthVerifier;
 import kakeibo.platform.security.UserPrincipal;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -23,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -76,16 +80,25 @@ public class RestoreController {
                                 result.checksumSha256()));
     }
 
-    /** Executes database restoration for the validated session using the chosen strategy. */
+    /** Executes database restoration for the validated session after step-up verification. */
     @PostMapping("/sessions/{sessionId}/commit")
     @MutationAction("restore.commit")
     public ResponseEntity<RestoreCommitResponse> commitRestore(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID sessionId,
-            @Valid @RequestBody CommitRestoreRequest request) {
+            @Valid @RequestBody CommitRestoreRequest request,
+            @RequestHeader(name = ReauthVerifier.REAUTH_PROOF_HEADER, required = false)
+                    String reauthProof,
+            HttpServletRequest servletRequest) {
 
         RestoreCommitResult result =
-                restoreCommandService.commitRestore(principal.id(), sessionId, request.strategy());
+                restoreCommandService.commitRestore(
+                        principal.id(),
+                        principal.familyId(),
+                        sessionId,
+                        request.strategy(),
+                        reauthProof,
+                        correlationId(servletRequest));
 
         return ResponseEntity.ok(
                 new RestoreCommitResponse(
@@ -117,6 +130,14 @@ public class RestoreController {
                 restoreQueryService.listHistory(principal.id(), limit).stream().map(this::toDto).toList();
 
         return ResponseEntity.ok(dtos);
+    }
+
+    private String correlationId(HttpServletRequest request) {
+        if (request == null) {
+            return null;
+        }
+        Object value = request.getAttribute(RequestCorrelationFilter.ATTR_REQUEST_ID);
+        return value != null ? value.toString() : null;
     }
 
     private RestoreSessionDto toDto(RestoreSessionSummary s) {

@@ -1,8 +1,10 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { BackupScreen } from "../../../features/backup/BackupScreen";
 import * as api from "../../../features/backup/api";
+import { I18nProvider } from "../../../components/i18n-provider";
+import { BffRequestError } from "../../../lib/bff-request";
 
 const notificationMock = {
   success: vi.fn(),
@@ -28,7 +30,26 @@ describe("BackupScreen", () => {
     vi.clearAllMocks();
   });
 
-  const renderComponent = () => render(<BackupScreen />);
+  const renderComponent = () => render(<I18nProvider><BackupScreen /></I18nProvider>);
+
+  it("cancels a backup challenge without creating the backup", async () => {
+    vi.mocked(api.createBackupJob).mockRejectedValueOnce(new BffRequestError({
+      status: 403,
+      code: "REAUTH_REQUIRED",
+      details: { action: "CREATE_BACKUP_EXPORT", target: "backup:export", allowedMethods: ["PASSWORD"] },
+    }));
+
+    renderComponent();
+
+    const start = screen.getByRole("button", { name: "Tạo bản sao lưu mới" });
+    fireEvent.click(start);
+    const dialog = await screen.findByRole("dialog", { name: "Confirm your identity" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(start).toBeEnabled());
+    expect(api.createBackupJob).toHaveBeenCalledTimes(1);
+    expect(notificationMock.error).not.toHaveBeenCalled();
+  });
 
   it("renders backup tab by default with start backup button", () => {
     renderComponent();

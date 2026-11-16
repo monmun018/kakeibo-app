@@ -1,4 +1,5 @@
 import { bffRequest } from "../../lib/bff-request";
+import { reauthHeaders } from "../reauth";
 import type { Profile, UpdatePasswordInput, UpdateProfileInput } from "./model";
 
 export async function getProfile(): Promise<Profile> {
@@ -12,9 +13,10 @@ export async function updateProfile(input: UpdateProfileInput): Promise<Profile>
   });
 }
 
-export async function updatePassword(input: UpdatePasswordInput): Promise<void> {
+export async function updatePassword(input: UpdatePasswordInput, grantId?: string): Promise<void> {
   await bffRequest<void>("/users/me/password", {
     method: "POST",
+    headers: reauthHeaders(grantId),
     json: input,
   });
 }

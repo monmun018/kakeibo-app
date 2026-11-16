@@ -3,6 +3,7 @@ package kakeibo.contexts.identity.auth.application;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import kakeibo.contexts.identity.auth.domain.RefreshPurpose;
 import kakeibo.contexts.identity.user.application.UserRegisteredEvent;
 import kakeibo.contexts.identity.user.domain.DuplicateIdentityEmailException;
 import kakeibo.contexts.identity.user.domain.IdentityUser;
@@ -72,25 +73,30 @@ public class AuthCommandService {
             throw new AuthEmailAlreadyRegisteredException();
         }
         applicationEvents.publishEvent(new UserRegisteredEvent(user.id(), command.locale()));
-        return issueTokens(user);
+        return issueTokens(user, command.trustedDevice(), command.browserLabel(), command.correlationId());
     }
 
-    /** Authenticates a local user and issues a new token family. */
+    /**
+     * Authenticates a local user under a pessimistic user lock so concurrent password changes or
+     * resets reject or revoke any overlapping session issuance.
+     */
     @Transactional
     public AuthResult login(LoginCommand command) {
         rateLimiter.reserveLogin(command.email());
         String normalizedEmail = rateLimiter.normalizeEmail(command.email());
         IdentityUser user =
-                users.findByEmail(normalizedEmail).orElseThrow(AuthInvalidCredentialsException::new);
-        if (!passwordHasher.matches(command.password(), user.passwordHash())) {
+                users.lockByEmail(normalizedEmail).orElseThrow(AuthInvalidCredentialsException::new);
+        if (user.passwordHash() == null
+                || !passwordHasher.matches(command.password(), user.passwordHash())) {
             throw new AuthInvalidCredentialsException();
         }
-        AuthResult result = issueTokens(user);
+        AuthResult result =
+                issueTokens(user, command.trustedDevice(), command.browserLabel(), command.correlationId());
         rateLimiter.resetLogin(normalizedEmail);
         return result;
     }
 
-    /** Authenticates a Google identity, linking or creating the Identity user when required. */
+    /** Authenticates a Google identity under user lock, linking or creating the Identity user when required. */
     @Transactional
     public AuthResult googleLogin(GoogleLoginCommand command) {
         GoogleIdentity googleIdentity;
@@ -103,29 +109,39 @@ public class AuthCommandService {
                 users
                         .findByGoogleSubject(googleIdentity.subject())
                         .orElseGet(() -> findOrCreateGoogleUser(googleIdentity, command.locale()));
-        return issueTokens(user);
+        IdentityUser lockedUser = users.lockById(user.id()).orElse(user);
+        return issueTokens(
+                lockedUser, command.trustedDevice(), command.browserLabel(), command.correlationId());
     }
 
-    /** Rotates a refresh token while preserving the token-family replay contract. */
+    /** Rotates or rolls over a refresh token while preserving the token-family replay contract. */
     @Transactional
     public AuthResult refresh(RefreshCommand command) {
         return toAuthResult(
                 refreshTokens.rotate(
-                        command.refreshToken(), command.rotationRequestId(), command.correlationId()));
+                        command.refreshToken(),
+                        command.rotationRequestId(),
+                        command.correlationId(),
+                        command.purpose()));
     }
 
-    /** Revokes the family identified by a non-empty refresh token. */
+    /** Revokes the device and family identified by a non-empty refresh token. */
     @Transactional
     public void logout(LogoutCommand command) {
         if (command.refreshToken() == null || command.refreshToken().isBlank()) {
             return;
         }
-        refreshTokens.revokeFamily(command.refreshToken(), "logout", null);
+        refreshTokens.revokeFamily(command.refreshToken(), "logout", command.correlationId());
     }
 
     /** Issues the initial family for a successfully authenticated aggregate. */
-    private AuthResult issueTokens(IdentityUser user) {
-        return toAuthResult(refreshTokens.createFamily(user));
+    private AuthResult issueTokens(
+            IdentityUser user, boolean trustedDevice, String browserLabel, String correlationId) {
+        if (!trustedDevice && browserLabel == null && correlationId == null) {
+            return toAuthResult(refreshTokens.createFamily(user));
+        }
+        return toAuthResult(
+                refreshTokens.createFamily(user, trustedDevice, browserLabel, correlationId));
     }
 
     /** Maps the rotation result without altering any token or expiry value. */
@@ -140,7 +156,10 @@ public class AuthCommandService {
                 issued.accessTokenExpiresAt(),
                 issued.idleExpiresAt(),
                 issued.idleExpiresAt(),
-                issued.absoluteExpiresAt());
+                issued.absoluteExpiresAt(),
+                issued.deviceId(),
+                issued.trusted(),
+                issued.rolledOver());
     }
 
     /** Resolves an existing Google link or creates and provisions a new Google-backed user. */
@@ -193,21 +212,73 @@ public class AuthCommandService {
         return created;
     }
 
-    /** Registration inputs, including the limiter's resolved client identifier. */
+    /** Registration inputs, including limiter client identifier and optional trusted-browser preference. */
     public record RegisterCommand(
-            String email, String password, String name, String locale, String clientIdentifier) {}
+            String email,
+            String password,
+            String name,
+            String locale,
+            String clientIdentifier,
+            boolean trustedDevice,
+            String browserLabel,
+            String correlationId) {
 
-    /** Local-login credentials. */
-    public record LoginCommand(String email, String password) {}
+        /** Convenience constructor for legacy callers without trusted-device metadata. */
+        public RegisterCommand(
+                String email, String password, String name, String locale, String clientIdentifier) {
+            this(email, password, name, locale, clientIdentifier, false, null, null);
+        }
+    }
 
-    /** Google identity token and locale used when provisioning a new account. */
-    public record GoogleLoginCommand(String idToken, String locale) {}
+    /** Local-login credentials and optional trusted-browser preference. */
+    public record LoginCommand(
+            String email,
+            String password,
+            boolean trustedDevice,
+            String browserLabel,
+            String correlationId) {
 
-    /** Refresh grant plus the idempotent rotation request identity. */
-    public record RefreshCommand(String refreshToken, UUID rotationRequestId, String correlationId) {}
+        /** Convenience constructor for legacy callers without trusted-device metadata. */
+        public LoginCommand(String email, String password) {
+            this(email, password, false, null, null);
+        }
+    }
 
-    /** Refresh token identifying the family to revoke. */
-    public record LogoutCommand(String refreshToken) {}
+    /** Google identity token, locale, and optional trusted-browser preference. */
+    public record GoogleLoginCommand(
+            String idToken,
+            String locale,
+            boolean trustedDevice,
+            String browserLabel,
+            String correlationId) {
+
+        /** Convenience constructor for legacy callers without trusted-device metadata. */
+        public GoogleLoginCommand(String idToken, String locale) {
+            this(idToken, locale, false, null, null);
+        }
+    }
+
+    /** Refresh grant, idempotent rotation request identity, correlation ID, and purpose. */
+    public record RefreshCommand(
+            String refreshToken,
+            UUID rotationRequestId,
+            String correlationId,
+            RefreshPurpose purpose) {
+
+        /** Convenience constructor defaulting refresh purpose to foreground. */
+        public RefreshCommand(String refreshToken, UUID rotationRequestId, String correlationId) {
+            this(refreshToken, rotationRequestId, correlationId, RefreshPurpose.FOREGROUND);
+        }
+    }
+
+    /** Refresh token identifying the session family/device to revoke. */
+    public record LogoutCommand(String refreshToken, String correlationId) {
+
+        /** Convenience constructor for legacy logout callers. */
+        public LogoutCommand(String refreshToken) {
+            this(refreshToken, null);
+        }
+    }
 
     /** Complete token result consumed by direct and BFF delivery adapters. */
     public record AuthResult(
@@ -220,5 +291,37 @@ public class AuthCommandService {
             Instant accessTokenExpiresAt,
             Instant refreshTokenExpiresAt,
             Instant idleExpiresAt,
-            Instant absoluteExpiresAt) {}
+            Instant absoluteExpiresAt,
+            UUID deviceId,
+            boolean trusted,
+            boolean rolledOver) {
+
+        /** Convenience constructor for legacy unit-test fixtures without device/rollover metadata. */
+        public AuthResult(
+                UUID userId,
+                String accessToken,
+                String refreshToken,
+                String tokenType,
+                UUID familyId,
+                int refreshTokenGeneration,
+                Instant accessTokenExpiresAt,
+                Instant refreshTokenExpiresAt,
+                Instant idleExpiresAt,
+                Instant absoluteExpiresAt) {
+            this(
+                    userId,
+                    accessToken,
+                    refreshToken,
+                    tokenType,
+                    familyId,
+                    refreshTokenGeneration,
+                    accessTokenExpiresAt,
+                    refreshTokenExpiresAt,
+                    idleExpiresAt,
+                    absoluteExpiresAt,
+                    familyId,
+                    false,
+                    false);
+        }
+    }
 }

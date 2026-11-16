@@ -43,7 +43,7 @@ class ProfileCommandServiceTest {
                         OffsetDateTime.now().minusDays(30),
                         OffsetDateTime.now().minusDays(1));
 
-        when(identityUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(identityUserRepository.lockById(userId)).thenReturn(Optional.of(user));
 
         assertThatThrownBy(
                         () ->
@@ -68,7 +68,7 @@ class ProfileCommandServiceTest {
                         OffsetDateTime.now().minusDays(30),
                         OffsetDateTime.now().minusDays(1));
 
-        when(identityUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(identityUserRepository.lockById(userId)).thenReturn(Optional.of(user));
         when(passwordEncoder.hash("new-password")).thenReturn("encoded-password");
 
         assertThatCode(

@@ -43,7 +43,11 @@ describe("TokenService", () => {
     const fetcher = vi.fn(async (_url, init) => {
       expect((await store.get("s"))?.pendingRotationId).toBeTruthy();
       const body = JSON.parse(String(init?.body));
-      expect(body).toEqual({ refreshToken: "refresh", rotationRequestId: expect.any(String) });
+      expect(body).toEqual({
+        refreshToken: "refresh",
+        rotationRequestId: expect.any(String),
+        purpose: "BACKGROUND",
+      });
       return new Response(JSON.stringify(rotatedResponse()), {
         status: 200,
         headers: { "Content-Type": "application/json" },

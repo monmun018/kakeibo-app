@@ -132,6 +132,34 @@ export const enTranslations: Record<string, any> = {
       invalid: "The value is invalid.",
     },
     codes: {
+      REAUTH_REQUIRED: {
+        title: "Verification required",
+        description: "Verify your identity again to complete this action.",
+      },
+      REAUTH_INVALID_PASSWORD: {
+        title: "Verification failed",
+        description: "The current password is incorrect.",
+      },
+      REAUTH_INVALID_CODE: {
+        title: "Verification failed",
+        description: "The code is incorrect.",
+      },
+      REAUTH_CHALLENGE_EXPIRED: {
+        title: "Code expired",
+        description: "Request a new code and try again.",
+      },
+      REAUTH_CHALLENGE_EXHAUSTED: {
+        title: "Too many attempts",
+        description: "Request a new code and try again.",
+      },
+      EMAIL_DELIVERY_UNAVAILABLE: {
+        title: "Unable to send code",
+        description: "Email delivery is unavailable. Try again later.",
+      },
+      REAUTH_METHOD_NOT_ALLOWED: {
+        title: "Verification method unavailable",
+        description: "Close this dialog and try the action again.",
+      },
       NETWORK_ERROR: {
         title: "Cannot connect to the system",
         description: "Check your connection and try again.",
@@ -290,6 +318,39 @@ export const enTranslations: Record<string, any> = {
     none: "None",
     close: "Close",
   },
+  browserSessions: {
+    title: "Signed-in browsers",
+    loadError: "Couldn’t load your signed-in browsers.",
+    empty: "No active browsers.",
+    current: "This browser",
+    trusted: "Trusted",
+    temporary: "Temporary",
+    lastActive: "Last active {date}",
+    expires: "Expires {date}",
+    signOut: "Sign out",
+    signOutBrowser: "Sign out {browser}",
+    signOutAll: "Sign out of all browsers",
+    signedOut: "Browser signed out.",
+  },
+  reauth: {
+    title: "Confirm your identity",
+    description: "Verify your identity to continue.",
+    emailDescription: "Send a six-digit code to the email address linked to your account.",
+    codeSent: "We sent a code to {email}.",
+    codeLabel: "Verification code",
+    sendCode: "Send code",
+    resendCode: "Resend code",
+    verify: "Verify and continue",
+    actions: {
+      CHANGE_PASSWORD: "Verify your identity to update your password and sign out of all browsers.",
+      CREATE_TRANSACTION_EXPORT: "Verify your identity to export transactions.",
+      CREATE_BACKUP_EXPORT: "Verify your identity to create a backup.",
+      DOWNLOAD_EXPORT_FILE: "Verify your identity to download this file.",
+      COMMIT_RESTORE: "Verify your identity to restore data from this backup.",
+      REVOKE_SESSION: "Verify your identity to sign out the selected browser.",
+      REVOKE_ALL_SESSIONS: "Verify your identity to sign out of every browser, including this one.",
+    },
+  },
   settingsPage: {
     title: "Settings",
     description: "Choose how Kakeibo looks and displays your money.",
@@ -368,6 +429,8 @@ export const enTranslations: Record<string, any> = {
     expandSidebar: "Expand sidebar",
   },
   auth: {
+    trustBrowser: "Trust this browser",
+    trustBrowserHint: "Stay signed in longer on a private device.",
     welcomeBack: "Welcome back",
     createAccount: "Create account",
     logIn: "Log in",
@@ -1031,6 +1094,7 @@ export const enTranslations: Record<string, any> = {
     apply: "Apply",
   },
   profile: {
+    passwordChangeSignsOut: "Updating your password signs you out of all browsers.",
     title: "Profile",
     description: "View and update your account information.",
     info: "Information",

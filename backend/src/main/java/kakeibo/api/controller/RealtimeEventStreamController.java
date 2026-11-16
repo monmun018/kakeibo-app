@@ -43,7 +43,11 @@ public class RealtimeEventStreamController {
             @RequestParam(value = "lastEventId", required = false) String lastEventIdParam) {
         String effectiveCursor =
                 normalizeCursor(lastEventIdHeader != null ? lastEventIdHeader : lastEventIdParam);
-        return streamHub.createSubscription(principal.id().toString(), effectiveCursor);
+        if (principal.familyId() == null) {
+            return streamHub.createSubscription(principal.id().toString(), effectiveCursor);
+        }
+        return streamHub.createSubscription(
+                principal.id().toString(), principal.familyId(), effectiveCursor);
     }
 
     private String normalizeCursor(String rawCursor) {

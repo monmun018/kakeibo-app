@@ -1,4 +1,5 @@
 import { bffRequest } from "../../lib/bff-request";
+import { reauthHeaders } from "../reauth";
 import type {
   BackupJobDto,
   RestoreCommitResponse,
@@ -8,9 +9,10 @@ import type {
 } from "./model";
 
 /** Initiates a full backup async export job. */
-export async function createBackupJob(): Promise<BackupJobDto> {
+export async function createBackupJob(grantId?: string): Promise<BackupJobDto> {
   return bffRequest<BackupJobDto>("/export/backup", {
     method: "POST",
+    headers: reauthHeaders(grantId),
   });
 }
 
@@ -20,8 +22,9 @@ export async function getBackupJob(jobId: string): Promise<BackupJobDto> {
 }
 
 /** Downloads the generated backup ZIP file. */
-export async function downloadBackupZip(jobId: string): Promise<Blob> {
+export async function downloadBackupZip(jobId: string, grantId?: string): Promise<Blob> {
   return bffRequest<Blob>(`/export/jobs/${encodeURIComponent(jobId)}/download`, {
+    headers: reauthHeaders(grantId),
     responseType: "blob",
   });
 }
@@ -41,9 +44,11 @@ export async function uploadRestoreArchive(file: File): Promise<RestorePreviewRe
 export async function commitRestore(
   sessionId: string,
   strategy: RestoreStrategy,
+  grantId?: string,
 ): Promise<RestoreCommitResponse> {
   return bffRequest<RestoreCommitResponse>(`/restore/sessions/${encodeURIComponent(sessionId)}/commit`, {
     method: "POST",
+    headers: reauthHeaders(grantId),
     json: { strategy },
   });
 }

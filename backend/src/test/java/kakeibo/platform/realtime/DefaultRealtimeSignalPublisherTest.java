@@ -14,9 +14,13 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import kakeibo.platform.security.RealtimeSessionRevocationListener;
+import kakeibo.platform.security.SessionRevokedEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -150,5 +154,39 @@ class DefaultRealtimeSignalPublisherTest {
         assertThat(replica2Frames)
                 .extracting(RealtimeFrame::eventType)
                 .containsExactly("stream.init", "notification.changed");
+    }
+
+    @Test
+    void revocationClosesLocalSubscriptionsImmediatelyAndTargetsTheSameFamilyOnOtherReplicas() {
+        UUID userId = UUID.randomUUID();
+        String subscriberId = userId.toString();
+        UUID revokedFamily = UUID.randomUUID();
+        UUID activeFamily = UUID.randomUUID();
+        RealtimeStreamHub localHub = createHub();
+        RealtimeStreamHub remoteHub = createHub();
+        localHub.createSubscription(subscriberId, revokedFamily, null, false, null);
+        remoteHub.createSubscription(subscriberId, revokedFamily, null, false, null);
+        List<RealtimeFrame> survivingFrames = new CopyOnWriteArrayList<>();
+        remoteHub.createSubscription(subscriberId, activeFamily, null, false, survivingFrames::add);
+
+        RabbitTemplate rabbit = mock(RabbitTemplate.class);
+        ObjectMapper mapper = new ObjectMapper();
+        RealtimeProperties properties = new RealtimeProperties();
+        var broadcaster = new RabbitRealtimeSignalBroadcaster(rabbit, mapper, properties);
+        var revocations = new RealtimeSessionRevocationListener(broadcaster, localHub);
+
+        revocations.onSessionRevoked(new SessionRevokedEvent(userId, revokedFamily));
+
+        assertThat(localHub.getActiveSubscriberCount(subscriberId)).isZero();
+        assertThat(remoteHub.getActiveSubscriberCount(subscriberId)).isEqualTo(2);
+
+        ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+        verify(rabbit).convertAndSend(eq(properties.getFanoutExchange()), eq(""), payload.capture());
+        new RealtimeSignalFanoutListener(remoteHub, mapper).onRealtimeSignal(payload.getValue());
+        remoteHub.deliverSignalLocal(
+                subscriberId, RealtimeSignal.thin("notification.changed", OffsetDateTime.now(FIXED_CLOCK)));
+
+        assertThat(remoteHub.getActiveSubscriberCount(subscriberId)).isEqualTo(1);
+        assertThat(survivingFrames).extracting(RealtimeFrame::eventType).containsExactly("notification.changed");
     }
 }

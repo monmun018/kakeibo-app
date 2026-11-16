@@ -2,6 +2,9 @@ package kakeibo.platform.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -9,6 +12,8 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -16,8 +21,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import kakeibo.platform.security.AccessTokenSessionValidator;
+import kakeibo.platform.security.SecurityRealtimeSessionGuard;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.ObjectMapper;
 
@@ -37,6 +45,66 @@ class RealtimeStreamHubTest {
         org.mockito.Mockito.when(provider.orderedStream())
                 .thenAnswer(inv -> List.of(customizers).stream());
         return provider;
+    }
+
+    @Test
+    void deliversWithoutRecheckingEachFrameAndBatchesDistinctFamiliesForHeartbeat() throws Exception {
+        String activeUserId = UUID.randomUUID().toString();
+        String revokedUserId = UUID.randomUUID().toString();
+        UUID activeFamily = UUID.randomUUID();
+        UUID revokedFamily = UUID.randomUUID();
+        AccessTokenSessionValidator validator = mock(AccessTokenSessionValidator.class);
+        when(validator.findActiveFamilies(Set.of(activeFamily, revokedFamily), FIXED_INSTANT))
+                .thenReturn(Set.of(activeFamily));
+
+        try (var context = realtimeContext(validator)) {
+            RealtimeStreamHub hub = context.getBean(RealtimeStreamHub.class);
+            CountDownLatch framesDelivered = new CountDownLatch(3);
+            hub.createSubscription(activeUserId, activeFamily, null, false, frame -> framesDelivered.countDown());
+            hub.createSubscription(activeUserId, activeFamily, null, false, frame -> framesDelivered.countDown());
+            hub.createSubscription(revokedUserId, revokedFamily, null, false, frame -> framesDelivered.countDown());
+
+            RealtimeSignal signal = RealtimeSignal.thin("notification.changed", OffsetDateTime.now(FIXED_CLOCK));
+            hub.deliverSignalLocal(activeUserId, signal);
+            hub.deliverSignalLocal(revokedUserId, signal);
+            assertThat(framesDelivered.await(2, TimeUnit.SECONDS)).isTrue();
+
+            hub.sendHeartbeats();
+
+            assertThat(hub.getActiveSubscriberCount(activeUserId)).isEqualTo(2);
+            assertThat(hub.getActiveSubscriberCount(revokedUserId)).isZero();
+            verify(validator).findActiveFamilies(Set.of(activeFamily, revokedFamily), FIXED_INSTANT);
+            verifyNoMoreInteractions(validator);
+        }
+    }
+
+    @Test
+    void closesFamilyBoundStreamsButKeepsLegacyStreamsWhenBatchFails() {
+        String userId = UUID.randomUUID().toString();
+        UUID family = UUID.randomUUID();
+        AccessTokenSessionValidator validator = mock(AccessTokenSessionValidator.class);
+        when(validator.findActiveFamilies(Set.of(family), FIXED_INSTANT)).thenThrow(new IllegalStateException());
+
+        try (var context = realtimeContext(validator)) {
+            RealtimeStreamHub hub = context.getBean(RealtimeStreamHub.class);
+            hub.createSubscription(userId, family, null, false, null);
+            hub.createSubscription(userId, null, false, null);
+
+            hub.sendHeartbeats();
+
+            assertThat(hub.getActiveSubscriberCount(userId)).isEqualTo(1);
+            verify(validator).findActiveFamilies(Set.of(family), FIXED_INSTANT);
+        }
+    }
+
+    private static AnnotationConfigApplicationContext realtimeContext(AccessTokenSessionValidator validator) {
+        AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
+        context.register(RealtimeProperties.class, RealtimeStreamHub.class, SecurityRealtimeSessionGuard.class);
+        context.registerBean(Clock.class, () -> FIXED_CLOCK);
+        context.registerBean(ObjectMapper.class, () -> new ObjectMapper());
+        context.registerBean(AccessTokenSessionValidator.class, () -> validator);
+        context.refresh();
+        return context;
     }
 
     @Test

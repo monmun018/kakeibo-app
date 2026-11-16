@@ -137,6 +137,7 @@ export default function LoginPage({ googleClientId: propGoogleClientId }: LoginP
   const formRef = useRef<HTMLFormElement | null>(null);
   const registrationEmailRef = useRef<HTMLInputElement | null>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
+  const trustedDeviceRef = useRef<HTMLInputElement | null>(null);
   const [email, setEmail] = useState("");
   const [registerEmail, setRegisterEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -203,7 +204,11 @@ export default function LoginPage({ googleClientId: propGoogleClientId }: LoginP
                   method: "POST",
                   credentials: "include",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ idToken: credential, locale: lang }),
+                  body: JSON.stringify({
+                    idToken: credential,
+                    locale: lang,
+                    trustedDevice: trustedDeviceRef.current?.checked ?? false,
+                  }),
                 });
 
                 const payload = await readResponsePayload(response);
@@ -258,7 +263,7 @@ export default function LoginPage({ googleClientId: propGoogleClientId }: LoginP
         cancelled = true;
       };
     },
-    [googleClientId, googleRetryVersion, lang, mode, t],
+    [googleClientId, lang, mode, t],
   );
 
   const handleAuth = async (event: FormEvent<HTMLFormElement>) => {
@@ -279,7 +284,7 @@ export default function LoginPage({ googleClientId: propGoogleClientId }: LoginP
               password,
               locale: lang,
             }
-          : { email, password };
+          : { email, password, trustedDevice: trustedDeviceRef.current?.checked ?? false };
       const response = await localizedFetch(t, path, {
         method: "POST",
         credentials: "include",
@@ -522,6 +527,25 @@ export default function LoginPage({ googleClientId: propGoogleClientId }: LoginP
                   )}
                 </label>
 
+                {mode === "login" && (
+                  <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-700">
+                    <input
+                      ref={trustedDeviceRef}
+                      type="checkbox"
+                      aria-labelledby="trust-this-browser-label"
+                      aria-describedby="trust-this-browser-description"
+                      disabled={isSubmitting || isGoogleSubmitting}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand)]"
+                    />
+                    <span>
+                      <span id="trust-this-browser-label" className="font-semibold">{t("auth.trustBrowser")}</span>
+                      <span id="trust-this-browser-description" className="mt-1 block text-slate-500">
+                        {t("auth.trustBrowserHint")}
+                      </span>
+                    </span>
+                  </label>
+                )}
+
                 {feedback && feedbackCopy && (
                   <div
                     ref={attachAlertRef}
@@ -593,6 +617,7 @@ export default function LoginPage({ googleClientId: propGoogleClientId }: LoginP
 
                       {googleClientId ? (
                         <div
+                          key={googleRetryVersion}
                           ref={attachGoogleButtonRef}
                           className={`flex min-h-[44px] w-full items-center justify-center overflow-hidden ${googleReady ? "" : "rounded-full border border-slate-200 bg-slate-50"}`}
                         />

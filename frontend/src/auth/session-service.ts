@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createSessionId } from "./cookie";
-import type { TokenSet, WebSession } from "./auth-types";
+import type { ReauthGrant, TokenSet, WebSession } from "./auth-types";
 import type { SessionStore } from "./session-store";
 import { getSessionStore } from "./redis-session-store";
 
@@ -13,9 +13,13 @@ export class SessionService {
   async create(userId: string, tokens: TokenSet): Promise<{ sessionId: string; session: WebSession }> {
     const sessionId = createSessionId();
     const timestamp = this.now();
+    const { rolledOver: _ignored, ...tokenFields } = tokens;
+    void _ignored;
     const session: WebSession = {
       userId,
-      ...tokens,
+      ...tokenFields,
+      deviceId: tokens.deviceId ?? null,
+      trusted: tokens.trusted ?? false,
       tokenVersion: 0,
       pendingRotationId: null,
       createdAt: timestamp,
@@ -33,6 +37,18 @@ export class SessionService {
   delete(sessionId: string) {
     return this.store.delete(sessionId);
   }
+  async storeReauthGrant(sessionId: string, grant: ReauthGrant): Promise<void> {
+    if (!this.store.storeReauthGrant) {
+      throw new Error("Session store does not support reauth grants");
+    }
+    await this.store.storeReauthGrant(sessionId, grant);
+  }
+  async consumeReauthGrant(sessionId: string, grantId: string): Promise<ReauthGrant | null> {
+    if (!this.store.consumeReauthGrant) {
+      throw new Error("Session store does not support reauth grants");
+    }
+    return this.store.consumeReauthGrant(sessionId, grantId);
+  }
 }
 
 let defaultService: Promise<SessionService> | undefined;
@@ -42,4 +58,8 @@ export const sessionService = {
   read: async (sessionId: string) => (await getDefault()).read(sessionId),
   touch: async (sessionId: string) => (await getDefault()).touch(sessionId),
   delete: async (sessionId: string) => (await getDefault()).delete(sessionId),
+  storeReauthGrant: async (sessionId: string, grant: ReauthGrant) =>
+    (await getDefault()).storeReauthGrant(sessionId, grant),
+  consumeReauthGrant: async (sessionId: string, grantId: string) =>
+    (await getDefault()).consumeReauthGrant(sessionId, grantId),
 };

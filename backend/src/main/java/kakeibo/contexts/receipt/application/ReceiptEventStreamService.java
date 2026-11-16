@@ -156,7 +156,15 @@ public class ReceiptEventStreamService implements RealtimeSessionCustomizer {
      * lastEventId on the legacy {@code /receipts/events} endpoint via the shared hub.
      */
     public SseEmitter createSubscription(String ownerId, Long lastEventId) {
-        return createSubscription(ownerId, lastEventId, null);
+        return createSubscription(ownerId, null, lastEventId, null);
+    }
+
+    /**
+     * Creates a session-bound SSE emitter subscription for an owner with automatic replay from
+     * lastEventId on the legacy {@code /receipts/events} endpoint via the shared hub.
+     */
+    public SseEmitter createSubscription(String ownerId, UUID familyId, Long lastEventId) {
+        return createSubscription(ownerId, familyId, lastEventId, null);
     }
 
     /**
@@ -165,6 +173,15 @@ public class ReceiptEventStreamService implements RealtimeSessionCustomizer {
      */
     public SseEmitter createSubscription(
             String ownerId, Long lastEventId, Consumer<ReceiptEventRecord> listener) {
+        return createSubscription(ownerId, null, lastEventId, listener);
+    }
+
+    /**
+     * Creates a session-bound subscription with an optional in-memory callback listener for testing
+     * and local verification via the shared {@link RealtimeStreamHub}.
+     */
+    public SseEmitter createSubscription(
+            String ownerId, UUID familyId, Long lastEventId, Consumer<ReceiptEventRecord> listener) {
         String cursor = lastEventId != null ? String.valueOf(lastEventId) : null;
         Consumer<RealtimeFrame> adaptedListener =
                 listener == null
@@ -175,7 +192,7 @@ public class ReceiptEventStreamService implements RealtimeSessionCustomizer {
                                 listener.accept(record);
                             }
                         };
-        return streamHub.createSubscription(ownerId, cursor, true, adaptedListener);
+        return streamHub.createSubscription(ownerId, familyId, cursor, true, adaptedListener);
     }
 
     /**

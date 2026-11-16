@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { DeviceProvider } from "../../components/device-provider";
 import { NotificationCenter } from "../../components/notification-center/NotificationCenter";
 import { NotificationCenterProvider } from "../../components/notification-center/notification-center-provider";
+import { SessionActivity } from "../../auth/session-activity";
 import { RealtimeProvider } from "../../providers/RealtimeProvider";
 import { isValidSessionId, SESSION_COOKIE_NAME } from "../../auth/cookie";
 import { sessionService } from "../../auth/session-service";
@@ -42,6 +43,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
 
   return (
     <DeviceProvider device={device} locked={hasExplicitOverride}>
+      <SessionActivity key={session.userId} />
       <RealtimeProvider key={session.userId} userId={session.userId}>
         <NotificationCenterProvider>
           {shell}

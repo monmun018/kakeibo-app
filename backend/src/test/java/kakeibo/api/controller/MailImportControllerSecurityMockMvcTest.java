@@ -15,6 +15,7 @@ import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.MailImportQueryService;
 import kakeibo.contexts.imports.mail.application.MailRunCommandService;
 import kakeibo.platform.config.SecurityConfig;
+import kakeibo.platform.security.AccessTokenSessionValidator;
 import kakeibo.platform.security.JwtAuthenticationFilter;
 import kakeibo.platform.security.JwtService;
 import org.junit.jupiter.api.Test;
@@ -71,7 +72,13 @@ class MailImportControllerSecurityMockMvcTest {
                         validPatch()
                                 .header(
                                         HttpHeaders.AUTHORIZATION,
-                                        "Bearer " + jwtService.generateAccessToken(USER_ID, "user@example.test")))
+                                        "Bearer "
+                                                + jwtService.generateAccessToken(
+                                                        USER_ID,
+                                                        "user@example.test",
+                                                        "USER",
+                                                        UUID.fromString(
+                                                                "20000000-0000-0000-0000-000000000002"))))
                 .andExpect(status().isOk());
 
         verify(candidates).update(eq(USER_ID), eq(CANDIDATE_ID), eq(2L), any());
@@ -101,6 +108,11 @@ class MailImportControllerSecurityMockMvcTest {
         @Bean
         JwtService jwtService() {
             return new JwtService("mail-import-security-test-secret", 3600, 604800);
+        }
+
+        @Bean
+        AccessTokenSessionValidator accessTokenSessionValidator() {
+            return (userId, familyId, now) -> true;
         }
 
         @Bean

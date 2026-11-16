@@ -60,7 +60,14 @@ public class RealtimeSignalFanoutListener {
         try {
             RealtimeSignalFanoutPayload message =
                     objectMapper.readValue(rawPayload, RealtimeSignalFanoutPayload.class);
-            if (message == null || message.userId() == null || message.signal() == null) {
+            if (message == null || message.userId() == null) {
+                return;
+            }
+            if (RealtimeSignalFanoutPayload.CONTROL_SESSION_REVOKED.equals(message.controlType())) {
+                streamHub.evictRevokedSubscriptions(message.userId(), message.sessionId());
+                return;
+            }
+            if (message.signal() == null) {
                 return;
             }
             streamHub.deliverSignalLocal(message.userId(), message.signal());
