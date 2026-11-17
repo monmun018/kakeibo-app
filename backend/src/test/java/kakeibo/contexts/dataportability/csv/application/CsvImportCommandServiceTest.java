@@ -305,7 +305,14 @@ class CsvImportCommandServiceTest {
         when(importSessions.findByIdAndUserIdForUpdate(sessionId, userId))
                 .thenReturn(Optional.of(legacySession));
 
-        assertThatThrownBy(() -> commandService.configureSession(userId, sessionId, Map.of(), UnmatchedFieldStrategy.STRICT, null))
+        assertThatThrownBy(
+                        () ->
+                                commandService.configureSession(
+                                        userId,
+                                        sessionId,
+                                        Map.of(),
+                                        UnmatchedFieldStrategy.STRICT,
+                                        null))
                 .isInstanceOf(CsvSessionReuploadRequiredException.class);
         assertThatThrownBy(() -> commandService.commitImport(userId, sessionId))
                 .isInstanceOf(CsvSessionReuploadRequiredException.class);

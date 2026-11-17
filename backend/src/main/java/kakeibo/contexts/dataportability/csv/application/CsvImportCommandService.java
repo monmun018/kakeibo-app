@@ -262,9 +262,14 @@ public class CsvImportCommandService {
     }
 
     /**
-     * Executes the preset CSV import inside a single serialized {@code READ COMMITTED} transaction,
-     * applying preset filtering, deduplication, reference validation, Ledger writes, and error
-     * report generation.
+     * Executes the preset CSV import inside a single serialized {@code READ COMMITTED} transaction.
+     *
+     * <p>Row-level parse and identity errors are isolated into the optional error report, and failure
+     * to persist the error report still allows the commit to succeed with {@code
+     * errorReportAvailable = false}. Any session-state error ({@link
+     * CsvSessionReuploadRequiredException}), invalid reference/option configuration ({@link
+     * CsvConfigurationException}), or unexpected Ledger write failure propagates and rolls back the
+     * entire transaction, including any auto-created accounts and session status changes.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public CommitResult commitImport(UUID userId, UUID sessionId) {
@@ -329,7 +334,12 @@ public class CsvImportCommandService {
                 errorReportPath != null);
     }
 
-    /** Builds preset configuration inspection metadata for an existing pending session if needed. */
+    /**
+     * Builds best-effort preset configuration inspection metadata for an existing session.
+     *
+     * <p>Returns an empty map when the session is legacy, already {@code COMMITTED} or {@code
+     * EXPIRED}, lacks a stored payload path, or when payload loading/inspection fails.
+     */
     @Transactional(readOnly = true)
     public Map<String, Object> inspectSessionMetadata(CsvImportSession session) {
         if (session.isLegacySession()

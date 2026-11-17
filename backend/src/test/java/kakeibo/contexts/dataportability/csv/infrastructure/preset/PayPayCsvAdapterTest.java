@@ -186,59 +186,79 @@ class PayPayCsvAdapterTest {
                         "Transaction ID");
         Map<String, Object> opts = adapter.validateOptions(Map.of());
 
-        assertThat(
-                        adapter.parse(
-                                        new CsvRawRow(
-                                                2,
-                                                List.of("2026/10/01 09:15", "100", "-", "Payment", "Shop", "PayPay Balance", "ID1"),
-                                                ""),
-                                        headers,
-                                        opts)
-                                .reasonCode())
+        CsvRawRow missingSecondsDateRow =
+                new CsvRawRow(
+                        2,
+                        List.of(
+                                "2026/10/01 09:15",
+                                "100",
+                                "-",
+                                "Payment",
+                                "Shop",
+                                "PayPay Balance",
+                                "ID1"),
+                        "");
+        assertThat(adapter.parse(missingSecondsDateRow, headers, opts).reasonCode())
                 .isEqualTo("invalid_date");
 
-        assertThat(
-                        adapter.parse(
-                                        new CsvRawRow(
-                                                3,
-                                                List.of("2026/10/01 09:15:00", "100", "-", "UnknownType", "Shop", "PayPay Balance", "ID2"),
-                                                ""),
-                                        headers,
-                                        opts)
-                                .reasonCode())
+        CsvRawRow unknownTypeRow =
+                new CsvRawRow(
+                        3,
+                        List.of(
+                                "2026/10/01 09:15:00",
+                                "100",
+                                "-",
+                                "UnknownType",
+                                "Shop",
+                                "PayPay Balance",
+                                "ID2"),
+                        "");
+        assertThat(adapter.parse(unknownTypeRow, headers, opts).reasonCode())
                 .isEqualTo("unsupported_paypay_type");
 
-        assertThat(
-                        adapter.parse(
-                                        new CsvRawRow(
-                                                4,
-                                                List.of("2026/10/01 09:15:00", "100", "200", "Payment", "Shop", "PayPay Balance", "ID3"),
-                                                ""),
-                                        headers,
-                                        opts)
-                                .reasonCode())
+        CsvRawRow bothAmountsPresentRow =
+                new CsvRawRow(
+                        4,
+                        List.of(
+                                "2026/10/01 09:15:00",
+                                "100",
+                                "200",
+                                "Payment",
+                                "Shop",
+                                "PayPay Balance",
+                                "ID3"),
+                        "");
+        assertThat(adapter.parse(bothAmountsPresentRow, headers, opts).reasonCode())
                 .isEqualTo("invalid_amount");
 
-        assertThat(
-                        adapter.parse(
-                                        new CsvRawRow(
-                                                5,
-                                                List.of("2026/10/01 09:15:00", "-", "200", "Payment", "Shop", "PayPay Balance", "ID4"),
-                                                ""),
-                                        headers,
-                                        opts)
-                                .reasonCode())
+        CsvRawRow wrongDirectionRow =
+                new CsvRawRow(
+                        5,
+                        List.of(
+                                "2026/10/01 09:15:00",
+                                "-",
+                                "200",
+                                "Payment",
+                                "Shop",
+                                "PayPay Balance",
+                                "ID4"),
+                        "");
+        assertThat(adapter.parse(wrongDirectionRow, headers, opts).reasonCode())
                 .isEqualTo("amount_direction_mismatch");
 
-        assertThat(
-                        adapter.parse(
-                                        new CsvRawRow(
-                                                6,
-                                                List.of("2026/10/01 09:15:00", "100", "-", "Payment", "Shop", "PayPay Balance", "-"),
-                                                ""),
-                                        headers,
-                                        opts)
-                                .reasonCode())
+        CsvRawRow missingTransactionIdRow =
+                new CsvRawRow(
+                        6,
+                        List.of(
+                                "2026/10/01 09:15:00",
+                                "100",
+                                "-",
+                                "Payment",
+                                "Shop",
+                                "PayPay Balance",
+                                "-"),
+                        "");
+        assertThat(adapter.parse(missingTransactionIdRow, headers, opts).reasonCode())
                 .isEqualTo("missing_provider_transaction_id");
     }
 

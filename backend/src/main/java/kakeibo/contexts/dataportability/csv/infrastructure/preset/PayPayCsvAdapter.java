@@ -53,7 +53,9 @@ public class PayPayCsvAdapter implements CsvPresetAdapter {
     private static final Pattern POSITIVE_YEN_PATTERN =
             Pattern.compile("^(?:\\d{1,3}(?:,\\d{3})+|\\d+)$");
     private static final Pattern METHOD_AMOUNT_SUFFIX_PATTERN =
-            Pattern.compile("^(.*?)\\s*\\([0-9,]+\\s*(?:円|yen|jpy)\\)\\s*$", Pattern.CASE_INSENSITIVE);
+            Pattern.compile(
+                    "^(?<methodLabel>.*?)\\s*\\([0-9,]+\\s*(?:円|yen|jpy)\\)\\s*$",
+                    Pattern.CASE_INSENSITIVE);
     private static final int DIAGNOSTIC_MATCH_THRESHOLD = 6;
 
     // Canonical column roles
@@ -537,8 +539,10 @@ public class PayPayCsvAdapter implements CsvPresetAdapter {
     }
 
     private static String stripAmountParentheses(String part) {
-        Matcher m = METHOD_AMOUNT_SUFFIX_PATTERN.matcher(part.trim());
-        return m.matches() ? m.group(1).trim() : part.trim();
+        Matcher methodAmountMatcher = METHOD_AMOUNT_SUFFIX_PATTERN.matcher(part.trim());
+        return methodAmountMatcher.matches()
+                ? methodAmountMatcher.group("methodLabel").trim()
+                : part.trim();
     }
 
     private static String normalizeCardSuffix(String rawSuffix) {

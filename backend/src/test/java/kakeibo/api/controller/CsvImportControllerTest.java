@@ -43,7 +43,13 @@ class CsvImportControllerTest {
                 .thenReturn(
                         List.of(
                                 new CsvPresetDescriptor(
-                                        "PAYPAY", 1, "PayPay", "PayPay CSV", List.of("UTF-8"), List.of(","), List.of())));
+                                        "PAYPAY",
+                                        1,
+                                        "PayPay",
+                                        "PayPay CSV",
+                                        List.of("UTF-8"),
+                                        List.of(","),
+                                        List.of())));
 
         var response = controller.listPresets();
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);

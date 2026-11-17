@@ -582,6 +582,7 @@ index 1111111..2222222 100644
             self.assertEqual(adapter.requests[0].working_dir, str(root.resolve()))
             self.assertIn("backend/src/main/java/kakeibo/One.java", adapter.requests[0].user_prompt)
             self.assertIn("backend/src/main/java/kakeibo/Two.java", adapter.requests[1].user_prompt)
+            self.assertEqual(rjs.DEFAULT_TIMEOUT_SECONDS, 90)
 
 
 if __name__ == "__main__":
