@@ -36,6 +36,28 @@ const sizeClasses: Record<ButtonSize, string> = {
   lg: "h-11 px-4.5 label-lg",
 };
 
+export function buttonClassName({
+  variant = "primary",
+  size = "md",
+  fullWidth = false,
+  className,
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  fullWidth?: boolean;
+  className?: string;
+} = {}) {
+  return cn(
+    "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border font-semibold transition-[background-color,border-color,box-shadow,transform,color,filter] duration-150 ease-out motion-reduce:transition-none",
+    "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-0",
+    "active:translate-y-px disabled:pointer-events-none disabled:opacity-60",
+    variantClasses[variant],
+    sizeClasses[size],
+    fullWidth && "w-full",
+    className,
+  );
+}
+
 function SpinnerIcon() {
   return (
     <svg viewBox="0 0 24 24" className="h-4 w-4 animate-spin" fill="none" aria-hidden="true">
@@ -83,15 +105,7 @@ export function Button({
       {...props}
       disabled={isDisabled}
       aria-busy={loading || undefined}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border font-semibold transition-[background-color,border-color,box-shadow,transform,color,filter] duration-150 ease-out motion-reduce:transition-none",
-        "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-0",
-        "active:translate-y-px disabled:pointer-events-none disabled:opacity-60",
-        variantClasses[variant],
-        sizeClasses[size],
-        fullWidth && "w-full",
-        className,
-      )}
+      className={buttonClassName({ variant, size, fullWidth, className })}
     >
       {icon ? <span className="inline-flex shrink-0 items-center justify-center">{icon}</span> : null}
       <span className="inline-flex items-center gap-1.5">{content}</span>

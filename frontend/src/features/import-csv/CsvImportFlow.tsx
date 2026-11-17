@@ -2,8 +2,8 @@
 
 import { useState, useTransition, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Button } from "../../components/ui/button";
-import { fieldControlClassName } from "../../components/ui/field";
+import { Button, buttonClassName } from "../../components/ui/button";
+import { SelectField } from "../../components/ui/field";
 import { useNotification } from "../../components/notification-provider";
 import { listAccounts, type Account } from "../accounts";
 import { listCategories, type Category } from "../categories";
@@ -43,14 +43,6 @@ type ConfigErrorFeedback = {
   message: string;
   highlightedNames: string[];
 };
-
-const selectFieldClassName = `${fieldControlClassName} border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] hover:border-[var(--color-border-strong)] focus:border-[var(--color-primary-600)] focus:ring-4 focus:ring-[var(--focus-ring)]`;
-
-const primaryActionLinkClassName =
-  "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border border-transparent bg-[var(--color-primary-800)] px-4 label-lg font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]";
-
-const secondaryActionLabelClassName =
-  "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 label-lg font-semibold text-[var(--color-text-strong)] shadow-[var(--shadow-button-secondary)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-raised)]";
 
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.map((item) => String(item)) : [];
@@ -442,17 +434,14 @@ export function CsvImportFlow() {
           {/* Supported formats & preset selector */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
-              <label htmlFor="csv-preset-select" className="label-sm mb-1.5 block">
-                Định dạng CSV
-              </label>
-              <select
+              <SelectField
                 id="csv-preset-select"
+                label="Định dạng CSV"
                 value={selectedPresetId}
                 onChange={(e) => {
                   setSelectedPresetId(e.target.value);
                   setUploadError(null);
                 }}
-                className={selectFieldClassName}
               >
                 <option value="AUTO">Tự động nhận diện (Khuyên dùng)</option>
                 {presets.map((p) => (
@@ -460,7 +449,7 @@ export function CsvImportFlow() {
                     {p.label}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </div>
 
             <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3 text-xs text-[var(--color-text-muted)]">
@@ -553,7 +542,7 @@ export function CsvImportFlow() {
             <p className="mt-1 text-xs text-[var(--color-text-muted)]">
               Chỉ nhận file CSV UTF-8 khớp định dạng PayPay (JP/EN) hoặc Kakeibo Export
             </p>
-            <label className={`${secondaryActionLabelClassName} mt-4`}>
+            <label className={buttonClassName({ variant: "secondary", className: "mt-4 cursor-pointer" })}>
               <span>Chọn file từ máy tính</span>
               <input
                 type="file"
@@ -697,14 +686,15 @@ export function CsvImportFlow() {
 
               {accountMode === "SINGLE_ACCOUNT" ? (
                 <div>
-                  <label htmlFor="paypay-single-account" className="label-sm mb-1.5 block">
-                    Tài khoản JPY đích <span className="text-red-500">*</span>
-                  </label>
-                  <select
+                  <SelectField
                     id="paypay-single-account"
+                    label={
+                      <>
+                        Tài khoản JPY đích <span className="text-red-500">*</span>
+                      </>
+                    }
                     value={targetAccountId}
                     onChange={(e) => setTargetAccountId(e.target.value)}
-                    className={selectFieldClassName}
                   >
                     <option value="">-- Chọn tài khoản JPY --</option>
                     {activeJpyAccounts.map((a) => (
@@ -712,7 +702,7 @@ export function CsvImportFlow() {
                         {a.name} ({a.type})
                       </option>
                     ))}
-                  </select>
+                  </SelectField>
                   {activeJpyAccounts.length === 0 && (
                     <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
                       Bạn chưa có tài khoản JPY đang hoạt động. Tạo tài khoản mới hoặc chuyển sang chế độ
@@ -723,20 +713,17 @@ export function CsvImportFlow() {
               ) : (
                 <div className="space-y-4">
                   <div>
-                    <label htmlFor="paypay-unmatched-strategy" className="label-sm mb-1.5 block">
-                      Xử lý phương thức chưa ghép tài khoản
-                    </label>
-                    <select
+                    <SelectField
                       id="paypay-unmatched-strategy"
+                      label="Xử lý phương thức chưa ghép tài khoản"
                       value={unmatchedStrategy}
                       onChange={(e) => setUnmatchedStrategy(e.target.value as UnmatchedFieldStrategy)}
-                      className={selectFieldClassName}
                     >
                       <option value="STRICT">Bắt buộc chọn sẵn tài khoản (Khuyên dùng)</option>
                       <option value="AUTO_CREATE">
                         Tự động tạo tài khoản PayPay/Thẻ chưa ghép lúc commit
                       </option>
-                    </select>
+                    </SelectField>
                   </div>
 
                   <div className="space-y-2.5">
@@ -777,7 +764,7 @@ export function CsvImportFlow() {
                               </p>
                             )}
                           </div>
-                          <select
+                          <SelectField
                             aria-label={`Tài khoản cho ${method.displayLabel}`}
                             value={mappedId}
                             onChange={(e) =>
@@ -786,7 +773,8 @@ export function CsvImportFlow() {
                                 [method.methodKey]: e.target.value,
                               })
                             }
-                            className={`${selectFieldClassName} sm:w-64`}
+                            wrapperClassName="w-full sm:w-64"
+                            controlClassName="py-2 text-sm"
                           >
                             <option value="">
                               {method.autoCreatable && unmatchedStrategy === "AUTO_CREATE"
@@ -798,7 +786,7 @@ export function CsvImportFlow() {
                                 {a.name} ({a.type})
                               </option>
                             ))}
-                          </select>
+                          </SelectField>
                         </div>
                       );
                     })}
@@ -858,7 +846,7 @@ export function CsvImportFlow() {
                         </p>
                       )}
                     </div>
-                    <select
+                    <SelectField
                       aria-label={`Ghép tài khoản ${accRef.name}`}
                       value={accountMappings[accRef.name] || ""}
                       onChange={(e) =>
@@ -867,7 +855,8 @@ export function CsvImportFlow() {
                           [accRef.name]: e.target.value,
                         })
                       }
-                      className={`${selectFieldClassName} sm:w-64`}
+                      wrapperClassName="w-full sm:w-64"
+                      controlClassName="py-2 text-sm"
                     >
                       <option value="">-- Chọn tài khoản --</option>
                       {activeAccounts.map((a) => (
@@ -875,7 +864,7 @@ export function CsvImportFlow() {
                           {a.name} ({a.currency})
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
                   </div>
                 ))}
               </div>
@@ -911,7 +900,7 @@ export function CsvImportFlow() {
                             </p>
                           )}
                         </div>
-                        <select
+                        <SelectField
                           aria-label={`Ghép danh mục ${catRef.name} (${catTypeLabel})`}
                           value={categoryMappings[catKey] || ""}
                           onChange={(e) =>
@@ -920,7 +909,8 @@ export function CsvImportFlow() {
                               [catKey]: e.target.value,
                             })
                           }
-                          className={`${selectFieldClassName} sm:w-64`}
+                          wrapperClassName="w-full sm:w-64"
+                          controlClassName="py-2 text-sm"
                         >
                           <option value="">-- Chọn danh mục --</option>
                           {matchingCategories.map((c) => (
@@ -928,7 +918,7 @@ export function CsvImportFlow() {
                               {c.name} ({c.type})
                             </option>
                           ))}
-                        </select>
+                        </SelectField>
                       </div>
                     );
                   })}
@@ -1045,7 +1035,7 @@ export function CsvImportFlow() {
             <Button type="button" variant="secondary" onClick={handleReset}>
               Import file khác
             </Button>
-            <Link href="/transactions" className={primaryActionLinkClassName}>
+            <Link href="/transactions" className={buttonClassName({ variant: "primary" })}>
               Xem giao dịch
             </Link>
           </div>
