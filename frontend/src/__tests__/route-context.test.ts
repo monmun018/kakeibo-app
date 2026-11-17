@@ -12,6 +12,8 @@ describe("route context breadcrumbs", () => {
       detail: "File detail",
     };
 
+    expect(importPdfBreadcrumb("history", labels)[1].href).toBeUndefined();
+    expect(importPdfBreadcrumb("start", labels)[1].href).toBe("/tools/import-pdf/history");
     expect(importPdfBreadcrumb("detail", labels).map((crumb) => crumb.label)).toEqual([
       "Tools",
       "Import statement",

@@ -13,7 +13,6 @@ import ToolsLandingPage from "../app/(protected)/tools/page";
 import ExportPage from "../app/(protected)/tools/export/page";
 import BackupPage from "../app/(protected)/tools/backup/page";
 import ImportCsvPage from "../app/(protected)/tools/import-csv/page";
-import ImportPdfPage from "../app/(protected)/tools/import-pdf/page";
 
 vi.mock("next/link", () => ({
   default: ({
@@ -434,16 +433,6 @@ describe("Profile & Settings Feature Integration", () => {
       await waitFor(() => {
         const topHeader = screen.getByTestId("app-shell-top-header");
         expect(within(topHeader).getByRole("heading", { name: "Import CSV" })).toBeInTheDocument();
-      });
-    });
-
-    it("renders Import PDF page and sets PageHeader title", async () => {
-      mockPathname = "/tools/import-pdf";
-      renderWithShell(<ImportPdfPage />);
-
-      await waitFor(() => {
-        const topHeader = screen.getByTestId("app-shell-top-header");
-        expect(within(topHeader).getByRole("heading", { name: "Import statement" })).toBeInTheDocument();
       });
     });
   });

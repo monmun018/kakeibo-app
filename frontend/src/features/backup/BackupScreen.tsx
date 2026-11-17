@@ -179,9 +179,6 @@ export function BackupScreen() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">
-          Sao lưu & Phục hồi dữ liệu (Full Backup / Restore)
-        </h1>
         <p className="text-sm text-gray-500 mt-1">
           Đóng gói toàn bộ tài khoản, danh mục, giao dịch và ngân sách thành file JSON ZIP chuẩn, hoặc khôi
           phục dữ liệu từ bản sao lưu trước đó.
