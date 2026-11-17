@@ -37,9 +37,9 @@ public class BackupExportService {
         this(exportJobs, null);
     }
 
-    /** Enqueues an asynchronous full backup export job without re-auth for unit tests. */
+    /** Enqueues a backup using the test-only constructor without a re-authentication verifier. */
     @Transactional
-    public ExportJob queueBackup(UUID userId) {
+    ExportJob queueBackup(UUID userId) {
         return queueBackup(userId, null, null, null);
     }
 

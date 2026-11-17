@@ -9,6 +9,11 @@ import java.util.UUID;
 /** Application persistence contract for locked refresh-family rotation, rollover, replay, and revocation. */
 public interface RefreshTokenRepository {
 
+    long STANDARD_IDLE_TTL_SECONDS = 86400L;
+    long STANDARD_ABSOLUTE_TTL_SECONDS = 604800L;
+    long STANDARD_ROLLOVER_WINDOW_SECONDS = 0L;
+    String UNKNOWN_BROWSER = "Unknown browser";
+
     /** Finds refresh-token state by its raw bearer value. */
     Optional<RefreshTokenRecord> findByToken(String token);
 
@@ -147,10 +152,10 @@ public interface RefreshTokenRepository {
                     null,
                     null,
                     false,
-                    86400L,
-                    604800L,
-                    0L,
-                    "Unknown browser");
+                    STANDARD_IDLE_TTL_SECONDS,
+                    STANDARD_ABSOLUTE_TTL_SECONDS,
+                    STANDARD_ROLLOVER_WINDOW_SECONDS,
+                    UNKNOWN_BROWSER);
         }
     }
 
@@ -290,10 +295,10 @@ public interface RefreshTokenRepository {
                     idleExpiresAt,
                     absoluteExpiresAt,
                     false,
-                    86400L,
-                    604800L,
-                    0L,
-                    "Unknown browser",
+                    STANDARD_IDLE_TTL_SECONDS,
+                    STANDARD_ABSOLUTE_TTL_SECONDS,
+                    STANDARD_ROLLOVER_WINDOW_SECONDS,
+                    UNKNOWN_BROWSER,
                     null);
         }
     }

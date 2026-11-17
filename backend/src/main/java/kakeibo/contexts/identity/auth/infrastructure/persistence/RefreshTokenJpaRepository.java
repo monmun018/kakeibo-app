@@ -26,7 +26,7 @@ public interface RefreshTokenJpaRepository extends JpaRepository<RefreshTokenEnt
             "select t from RefreshTokenEntity t join fetch t.family f join fetch f.device where t.tokenHash = :tokenHash")
     Optional<RefreshTokenEntity> findByTokenHashForUpdate(@Param("tokenHash") String tokenHash);
 
-    /** Checks whether a family still has an active, unconsumed, non-revoked generation-zero token. */
+    /** Checks whether a family has a non-revoked, unexpired generation-zero token. */
     @Query(
             "select (count(t) > 0) from RefreshTokenEntity t "
                     + "where t.family.id = :familyId "

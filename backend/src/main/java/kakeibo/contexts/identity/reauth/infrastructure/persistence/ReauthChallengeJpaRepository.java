@@ -45,7 +45,7 @@ public interface ReauthChallengeJpaRepository extends JpaRepository<ReauthChalle
             @Param("action") String action,
             @Param("now") OffsetDateTime now);
 
-    /** Deletes a bounded batch of expired or invalidated challenges older than {@code cutoff}. */
+    /** Deletes a bounded batch of challenges whose expiry precedes {@code cutoff}. */
     @Modifying
     @Query(
             value =

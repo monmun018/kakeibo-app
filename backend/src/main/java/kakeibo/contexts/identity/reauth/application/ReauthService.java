@@ -110,7 +110,7 @@ public class ReauthService implements ReauthVerifier {
         this.clock = clock;
     }
 
-    /** Verifies the current password and issues a 5-minute single-use proof bound to action and target. */
+    /** Verifies the current password and issues a single-use proof with the configured proof TTL. */
     @Transactional(
             noRollbackFor = {
                 InvalidReauthCredentialException.class,
@@ -146,7 +146,7 @@ public class ReauthService implements ReauthVerifier {
         return proof;
     }
 
-    /** Sends a 5-minute one-time verification code to the linked email of a Google-only account. */
+    /** Sends a one-time code with the configured challenge TTL to a Google-only account. */
     @Transactional
     public EmailChallengeResult sendEmailChallenge(
             UUID userId,
@@ -191,7 +191,7 @@ public class ReauthService implements ReauthVerifier {
                 challengeId, expiresAt, resendAvailableAt, maskEmail(user.email()));
     }
 
-    /** Verifies a 6-digit email challenge code and issues a 5-minute single-use proof. */
+    /** Verifies an email code and issues a single-use proof with the configured proof TTL. */
     @Transactional(
             noRollbackFor = {
                 InvalidReauthCredentialException.class,

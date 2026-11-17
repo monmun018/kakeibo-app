@@ -34,7 +34,7 @@ public interface ReauthProofJpaRepository extends JpaRepository<ReauthProofEntit
             @Param("targetHash") String targetHash,
             @Param("now") OffsetDateTime now);
 
-    /** Deletes a bounded batch of expired proofs older than {@code cutoff}. */
+    /** Deletes a bounded batch of proofs whose expiry precedes {@code cutoff}. */
     @Modifying
     @Query(
             value =

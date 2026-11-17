@@ -16,14 +16,10 @@ public interface IdentityUserRepository {
     Optional<IdentityUser> findById(UUID userId);
 
     /** Locks the Identity user row by ID to serialize credential updates and session issuance. */
-    default Optional<IdentityUser> lockById(UUID userId) {
-        return findById(userId);
-    }
+    Optional<IdentityUser> lockById(UUID userId);
 
     /** Locks the Identity user row by normalized email to serialize login against credential changes. */
-    default Optional<IdentityUser> lockByEmail(String email) {
-        return findByEmail(email);
-    }
+    Optional<IdentityUser> lockByEmail(String email);
 
     /**
      * Persists the complete aggregate state and returns the stored representation, including any
