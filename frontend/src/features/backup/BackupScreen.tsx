@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNotification } from "../../components/notification-provider";
 import { useSafeQueryClient } from "../../lib/query-client";
+import { ReauthCancelledError, useActionReauth } from "../reauth";
 import {
   createBackupJob,
   getBackupJob,
@@ -22,6 +23,7 @@ import type {
 export function BackupScreen() {
   const notification = useNotification();
   const queryClient = useSafeQueryClient();
+  const { run, reauthDialog } = useActionReauth();
   const [activeTab, setActiveTab] = useState<"backup" | "restore" | "history">("backup");
 
   // ─── Backup State ───
@@ -92,10 +94,11 @@ export function BackupScreen() {
   const handleStartBackup = async () => {
     setIsStartingBackup(true);
     try {
-      const job = await createBackupJob();
+      const job = await run(createBackupJob);
       setCurrentBackupJob(job);
       notification.info("Hệ thống đang chuẩn bị gói dữ liệu ZIP...");
     } catch (err: unknown) {
+      if (err instanceof ReauthCancelledError) return;
       const message = err instanceof Error ? err.message : "Lỗi không xác định";
       notification.error(message);
     } finally {
@@ -107,7 +110,7 @@ export function BackupScreen() {
     if (!currentBackupJob) return;
     setIsDownloading(true);
     try {
-      const blob = await downloadBackupZip(currentBackupJob.jobId);
+      const blob = await run((grantId) => downloadBackupZip(currentBackupJob.jobId, grantId));
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -117,6 +120,7 @@ export function BackupScreen() {
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
     } catch (err: unknown) {
+      if (err instanceof ReauthCancelledError) return;
       const message = err instanceof Error ? err.message : "Lỗi khi tải file";
       notification.error(message);
     } finally {
@@ -161,12 +165,13 @@ export function BackupScreen() {
     setRestoreError(null);
 
     try {
-      const result = await commitRestore(restorePreview.sessionId, selectedStrategy);
+      const result = await run((grantId) => commitRestore(restorePreview.sessionId, selectedStrategy, grantId));
       setCommitResult(result);
       notification.success(
         `Đã phục hồi ${result.transactionsRestored} giao dịch, ${result.accountsRestored} tài khoản.`,
       );
     } catch (err: unknown) {
+      if (err instanceof ReauthCancelledError) return;
       const message = err instanceof Error ? err.message : "Lỗi khi phục hồi dữ liệu";
       setRestoreError(message);
       notification.error(message);
@@ -177,6 +182,7 @@ export function BackupScreen() {
 
   return (
     <div className="space-y-6">
+      {reauthDialog}
       {/* Header */}
       <div>
         <p className="text-sm text-gray-500 mt-1">

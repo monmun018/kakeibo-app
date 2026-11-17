@@ -31,12 +31,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 class ExportControllerTest {
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-7000-8000-000000000401");
     private static final UUID JOB_ID = UUID.fromString("00000000-0000-7000-8000-000000000402");
+    private static final UUID FAMILY_ID = UUID.fromString("00000000-0000-7000-8000-000000000403");
 
     @Test
     @DisplayName("POST /export/transactions returns 202 ACCEPTED with newly queued job")
@@ -63,7 +65,8 @@ class ExportControllerTest {
                         OffsetDateTime.now().plusHours(24),
                         OffsetDateTime.now());
 
-        when(exportService.createExportJob(eq(USER_ID), any())).thenReturn(job);
+        when(exportService.createExportJob(eq(USER_ID), eq(FAMILY_ID), any(), eq("proof-1"), any()))
+                .thenReturn(job);
 
         CreateTransactionExportRequest request =
                 new CreateTransactionExportRequest(
@@ -75,7 +78,9 @@ class ExportControllerTest {
                         "FILTERED",
                         "CSV");
 
-        var response = controller.createTransactionExport(principal(), request);
+        var response =
+                controller.createTransactionExport(
+                        principal(), request, "proof-1", new MockHttpServletRequest());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(response.getBody()).isNotNull();
@@ -84,7 +89,9 @@ class ExportControllerTest {
 
         ArgumentCaptor<TransactionExportFilter> filterCaptor =
                 ArgumentCaptor.forClass(TransactionExportFilter.class);
-        verify(exportService).createExportJob(eq(USER_ID), filterCaptor.capture());
+        verify(exportService)
+                .createExportJob(
+                        eq(USER_ID), eq(FAMILY_ID), filterCaptor.capture(), eq("proof-1"), any());
         assertThat(filterCaptor.getValue().from()).isEqualTo(LocalDate.of(2026, 8, 1));
         assertThat(filterCaptor.getValue().format()).isEqualTo(ExportFormat.CSV);
     }
@@ -114,9 +121,11 @@ class ExportControllerTest {
                         OffsetDateTime.now().plusHours(24),
                         OffsetDateTime.now());
 
-        when(backupService.queueBackup(USER_ID)).thenReturn(job);
+        when(backupService.queueBackup(eq(USER_ID), eq(FAMILY_ID), eq("proof-2"), any()))
+                .thenReturn(job);
 
-        ResponseEntity<ExportJobResponse> response = controller.createBackupExport(principal());
+        ResponseEntity<ExportJobResponse> response =
+                controller.createBackupExport(principal(), "proof-2", new MockHttpServletRequest());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(response.getBody()).isNotNull();
@@ -175,9 +184,12 @@ class ExportControllerTest {
                         "text/csv; charset=UTF-8",
                         (long) payload.length);
 
-        when(exportService.downloadJob(USER_ID, JOB_ID)).thenReturn(downloadResult);
+        when(exportService.downloadJob(eq(USER_ID), eq(FAMILY_ID), eq(JOB_ID), eq("proof-3"), any()))
+                .thenReturn(downloadResult);
 
-        ResponseEntity<StreamingResponseBody> response = controller.downloadJob(principal(), JOB_ID);
+        ResponseEntity<StreamingResponseBody> response =
+                controller.downloadJob(
+                        principal(), JOB_ID, "proof-3", new MockHttpServletRequest("GET", "/export/jobs/" + JOB_ID + "/download"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getContentLength()).isEqualTo(payload.length);
@@ -190,6 +202,6 @@ class ExportControllerTest {
     }
 
     private UserPrincipal principal() {
-        return new UserPrincipal(USER_ID, "user@example.test", "USER");
+        return new UserPrincipal(USER_ID, "user@example.test", "USER", FAMILY_ID);
     }
 }

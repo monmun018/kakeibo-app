@@ -25,3 +25,13 @@ export type UpdatePasswordInput = {
   currentPassword?: string;
   newPassword: string;
 };
+
+export type BrowserSession = {
+  deviceId: string;
+  current: boolean;
+  trusted: boolean;
+  browserLabel: string;
+  lastActiveAt: string;
+  idleExpiresAt: string;
+  absoluteExpiresAt: string;
+};

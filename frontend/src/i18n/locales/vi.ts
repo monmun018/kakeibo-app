@@ -235,6 +235,34 @@ export const viTranslations: Record<string, any> = {
       invalid: "Giá trị chưa hợp lệ.",
     },
     codes: {
+      REAUTH_REQUIRED: {
+        title: "Cần xác minh danh tính",
+        description: "Hãy xác minh danh tính lại để hoàn tất thao tác này.",
+      },
+      REAUTH_INVALID_PASSWORD: {
+        title: "Xác minh thất bại",
+        description: "Mật khẩu hiện tại không đúng.",
+      },
+      REAUTH_INVALID_CODE: {
+        title: "Xác minh thất bại",
+        description: "Mã xác minh không đúng.",
+      },
+      REAUTH_CHALLENGE_EXPIRED: {
+        title: "Mã đã hết hạn",
+        description: "Hãy yêu cầu mã mới và thử lại.",
+      },
+      REAUTH_CHALLENGE_EXHAUSTED: {
+        title: "Đã thử quá nhiều lần",
+        description: "Hãy yêu cầu mã mới và thử lại.",
+      },
+      EMAIL_DELIVERY_UNAVAILABLE: {
+        title: "Không thể gửi mã",
+        description: "Hiện không thể gửi email. Vui lòng thử lại sau.",
+      },
+      REAUTH_METHOD_NOT_ALLOWED: {
+        title: "Không thể dùng phương thức xác minh này",
+        description: "Đóng hộp thoại và thực hiện lại thao tác.",
+      },
       NETWORK_ERROR: {
         title: "Không thể kết nối với hệ thống",
         description: "Kiểm tra kết nối mạng rồi thử lại.",
@@ -390,6 +418,39 @@ export const viTranslations: Record<string, any> = {
     none: "Không chọn",
     close: "Đóng",
   },
+  browserSessions: {
+    title: "Trình duyệt đang đăng nhập",
+    loadError: "Không thể tải danh sách trình duyệt đang đăng nhập.",
+    empty: "Không có trình duyệt nào đang đăng nhập.",
+    current: "Trình duyệt này",
+    trusted: "Đã tin cậy",
+    temporary: "Tạm thời",
+    lastActive: "Hoạt động lần cuối {date}",
+    expires: "Hết hạn {date}",
+    signOut: "Đăng xuất",
+    signOutBrowser: "Đăng xuất khỏi {browser}",
+    signOutAll: "Đăng xuất khỏi mọi trình duyệt",
+    signedOut: "Đã đăng xuất khỏi trình duyệt.",
+  },
+  reauth: {
+    title: "Xác nhận danh tính",
+    description: "Xác minh danh tính để tiếp tục.",
+    emailDescription: "Gửi mã gồm 6 chữ số đến địa chỉ email liên kết với tài khoản.",
+    codeSent: "Đã gửi mã đến {email}.",
+    codeLabel: "Mã xác minh",
+    sendCode: "Gửi mã",
+    resendCode: "Gửi lại mã",
+    verify: "Xác minh và tiếp tục",
+    actions: {
+      CHANGE_PASSWORD: "Xác minh danh tính để cập nhật mật khẩu và đăng xuất khỏi mọi trình duyệt.",
+      CREATE_TRANSACTION_EXPORT: "Xác minh danh tính để xuất giao dịch.",
+      CREATE_BACKUP_EXPORT: "Xác minh danh tính để tạo bản sao lưu.",
+      DOWNLOAD_EXPORT_FILE: "Xác minh danh tính để tải tệp này.",
+      COMMIT_RESTORE: "Xác minh danh tính để phục hồi dữ liệu từ bản sao lưu này.",
+      REVOKE_SESSION: "Xác minh danh tính để đăng xuất khỏi trình duyệt đã chọn.",
+      REVOKE_ALL_SESSIONS: "Xác minh danh tính để đăng xuất khỏi mọi trình duyệt, kể cả trình duyệt này.",
+    },
+  },
   settingsPage: {
     title: "Cài đặt",
     description: "Chọn cách Kakeibo hiển thị và trình bày tiền của bạn.",
@@ -469,6 +530,8 @@ export const viTranslations: Record<string, any> = {
     expandSidebar: "Mở rộng thanh bên",
   },
   auth: {
+    trustBrowser: "Tin cậy trình duyệt này",
+    trustBrowserHint: "Duy trì đăng nhập lâu hơn trên thiết bị cá nhân.",
     welcomeBack: "Chào mừng quay lại",
     createAccount: "Tạo tài khoản",
     logIn: "Đăng nhập",
@@ -1131,6 +1194,7 @@ export const viTranslations: Record<string, any> = {
     apply: "Áp dụng",
   },
   profile: {
+    passwordChangeSignsOut: "Cập nhật mật khẩu sẽ đăng xuất khỏi mọi trình duyệt.",
     title: "Hồ sơ",
     description: "Xem và cập nhật thông tin tài khoản của bạn.",
     info: "Thông tin",

@@ -69,6 +69,7 @@ import kakeibo.contexts.reporting.application.MonthlySnapshotCommandService;
 import kakeibo.contexts.reporting.infrastructure.integration.MonthlySnapshotRebuildConsumer;
 import kakeibo.contexts.reporting.infrastructure.persistence.JpaMonthlySnapshotRepository;
 import kakeibo.contexts.reporting.infrastructure.persistence.MonthlyCurrencySnapshotRepository;
+import kakeibo.platform.security.ReauthVerifier;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -157,6 +158,11 @@ class BackupRestorePostgresIntegrationTest {
         @Bean
         BankSourceRegistry bankSourceRegistry() {
             return mock(BankSourceRegistry.class);
+        }
+
+        @Bean
+        ReauthVerifier reauthVerifier() {
+            return mock(ReauthVerifier.class);
         }
     }
 

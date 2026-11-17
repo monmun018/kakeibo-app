@@ -13,6 +13,8 @@ import kakeibo.contexts.identity.auth.application.AuthGoogleFailedException;
 import kakeibo.contexts.identity.auth.application.AuthInvalidCredentialsException;
 import kakeibo.contexts.identity.auth.application.AuthRateLimitedException;
 import kakeibo.contexts.identity.auth.application.RefreshGrantException;
+import kakeibo.contexts.identity.reauth.application.InvalidReauthCredentialException;
+import kakeibo.contexts.identity.reauth.application.ReauthMethodNotAllowedException;
 import kakeibo.contexts.imports.mail.application.MailImportAccountCurrencyMismatchException;
 import kakeibo.contexts.imports.mail.application.MailImportCandidateNotReviewableException;
 import kakeibo.contexts.imports.mail.application.MailImportCandidateVersionConflictException;
@@ -29,7 +31,10 @@ import kakeibo.contexts.ledger.account.application.AccountArchivedException;
 import kakeibo.contexts.ledger.account.application.AccountHasTransactionsException;
 import kakeibo.contexts.ledger.account.domain.AccountCurrencyCannotChangeException;
 import kakeibo.contexts.ledger.category.application.CategoryHasTransactionsException;
+import kakeibo.platform.mail.EmailDeliveryUnavailableException;
 import kakeibo.platform.observability.RequestCorrelationFilter;
+import kakeibo.platform.security.ReauthRequiredException;
+import kakeibo.platform.security.ReauthTokenFamilyRequiredException;
 import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.application.UnprocessableException;
@@ -93,6 +98,52 @@ public class GlobalExceptionHandler {
         logAuthFailure(request, HttpStatus.UNAUTHORIZED, "AUTH_GOOGLE_FAILED", ex);
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ApiErrorResponse.of("AUTH_GOOGLE_FAILED", "Google authentication failed"));
+    }
+
+    @ExceptionHandler(ReauthRequiredException.class)
+    public ResponseEntity<ApiErrorResponse> handleReauthRequired(
+            ReauthRequiredException ex, HttpServletRequest request) {
+        logAuthFailure(request, HttpStatus.FORBIDDEN, "REAUTH_REQUIRED", ex);
+        Map<String, Object> details = new HashMap<>();
+        details.put("action", ex.action().name());
+        details.put("target", ex.target());
+        details.put("allowedMethods", ex.allowedMethods());
+        details.put("emailHint", ex.emailHint());
+        details.put("reason", ex.reason());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiErrorResponse.of("REAUTH_REQUIRED", ex.getMessage(), details));
+    }
+
+    @ExceptionHandler(ReauthTokenFamilyRequiredException.class)
+    public ResponseEntity<ApiErrorResponse> handleReauthTokenFamilyRequired(
+            ReauthTokenFamilyRequiredException ex, HttpServletRequest request) {
+        logAuthFailure(request, HttpStatus.UNAUTHORIZED, "TOKEN_FAMILY_REQUIRED", ex);
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiErrorResponse.of("TOKEN_FAMILY_REQUIRED", ex.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidReauthCredentialException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidReauthCredential(
+            InvalidReauthCredentialException ex, HttpServletRequest request) {
+        logAuthFailure(request, HttpStatus.BAD_REQUEST, ex.errorCode(), ex);
+        return ResponseEntity.badRequest()
+                .body(ApiErrorResponse.of(ex.errorCode(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(ReauthMethodNotAllowedException.class)
+    public ResponseEntity<ApiErrorResponse> handleReauthMethodNotAllowed(
+            ReauthMethodNotAllowedException ex, HttpServletRequest request) {
+        logAuthFailure(request, HttpStatus.BAD_REQUEST, "REAUTH_METHOD_NOT_ALLOWED", ex);
+        return ResponseEntity.badRequest()
+                .body(ApiErrorResponse.of("REAUTH_METHOD_NOT_ALLOWED", ex.getMessage()));
+    }
+
+    @ExceptionHandler(EmailDeliveryUnavailableException.class)
+    public ResponseEntity<ApiErrorResponse> handleEmailDeliveryUnavailable(
+            EmailDeliveryUnavailableException ex, HttpServletRequest request) {
+        logWarn(request, HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_DELIVERY_UNAVAILABLE", ex);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiErrorResponse.of("EMAIL_DELIVERY_UNAVAILABLE", ex.getMessage()));
     }
 
     public ResponseEntity<ApiErrorResponse> handleNotFound(NotFoundException ex) {

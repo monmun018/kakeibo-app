@@ -9,8 +9,11 @@ import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { Skeleton } from "../../components/skeleton";
 import { extractErrorMessage } from "../../lib/api-error";
+import { navigateToLogin } from "../../lib/bff-navigation";
+import { clearQueryCache } from "../../lib/query-client";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { createPasswordFormSchema, profileFormSchema } from "../../lib/form-schemas";
+import { ReauthCancelledError, useActionReauth } from "../reauth";
 import { useUserProfile, useUpdateProfileMutation, useUpdatePasswordMutation } from "./queries";
 
 type ProfileFormValues = z.input<typeof profileFormSchema>;
@@ -36,6 +39,7 @@ function formatProfileDate(value?: string) {
 export function ProfileScreen() {
   const { t } = useI18n();
   const notification = useNotification();
+  const { run, reauthDialog } = useActionReauth();
 
   const { data: profile, isLoading: loadingProfile, error: profileQueryError } = useUserProfile();
   const updateProfileMutation = useUpdateProfileMutation();
@@ -43,6 +47,7 @@ export function ProfileScreen() {
 
   const [profileError, setProfileError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [savingPassword, setSavingPassword] = useState(false);
 
   const isSettingPassword = Boolean(profile?.googleLinked && !profile?.hasPassword);
   const profileForm = useForm<ProfileFormValues>({
@@ -75,7 +80,6 @@ export function ProfileScreen() {
     : null;
 
   const savingProfile = updateProfileMutation.isPending;
-  const savingPassword = updatePasswordMutation.isPending;
 
   const handleProfileSubmit = async (data: ProfileFormValues) => {
     setProfileError(null);
@@ -89,16 +93,20 @@ export function ProfileScreen() {
 
   const handlePasswordSubmit = async (data: PasswordFormValues) => {
     setPasswordError(null);
+    setSavingPassword(true);
     try {
-      await updatePasswordMutation.mutateAsync(
-        isSettingPassword
-          ? { newPassword: data.newPassword }
-          : { currentPassword: data.currentPassword, newPassword: data.newPassword },
-      );
-      notification.success(t("profile.status.passwordUpdated"));
+      const input = {
+        currentPassword: isSettingPassword ? undefined : data.currentPassword,
+        newPassword: data.newPassword,
+      };
+      await run((grantId) => updatePasswordMutation.mutateAsync({ input, grantId }), input.currentPassword);
       passwordForm.reset();
+      clearQueryCache();
+      navigateToLogin();
     } catch (err: unknown) {
-      setPasswordError(extractErrorMessage(err, t) || t("profile.errors.updatePassword"));
+      if (!(err instanceof ReauthCancelledError)) setPasswordError(extractErrorMessage(err, t) || t("profile.errors.updatePassword"));
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -112,6 +120,7 @@ export function ProfileScreen() {
 
   return (
     <div className="mx-auto max-w-[760px] space-y-5">
+      {reauthDialog}
       {loadError && (
         <div className="body-md rounded-[14px] border border-rose-200 bg-rose-50 px-4 py-3 text-rose-700">
           {loadError}
@@ -297,7 +306,8 @@ export function ProfileScreen() {
               </div>
             ) : null}
 
-            <div className="mt-4 flex justify-end">
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
+              <p className="body-sm mr-auto text-[var(--color-text-muted)]">{t("profile.passwordChangeSignsOut")}</p>
               <button
                 type="submit"
                 disabled={savingPassword}

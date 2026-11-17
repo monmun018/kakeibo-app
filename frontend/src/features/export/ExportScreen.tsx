@@ -7,6 +7,7 @@ import { useNotification } from "../../components/notification-provider";
 import { useSafeQueryClient } from "../../lib/query-client";
 import { listAccounts } from "../accounts";
 import { listCategories } from "../categories";
+import { ReauthCancelledError, useActionReauth } from "../reauth";
 import { createTransactionExport, downloadExportArtifact, getExportJob, listExportJobs } from "./api";
 import type { ExportFormat, ExportJob, ExportScope } from "./model";
 
@@ -50,6 +51,7 @@ function computePresetRange(preset: "this-month" | "last-month" | "last-3-months
 export function ExportScreen() {
   const notification = useNotification();
   const queryClient = useSafeQueryClient();
+  const { run, reauthDialog } = useActionReauth();
 
   // Filter form state
   const [datePreset, setDatePreset] = useState<
@@ -152,7 +154,7 @@ export function ExportScreen() {
   const handleDownload = async (job: ExportJob) => {
     try {
       setDownloadingJobId(job.jobId);
-      const blob = await downloadExportArtifact(job.jobId);
+      const blob = await run((grantId) => downloadExportArtifact(job.jobId, grantId));
       const ext = job.format === "XLSX" ? ".xlsx" : ".csv";
       const filename = `kakeibo_transactions_${job.jobId.slice(0, 8)}${ext}`;
 
@@ -166,8 +168,8 @@ export function ExportScreen() {
       window.URL.revokeObjectURL(url);
 
       notification.success("Đã tải xuống file export thành công.");
-    } catch {
-      notification.error("Không thể tải file export. Vui lòng thử lại.");
+    } catch (error) {
+      if (!(error instanceof ReauthCancelledError)) notification.error("Không thể tải file export. Vui lòng thử lại.");
     } finally {
       setDownloadingJobId(null);
     }
@@ -177,7 +179,7 @@ export function ExportScreen() {
     e.preventDefault();
     try {
       setSubmitting(true);
-      const job = await createTransactionExport({
+      const input = {
         from: from || undefined,
         to: to || undefined,
         accountId: accountId || undefined,
@@ -185,13 +187,14 @@ export function ExportScreen() {
         type: type || undefined,
         scope,
         format,
-      });
+      };
+      const job = await run((grantId) => createTransactionExport(input, grantId));
 
       setActiveJob(job);
       notification.info("Đã tạo yêu cầu xuất dữ liệu. Hệ thống đang tạo file...");
       loadHistory();
-    } catch {
-      notification.error("Không thể tạo yêu cầu xuất dữ liệu. Vui lòng thử lại.");
+    } catch (error) {
+      if (!(error instanceof ReauthCancelledError)) notification.error("Không thể tạo yêu cầu xuất dữ liệu. Vui lòng thử lại.");
     } finally {
       setSubmitting(false);
     }
@@ -206,6 +209,7 @@ export function ExportScreen() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-12">
+      {reauthDialog}
       {/* Page Header */}
       <div>
         <p className="mt-1 text-sm text-zinc-500">

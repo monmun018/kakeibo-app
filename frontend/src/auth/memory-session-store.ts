@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { TokenSet, WebSession } from "./auth-types";
+import type { ReauthGrant, TokenSet, WebSession } from "./auth-types";
 import type {
   CompleteRotationResult,
   PrepareRotationResult,
@@ -18,14 +18,20 @@ type Lock = {
 
 const systemClock: Clock = { now: () => Date.now() };
 
-const normalizeSession = (session: WebSession): WebSession => ({
-  ...session,
-  familyId: session.familyId ?? null,
-  refreshTokenGeneration: session.refreshTokenGeneration ?? 0,
-  idleExpiresAt: session.idleExpiresAt ?? session.refreshTokenExpiresAt,
-  absoluteExpiresAt: session.absoluteExpiresAt ?? session.refreshTokenExpiresAt,
-  pendingRotationId: session.pendingRotationId ?? null,
-});
+const normalizeSession = (session: WebSession): WebSession => {
+  const { rolledOver: _ignored, ...rest } = session as WebSession & { rolledOver?: unknown };
+  void _ignored;
+  return {
+    ...rest,
+    familyId: session.familyId ?? null,
+    deviceId: session.deviceId ?? null,
+    trusted: session.trusted ?? false,
+    refreshTokenGeneration: session.refreshTokenGeneration ?? 0,
+    idleExpiresAt: session.idleExpiresAt ?? session.refreshTokenExpiresAt,
+    absoluteExpiresAt: session.absoluteExpiresAt ?? session.refreshTokenExpiresAt,
+    pendingRotationId: session.pendingRotationId ?? null,
+  };
+};
 
 const cloneSession = (session: WebSession): WebSession => normalizeSession({ ...session });
 
@@ -41,6 +47,7 @@ const validateLease = (leaseMs: number): void => {
 export class MemorySessionStore implements SessionStore, RefreshLockStore {
   private readonly sessions = new Map<string, WebSession>();
   private readonly locks = new Map<string, Lock>();
+  private readonly reauthGrants = new Map<string, ReauthGrant>();
 
   constructor(private readonly clock: Clock = systemClock) {}
 
@@ -70,12 +77,15 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
       return "missing";
     }
     if (session.tokenVersion !== expectedVersion) return "version-conflict";
-    this.sessions.set(sessionId, {
-      ...session,
-      ...tokens,
-      tokenVersion: session.tokenVersion + 1,
-      pendingRotationId: null,
-    });
+    this.sessions.set(
+      sessionId,
+      normalizeSession({
+        ...session,
+        ...tokens,
+        tokenVersion: session.tokenVersion + 1,
+        pendingRotationId: null,
+      }),
+    );
     return "updated";
   }
 
@@ -108,15 +118,21 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
     if (session.tokenVersion !== expectation.expectedVersion) return "version-conflict";
     if (session.pendingRotationId !== expectation.pendingRotationId) return "pending-conflict";
     if (session.familyId !== expectation.expectedFamilyId) return "family-conflict";
-    if (expectation.expectedFamilyId !== null && tokens.familyId !== expectation.expectedFamilyId) {
+    if (!tokens.rolledOver && expectation.expectedFamilyId !== null && tokens.familyId !== expectation.expectedFamilyId) {
       return "family-conflict";
     }
-    this.sessions.set(sessionId, {
-      ...session,
-      ...tokens,
-      tokenVersion: session.tokenVersion + 1,
-      pendingRotationId: null,
-    });
+    this.sessions.set(
+      sessionId,
+      normalizeSession({
+        ...session,
+        ...tokens,
+        deviceId: tokens.deviceId ?? session.deviceId ?? null,
+        trusted: tokens.trusted ?? session.trusted ?? false,
+        lastSeenAt: tokens.idleExpiresAt > session.idleExpiresAt ? this.clock.now() : session.lastSeenAt,
+        tokenVersion: session.tokenVersion + 1,
+        pendingRotationId: null,
+      }),
+    );
     return "updated";
   }
 
@@ -136,6 +152,25 @@ export class MemorySessionStore implements SessionStore, RefreshLockStore {
 
   async delete(sessionId: string): Promise<void> {
     this.sessions.delete(sessionId);
+    const prefix = `${sessionId}:`;
+    for (const key of this.reauthGrants.keys()) {
+      if (key.startsWith(prefix)) {
+        this.reauthGrants.delete(key);
+      }
+    }
+  }
+
+  async storeReauthGrant(sessionId: string, grant: ReauthGrant): Promise<void> {
+    if (grant.expiresAt <= this.clock.now()) return;
+    this.reauthGrants.set(`${sessionId}:${grant.grantId}`, { ...grant });
+  }
+
+  async consumeReauthGrant(sessionId: string, grantId: string): Promise<ReauthGrant | null> {
+    const key = `${sessionId}:${grantId}`;
+    const grant = this.reauthGrants.get(key);
+    this.reauthGrants.delete(key);
+    if (!grant || grant.expiresAt <= this.clock.now()) return null;
+    return { ...grant };
   }
 
   async acquire(sessionId: string, owner: string, leaseMs: number): Promise<boolean> {

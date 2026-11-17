@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -16,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -43,6 +46,7 @@ public class RealtimeStreamHub {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final ObjectProvider<RealtimeSessionCustomizer> customizerProvider;
+    private final RealtimeSessionGuard sessionGuard;
     private final Supplier<SseEmitter> emitterFactory;
     private final Executor deliveryExecutor;
 
@@ -57,20 +61,34 @@ public class RealtimeStreamHub {
      * @param objectMapper Jackson mapper for thin signal serialization
      * @param clock UTC clock for fallback handshake timestamps
      * @param customizerProvider lazy provider supplying registered context session customizers
+     * @param sessionGuard batch verifier for revoked or expired streams
      */
     @Autowired
     public RealtimeStreamHub(
             RealtimeProperties properties,
             ObjectMapper objectMapper,
             Clock clock,
-            ObjectProvider<RealtimeSessionCustomizer> customizerProvider) {
+            ObjectProvider<RealtimeSessionCustomizer> customizerProvider,
+            RealtimeSessionGuard sessionGuard) {
         this(
                 properties,
                 objectMapper,
                 clock,
                 customizerProvider,
+                sessionGuard,
                 () -> new SseEmitter(properties.getEmitterTimeoutMs()),
                 Executors.newVirtualThreadPerTaskExecutor());
+    }
+
+    /**
+     * Convenience constructor without an explicit session validator for isolated test suites.
+     */
+    public RealtimeStreamHub(
+            RealtimeProperties properties,
+            ObjectMapper objectMapper,
+            Clock clock,
+            ObjectProvider<RealtimeSessionCustomizer> customizerProvider) {
+        this(properties, objectMapper, clock, customizerProvider, sessionIds -> Set.of());
     }
 
     /**
@@ -84,10 +102,33 @@ public class RealtimeStreamHub {
             ObjectProvider<RealtimeSessionCustomizer> customizerProvider,
             Supplier<SseEmitter> emitterFactory,
             Executor deliveryExecutor) {
+        this(
+                properties,
+                objectMapper,
+                clock,
+                customizerProvider,
+                sessionIds -> Set.of(),
+                emitterFactory,
+                deliveryExecutor);
+    }
+
+    /**
+     * Constructs a hub instance with explicit session guard, emitter, and executor strategies
+     * for deterministic unit tests of revocation and expiry enforcement.
+     */
+    RealtimeStreamHub(
+            RealtimeProperties properties,
+            ObjectMapper objectMapper,
+            Clock clock,
+            ObjectProvider<RealtimeSessionCustomizer> customizerProvider,
+            RealtimeSessionGuard sessionGuard,
+            Supplier<SseEmitter> emitterFactory,
+            Executor deliveryExecutor) {
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.customizerProvider = customizerProvider;
+        this.sessionGuard = Objects.requireNonNull(sessionGuard, "sessionGuard must not be null");
         this.emitterFactory =
                 Objects.requireNonNull(emitterFactory, "emitterFactory must not be null");
         this.deliveryExecutor =
@@ -103,7 +144,19 @@ public class RealtimeStreamHub {
      * @return configured {@link SseEmitter} streaming realtime frames for this subscriber
      */
     public SseEmitter createSubscription(String userId, String lastEventId) {
-        return createSubscription(userId, lastEventId, true, null);
+        return createSubscription(userId, null, lastEventId, true, null);
+    }
+
+    /**
+     * Opens a shared authenticated SSE subscription bound to a session {@code familyId} on {@code GET /events}.
+     *
+     * @param userId canonical authenticated owner identifier
+     * @param familyId session token family identifier used for ongoing validity enforcement
+     * @param lastEventId optional {@code Last-Event-ID} cursor header or query param value
+     * @return configured {@link SseEmitter} streaming realtime frames for this subscriber
+     */
+    public SseEmitter createSubscription(String userId, UUID familyId, String lastEventId) {
+        return createSubscription(userId, familyId, lastEventId, true, null);
     }
 
     /**
@@ -121,6 +174,19 @@ public class RealtimeStreamHub {
             String lastEventId,
             boolean invokeCustomizers,
             Consumer<RealtimeFrame> listener) {
+        return createSubscription(userId, null, lastEventId, invokeCustomizers, listener);
+    }
+
+    /**
+     * Opens a session-bound subscription with optional invocation of registered customizers and a
+     * local listener callback.
+     */
+    public SseEmitter createSubscription(
+            String userId,
+            UUID familyId,
+            String lastEventId,
+            boolean invokeCustomizers,
+            Consumer<RealtimeFrame> listener) {
         if (userId == null || userId.isBlank()) {
             throw new IllegalArgumentException("SSE subscriber userId must not be blank");
         }
@@ -130,12 +196,18 @@ public class RealtimeStreamHub {
         RealtimeClientSession session =
                 new RealtimeClientSession(
                         userId,
+                        familyId,
                         emitter,
                         listener,
                         Math.max(1, properties.getMaxSubscriberQueueSize()));
 
         // Step 2: Register session for live routing and lifecycle cleanup callbacks
-        activeSubscribers.computeIfAbsent(userId, k -> new CopyOnWriteArrayList<>()).add(session);
+        activeSubscribers.compute(userId, (id, sessions) -> {
+            List<RealtimeClientSession> subscribers =
+                    sessions == null ? new CopyOnWriteArrayList<>() : sessions;
+            subscribers.add(session);
+            return subscribers;
+        });
         emitter.onCompletion(() -> removeAndCloseSession(session));
         emitter.onTimeout(() -> removeAndCloseSession(session));
         emitter.onError(err -> removeAndCloseSession(session));
@@ -192,13 +264,58 @@ public class RealtimeStreamHub {
 
     /**
      * Sends periodic SSE keepalive comments without advancing replay cursors so intermediate proxies
-     * keep idle streams open and stale connections are detected promptly.
+     * keep idle streams open. A single validity check covers all family-bound streams on this replica.
      */
     @Scheduled(fixedDelayString = "${app.realtime.heartbeat-delay-ms:20000}")
     public void sendHeartbeats() {
-        for (List<RealtimeClientSession> sessions : activeSubscribers.values()) {
-            for (RealtimeClientSession session : sessions) {
+        List<RealtimeClientSession> subscribers =
+                activeSubscribers.values().stream().flatMap(List::stream).toList();
+        Set<UUID> familyIds = subscribers.stream()
+                .map(session -> session.familyId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<UUID> activeFamilyIds = findActiveSessionIds(familyIds);
+        for (RealtimeClientSession session : subscribers) {
+            if (session.familyId != null && !activeFamilyIds.contains(session.familyId)) {
+                session.close(true);
+            } else {
                 session.enqueueCommentIfIdle(HEARTBEAT_COMMENT);
+            }
+        }
+    }
+
+    private Set<UUID> findActiveSessionIds(Set<UUID> familyIds) {
+        if (familyIds.isEmpty()) {
+            return Set.of();
+        }
+        try {
+            return Objects.requireNonNull(sessionGuard.findActiveSessionIds(familyIds));
+        } catch (RuntimeException ex) {
+            log.warn(
+                    "Closing family-bound SSE streams after session batch verification failed families={} errorType={}",
+                    familyIds.size(),
+                    ex.getClass().getSimpleName());
+            return Set.of();
+        }
+    }
+
+    /**
+     * Terminates active local SSE subscriptions after session revocation commits.
+     *
+     * @param userId canonical authenticated owner identifier
+     * @param familyId revoked family, or {@code null} when all of the user's sessions were revoked
+     */
+    public void evictRevokedSubscriptions(String userId, UUID familyId) {
+        if (userId == null || userId.isBlank()) {
+            return;
+        }
+        List<RealtimeClientSession> sessions = activeSubscribers.get(userId);
+        if (sessions == null || sessions.isEmpty()) {
+            return;
+        }
+        for (RealtimeClientSession session : sessions) {
+            if (familyId == null || familyId.equals(session.familyId)) {
+                session.close(true);
             }
         }
     }
@@ -273,13 +390,10 @@ public class RealtimeStreamHub {
     }
 
     private void removeFromActiveSubscribers(String userId, RealtimeClientSession session) {
-        List<RealtimeClientSession> list = activeSubscribers.get(userId);
-        if (list != null) {
-            list.remove(session);
-            if (list.isEmpty()) {
-                activeSubscribers.remove(userId, list);
-            }
-        }
+        activeSubscribers.computeIfPresent(userId, (id, sessions) -> {
+            sessions.remove(session);
+            return sessions.isEmpty() ? null : sessions;
+        });
     }
 
     private record OutboundEntry(RealtimeFrame frame, String comment) {
@@ -298,6 +412,7 @@ public class RealtimeStreamHub {
      */
     private final class RealtimeClientSession implements RealtimeSubscriptionHandle {
         private final String userId;
+        private final UUID familyId;
         private final SseEmitter emitter;
         private final Consumer<RealtimeFrame> listener;
         private final BlockingQueue<OutboundEntry> queue;
@@ -308,10 +423,12 @@ public class RealtimeStreamHub {
 
         private RealtimeClientSession(
                 String userId,
+                UUID familyId,
                 SseEmitter emitter,
                 Consumer<RealtimeFrame> listener,
                 int maxQueueSize) {
             this.userId = userId;
+            this.familyId = familyId;
             this.emitter = emitter;
             this.listener = listener;
             this.queue = new ArrayBlockingQueue<>(maxQueueSize);

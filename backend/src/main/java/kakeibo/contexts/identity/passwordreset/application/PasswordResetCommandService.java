@@ -4,45 +4,73 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import kakeibo.contexts.identity.auth.application.PasswordHasher;
+import kakeibo.contexts.identity.auth.application.RefreshTokenRepository;
 import kakeibo.contexts.identity.passwordreset.application.PasswordResetTokenRepository.PasswordResetTokenRecord;
 import kakeibo.contexts.identity.user.domain.IdentityUser;
 import kakeibo.contexts.identity.user.domain.IdentityUserRepository;
 import kakeibo.platform.id.UuidGenerator;
+import kakeibo.platform.security.SessionRevokedEvent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Coordinates forgot-password token issuance and password-reset consumption. */
+/** Coordinates forgot-password token issuance and password-reset consumption with session revocation. */
 @Service
 public class PasswordResetCommandService {
 
     private final IdentityUserRepository users;
     private final PasswordResetTokenRepository tokens;
     private final PasswordHasher passwordHasher;
+    private final RefreshTokenRepository refreshTokens;
+    private final ApplicationEventPublisher eventPublisher;
     private final boolean exposeResetToken;
     private final Clock clock;
 
-    /** Creates the production workflow with the configured reset-token exposure behavior. */
+    /** Creates the production workflow with configured reset-token behavior and session revocation. */
     @Autowired
     public PasswordResetCommandService(
             IdentityUserRepository users,
             PasswordResetTokenRepository tokens,
             PasswordHasher passwordHasher,
+            RefreshTokenRepository refreshTokens,
+            ApplicationEventPublisher eventPublisher,
             @Value("${app.security.password-reset.expose-token:false}") boolean exposeResetToken) {
-        this(users, tokens, passwordHasher, exposeResetToken, Clock.systemUTC());
+        this(
+                users,
+                tokens,
+                passwordHasher,
+                refreshTokens,
+                eventPublisher,
+                exposeResetToken,
+                Clock.systemUTC());
     }
 
-    /** Provides a deterministic time source for expiry boundary verification. */
+    /** Legacy 5-arg test constructor retaining deterministic expiry-boundary tests. */
     PasswordResetCommandService(
             IdentityUserRepository users,
             PasswordResetTokenRepository tokens,
             PasswordHasher passwordHasher,
             boolean exposeResetToken,
             Clock clock) {
+        this(users, tokens, passwordHasher, null, null, exposeResetToken, clock);
+    }
+
+    /** Full test constructor with explicit clock, repository, and event publisher. */
+    PasswordResetCommandService(
+            IdentityUserRepository users,
+            PasswordResetTokenRepository tokens,
+            PasswordHasher passwordHasher,
+            RefreshTokenRepository refreshTokens,
+            ApplicationEventPublisher eventPublisher,
+            boolean exposeResetToken,
+            Clock clock) {
         this.users = users;
         this.tokens = tokens;
         this.passwordHasher = passwordHasher;
+        this.refreshTokens = refreshTokens;
+        this.eventPublisher = eventPublisher;
         this.exposeResetToken = exposeResetToken;
         this.clock = clock;
     }
@@ -62,7 +90,10 @@ public class PasswordResetCommandService {
         return new ForgotPasswordResult(exposeResetToken ? token : null);
     }
 
-    /** Consumes a live reset token, replaces the password hash, and marks the token used. */
+    /**
+     * Consumes a live reset token, replaces the password hash under user row lock, marks the token
+     * used, and revokes all active user sessions in the same transaction.
+     */
     @Transactional
     public void resetPassword(ResetPasswordCommand command) {
         PasswordResetTokenRecord token = findRequiredToken(command.token());
@@ -72,7 +103,7 @@ public class PasswordResetCommandService {
         }
         IdentityUser user =
                 users
-                        .findById(token.userId())
+                        .lockById(token.userId())
                         .orElseThrow(() -> new IllegalArgumentException("User not found"));
         users.save(
                 new IdentityUser(
@@ -88,6 +119,17 @@ public class PasswordResetCommandService {
         tokens.save(
                 new PasswordResetTokenRecord(
                         token.id(), token.userId(), token.token(), token.expiresAt(), true, token.createdAt()));
+        if (refreshTokens != null) {
+            refreshTokens.revokeAllUserSessions(
+                    user.id(),
+                    clock.instant(),
+                    "password_reset",
+                    null,
+                    "password_reset_revoked_all");
+        }
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new SessionRevokedEvent(user.id(), null));
+        }
     }
 
     private PasswordResetTokenRecord findRequiredToken(String rawToken) {

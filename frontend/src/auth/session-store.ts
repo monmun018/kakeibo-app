@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { TokenSet, WebSession } from "./auth-types";
+import type { ReauthGrant, TokenSet, WebSession } from "./auth-types";
 
 export type PrepareRotationResult =
   | { status: "prepared"; rotationRequestId: string }
@@ -40,6 +40,8 @@ export interface SessionStore {
   ): Promise<CompleteRotationResult>;
   touch(sessionId: string): Promise<void>;
   delete(sessionId: string): Promise<void>;
+  storeReauthGrant?(sessionId: string, grant: ReauthGrant): Promise<void>;
+  consumeReauthGrant?(sessionId: string, grantId: string): Promise<ReauthGrant | null>;
 }
 
 export interface RefreshLockStore {

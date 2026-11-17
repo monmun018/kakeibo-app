@@ -10,11 +10,19 @@ vi.mock("../auth/session-service", () => ({
   sessionService: sessionMocks,
 }));
 
+const foregroundSnapshot = vi.hoisted(() => vi.fn());
+vi.mock("../auth/token-service", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../auth/token-service")>(),
+  tokenService: { getValidAccessTokenWithSession: foregroundSnapshot },
+}));
+
+
 import { POST as login } from "../app/api/auth/login/route";
 import { POST as register } from "../app/api/auth/register/route";
 import { POST as google } from "../app/api/auth/google/route";
 import { POST as logout } from "../app/api/auth/logout/route";
-import { GET as session } from "../app/api/auth/session/route";
+import { GET as session, POST as sessionActivity } from "../app/api/auth/session/route";
+import { requireHttpsAuthOrigin } from "../auth/config";
 import { GET as sessionExpired } from "../app/api/auth/session-expired/route";
 import { GET as sessionUnavailable } from "../app/api/auth/session-unavailable/route";
 import { sessionIdFrom } from "../app/api/auth/shared";
@@ -57,6 +65,39 @@ describe("opaque-session auth Route Handlers", () => {
     sessionMocks.create.mockReset().mockResolvedValue({ sessionId: "A".repeat(43) });
     sessionMocks.read.mockReset();
     sessionMocks.delete.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("refreshes through the same-origin activity route and synchronizes the trusted cookie", async () => {
+    foregroundSnapshot.mockReset().mockResolvedValue({ trusted: true, absoluteExpiresAt: 61_000 });
+    const response = await sessionActivity(mutation("/api/auth/session", {}, {
+      Cookie: `kakeibo_session=${"A".repeat(43)}`,
+    }));
+
+    expect(foregroundSnapshot).toHaveBeenCalledWith("A".repeat(43), { purpose: "foreground" });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toMatch(/Max-Age=60/);
+    expect(response.headers.get("set-cookie")).toMatch(/Secure/i);
+    expectNoStore(response);
+  });
+
+  it("rejects cross-origin activity before the refresh flow", async () => {
+    foregroundSnapshot.mockReset();
+    const response = await sessionActivity(mutation("/api/auth/session", {}, {
+      Origin: "https://untrusted.example",
+      Cookie: `kakeibo_session=${"A".repeat(43)}`,
+    }));
+
+    expect(response.status).toBe(403);
+    expect(foregroundSnapshot).not.toHaveBeenCalled();
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("requires an exact HTTPS origin under the production cookie policy", () => {
+    const production = { AUTH_REQUIRE_HTTPS: "true" };
+    for (const origin of [undefined, "http://app.example", "https://app.example/path"]) {
+      expect(() => requireHttpsAuthOrigin({ ...production, APP_ORIGIN: origin })).toThrow(/HTTPS origin/);
+    }
+    expect(() => requireHttpsAuthOrigin({ ...production, APP_ORIGIN: "https://app.example" })).not.toThrow();
   });
 
   it.each([
@@ -115,7 +156,7 @@ describe("opaque-session auth Route Handlers", () => {
     expectNoStore(response);
   });
 
-  it("bounds Spring logout revoke while always deleting locally and expiring the cookie", async () => {
+  it("bounds Spring logout revoke and preserves the session on timeout", async () => {
     process.env.BACKEND_REQUEST_TIMEOUT_MS = "1";
     sessionMocks.read.mockResolvedValue({ ...tokenResponse, tokenVersion: 0, createdAt: 1, lastSeenAt: 1 });
     vi.spyOn(globalThis, "fetch").mockImplementation(
@@ -127,9 +168,9 @@ describe("opaque-session auth Route Handlers", () => {
     const response = await logout(
       mutation("/api/auth/logout", {}, { Cookie: `kakeibo_session=${"A".repeat(43)}` }),
     );
-    expect(response.status).toBe(204);
-    expect(sessionMocks.delete).toHaveBeenCalledWith("A".repeat(43));
-    expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+    expect(response.status).toBe(503);
+    expect(sessionMocks.delete).not.toHaveBeenCalled();
+    expect(response.headers.get("set-cookie")).toBeNull();
     expectNoStore(response);
   });
 
@@ -446,9 +487,9 @@ describe("opaque-session auth Route Handlers", () => {
     expectNoStore(response);
   });
 
-  it("revokes the stored refresh token and always removes the local session and cookie", async () => {
+  it("revokes the stored refresh token and removes the local session and cookie after backend confirmation", async () => {
     sessionMocks.read.mockResolvedValue({ ...tokenResponse, tokenVersion: 0, createdAt: 1, lastSeenAt: 1 });
-    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
     const request = mutation("/api/auth/logout", {}, { Cookie: `kakeibo_session=${"A".repeat(43)}` });
 
     const response = await logout(request);
@@ -464,15 +505,21 @@ describe("opaque-session auth Route Handlers", () => {
     expectNoStore(response);
   });
 
-  it("expires the cookie even when the local session store read fails", async () => {
-    sessionMocks.read.mockRejectedValue(new Error("redis unavailable"));
-    const request = mutation("/api/auth/logout", {}, { Cookie: `kakeibo_session=${"A".repeat(43)}` });
+  it.each(["storage", "backend"])("preserves the session when %s is unavailable during logout", async (failure) => {
+    if (failure === "storage") {
+      sessionMocks.read.mockRejectedValue(new Error("redis unavailable"));
+    } else {
+      sessionMocks.read.mockResolvedValue({ ...tokenResponse });
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
+    }
 
-    const response = await logout(request);
+    const response = await logout(mutation("/api/auth/logout", {}, {
+      Cookie: `kakeibo_session=${"A".repeat(43)}`,
+    }));
 
-    expect(sessionMocks.delete).toHaveBeenCalledWith("A".repeat(43));
-    expect(response.status).toBe(204);
-    expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+    expect(response.status).toBe(503);
+    expect(sessionMocks.delete).not.toHaveBeenCalled();
+    expect(response.headers.get("set-cookie")).toBeNull();
     expectNoStore(response);
   });
 

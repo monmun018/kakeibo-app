@@ -51,6 +51,7 @@ describe("LoginPage", () => {
     expect(view.queryByText("Minimum 6 characters.")).not.toBeInTheDocument();
     expect(view.getByRole("button", { name: /create account/i })).toBeInTheDocument();
     expect(view.getByRole("button", { name: /log in/i })).toBeInTheDocument();
+    expect(view.getByRole("checkbox", { name: "Trust this browser" })).not.toBeChecked();
     expect(view.queryByRole("link", { name: /forgot password/i })).not.toBeInTheDocument();
     expect(view.container.querySelector('a[href="#"]')).not.toBeInTheDocument();
   });
@@ -72,6 +73,7 @@ describe("LoginPage", () => {
     expect(view.getByPlaceholderText("••••••••")).toHaveAttribute("minlength", "6");
     expect(view.getByText("Minimum 6 characters.")).toBeInTheDocument();
     expect(view.getByRole("button", { name: /back to log in/i })).toBeInTheDocument();
+    expect(view.queryByRole("checkbox", { name: "Trust this browser" })).not.toBeInTheDocument();
   });
 
   it("renders the Google button when configured", async () => {
@@ -160,13 +162,14 @@ describe("LoginPage", () => {
     };
     vi.stubGlobal("fetch", fetchMock);
 
-    render(
+    const view = render(
       <I18nProvider>
         <LoginPage />
       </I18nProvider>,
     );
 
     await waitFor(() => expect(callback).toBeTypeOf("function"));
+    fireEvent.click(view.getByRole("checkbox", { name: "Trust this browser" }));
     act(() => {
       void callback?.({ credential: "google-id-token" });
     });
@@ -174,7 +177,10 @@ describe("LoginPage", () => {
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/auth/google",
-        expect.objectContaining({ credentials: "include" }),
+        expect.objectContaining({
+          credentials: "include",
+          body: JSON.stringify({ idToken: "google-id-token", locale: "en", trustedDevice: true }),
+        }),
       ),
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -282,6 +288,7 @@ describe("LoginPage", () => {
       fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "jane@example.com" } });
     } else {
       fireEvent.change(view.getByLabelText(/^email$/i), { target: { value: "jane@example.com" } });
+      fireEvent.click(view.getByRole("checkbox", { name: "Trust this browser" }));
     }
     fireEvent.change(view.getByPlaceholderText("••••••••"), { target: { value: "secret123" } });
     fireEvent.submit(view.getByPlaceholderText("••••••••").closest("form")!);
@@ -299,6 +306,12 @@ describe("LoginPage", () => {
         name: "Jane Doe",
         password: "secret123",
         locale: "en",
+      });
+    } else {
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+        email: "jane@example.com",
+        password: "secret123",
+        trustedDevice: true,
       });
     }
     expect(navigateToAuthenticatedAppMock).toHaveBeenCalledTimes(1);

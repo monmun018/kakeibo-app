@@ -1,6 +1,8 @@
 import { bffRequest } from "../../lib/bff-request";
+import { reauthHeaders } from "../reauth";
 import type {
   BaseCurrencyProfile,
+  BrowserSession,
   Profile,
   UpdateBaseCurrencyInput,
   UpdatePasswordInput,
@@ -33,5 +35,26 @@ export async function updateBaseCurrency(input: UpdateBaseCurrencyInput): Promis
   return bffRequest<BaseCurrencyProfile>("/users/me", {
     method: "PATCH",
     json: input,
+  });
+}
+
+const sessionsPath = "/users/me/sessions";
+
+export async function listBrowserSessions(signal?: AbortSignal): Promise<BrowserSession[]> {
+  const result = await bffRequest<{ sessions: BrowserSession[] }>(sessionsPath, { signal });
+  return result?.sessions ?? [];
+}
+
+export function revokeBrowserSession(deviceId: string, grantId?: string) {
+  return bffRequest<{ revokedCurrentSession: boolean }>(`${sessionsPath}/${encodeURIComponent(deviceId)}/revoke`, {
+    method: "POST",
+    headers: reauthHeaders(grantId),
+  });
+}
+
+export function revokeAllBrowserSessions(grantId?: string) {
+  return bffRequest(`${sessionsPath}/revoke-all`, {
+    method: "POST",
+    headers: reauthHeaders(grantId),
   });
 }

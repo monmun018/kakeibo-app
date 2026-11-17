@@ -37,6 +37,16 @@ public class JpaIdentityUserRepository implements IdentityUserRepository, Identi
         return users.findById(userId).map(this::toIdentityUser);
     }
 
+    @Override
+    public Optional<IdentityUser> lockById(UUID userId) {
+        return users.findByIdForUpdate(userId).map(this::toIdentityUser);
+    }
+
+    @Override
+    public Optional<IdentityUser> lockByEmail(String email) {
+        return users.findByEmailForUpdate(email).map(this::toIdentityUser);
+    }
+
     /** Maps only the identifier and base currency allowed by the cross-context directory contract. */
     @Override
     public Optional<IdentityUserView> findUserById(UUID userId) {

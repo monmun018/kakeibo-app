@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { backendFetch } = vi.hoisted(() => ({ backendFetch: vi.fn() }));
+const { backendFetch, upstreamSession } = vi.hoisted(() => ({ backendFetch: vi.fn(), upstreamSession: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>();
   return { ...actual, after: vi.fn((fn: () => void) => fn()) };
 });
-vi.mock("../backend/api-client", () => ({ backendFetch }));
+vi.mock("../backend/api-client", () => ({
+  backendFetch,
+  backendFetchWithSession: vi.fn(async (...args: unknown[]) => ({
+    response: await backendFetch(...args),
+    session: upstreamSession(),
+  })),
+}));
 
 import { JSON_BODY_LIMIT, MULTIPART_BODY_LIMIT } from "../app/api/bff/body-limits";
 import { isAllowed, mutationContentType } from "../app/api/bff/proxy-policy";
@@ -159,6 +165,7 @@ describe("business BFF allowlist", () => {
 describe("business BFF route", () => {
   beforeEach(() => {
     backendFetch.mockReset();
+    upstreamSession.mockReset();
     process.env.APP_ORIGIN = "https://app.example";
   });
 
@@ -468,6 +475,15 @@ describe("business BFF route", () => {
     const unavailable = await GET(request("accounts"), context(["accounts"]));
     expect(unavailable.status).toBe(503);
     expect(unavailable.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("leaves the session cookie to the auth route even when a trusted session has a new deadline", async () => {
+    backendFetch.mockResolvedValue(new Response(null, { status: 200 }));
+    upstreamSession.mockReturnValue({ trusted: true, absoluteExpiresAt: Date.now() + 90 * 86_400_000 });
+
+    const response = await GET(request("notifications/unread-count"), context(["notifications", "unread-count"]));
+
+    expect(response.headers.get("set-cookie")).toBeNull();
   });
 
   it("returns a private invalid-session response without issuing cookies from the proxy route", async () => {
