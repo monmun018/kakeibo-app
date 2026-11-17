@@ -156,7 +156,7 @@ describe("opaque-session auth Route Handlers", () => {
     expectNoStore(response);
   });
 
-  it("bounds Spring logout revoke while always deleting locally and expiring the cookie", async () => {
+  it("bounds Spring logout revoke and preserves the session on timeout", async () => {
     process.env.BACKEND_REQUEST_TIMEOUT_MS = "1";
     sessionMocks.read.mockResolvedValue({ ...tokenResponse, tokenVersion: 0, createdAt: 1, lastSeenAt: 1 });
     vi.spyOn(globalThis, "fetch").mockImplementation(
@@ -168,9 +168,9 @@ describe("opaque-session auth Route Handlers", () => {
     const response = await logout(
       mutation("/api/auth/logout", {}, { Cookie: `kakeibo_session=${"A".repeat(43)}` }),
     );
-    expect(response.status).toBe(204);
-    expect(sessionMocks.delete).toHaveBeenCalledWith("A".repeat(43));
-    expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+    expect(response.status).toBe(503);
+    expect(sessionMocks.delete).not.toHaveBeenCalled();
+    expect(response.headers.get("set-cookie")).toBeNull();
     expectNoStore(response);
   });
 
@@ -487,9 +487,9 @@ describe("opaque-session auth Route Handlers", () => {
     expectNoStore(response);
   });
 
-  it("revokes the stored refresh token and always removes the local session and cookie", async () => {
+  it("revokes the stored refresh token and removes the local session and cookie after backend confirmation", async () => {
     sessionMocks.read.mockResolvedValue({ ...tokenResponse, tokenVersion: 0, createdAt: 1, lastSeenAt: 1 });
-    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
     const request = mutation("/api/auth/logout", {}, { Cookie: `kakeibo_session=${"A".repeat(43)}` });
 
     const response = await logout(request);
@@ -505,15 +505,21 @@ describe("opaque-session auth Route Handlers", () => {
     expectNoStore(response);
   });
 
-  it("expires the cookie even when the local session store read fails", async () => {
-    sessionMocks.read.mockRejectedValue(new Error("redis unavailable"));
-    const request = mutation("/api/auth/logout", {}, { Cookie: `kakeibo_session=${"A".repeat(43)}` });
+  it.each(["storage", "backend"])("preserves the session when %s is unavailable during logout", async (failure) => {
+    if (failure === "storage") {
+      sessionMocks.read.mockRejectedValue(new Error("redis unavailable"));
+    } else {
+      sessionMocks.read.mockResolvedValue({ ...tokenResponse });
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
+    }
 
-    const response = await logout(request);
+    const response = await logout(mutation("/api/auth/logout", {}, {
+      Cookie: `kakeibo_session=${"A".repeat(43)}`,
+    }));
 
-    expect(sessionMocks.delete).toHaveBeenCalledWith("A".repeat(43));
-    expect(response.status).toBe(204);
-    expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+    expect(response.status).toBe(503);
+    expect(sessionMocks.delete).not.toHaveBeenCalled();
+    expect(response.headers.get("set-cookie")).toBeNull();
     expectNoStore(response);
   });
 

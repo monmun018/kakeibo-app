@@ -190,7 +190,7 @@ public record RefreshTokenFamily(
 
     /** Returns whether a new revocation transition would change family state. */
     public boolean canRevoke() {
-        return familyRevokedAt == null && deviceRevokedAt == null;
+        return deviceRevokedAt == null && (familyRevokedAt == null || successorFamilyId != null);
     }
 
     private static Instant min(Instant left, Instant right) {

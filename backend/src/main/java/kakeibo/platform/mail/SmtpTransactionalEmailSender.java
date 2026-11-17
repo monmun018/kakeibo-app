@@ -55,17 +55,21 @@ public class SmtpTransactionalEmailSender implements TransactionalEmailSender {
         if (!enabled || host.isBlank()) {
             throw new EmailDeliveryUnavailableException("Transactional email delivery is not configured");
         }
+        if (auth && (username.isBlank() || password.isBlank())) {
+            throw new EmailDeliveryUnavailableException("SMTP credentials are not configured");
+        }
         Properties props = new Properties();
         props.put("mail.smtp.host", host);
         props.put("mail.smtp.port", Integer.toString(port));
-        props.put("mail.smtp.auth", Boolean.toString(auth && !username.isBlank()));
+        props.put("mail.smtp.auth", Boolean.toString(auth));
         props.put("mail.smtp.starttls.enable", Boolean.toString(starttls));
+        props.put("mail.smtp.starttls.required", Boolean.toString(starttls));
         props.put("mail.smtp.connectiontimeout", "5000");
         props.put("mail.smtp.timeout", "5000");
         props.put("mail.smtp.writetimeout", "5000");
 
         Session session =
-                auth && !username.isBlank()
+                auth
                         ? Session.getInstance(
                                 props,
                                 new Authenticator() {

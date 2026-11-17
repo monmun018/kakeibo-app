@@ -123,6 +123,30 @@ class RefreshTokenFamilyTest {
         assertThat(revoked.canRevoke()).isFalse();
     }
 
+    @Test
+    void supersededFamilyCanStillRevokeItsDevice() {
+        var superseded =
+                new RefreshTokenFamily(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        0,
+                        NOW.plusSeconds(30),
+                        NOW.plusSeconds(30),
+                        NOW.plusSeconds(60),
+                        NOW,
+                        null,
+                        NOW,
+                        null,
+                        UUID.randomUUID(),
+                        true,
+                        Duration.ofDays(30),
+                        Duration.ofDays(90),
+                        Duration.ofDays(30));
+
+        assertThat(superseded.canRevoke()).isTrue();
+    }
+
     private static FamilyBuilder family() {
         return new FamilyBuilder();
     }
