@@ -82,7 +82,7 @@ class PasswordResetCommandServiceTest {
                         false,
                         OffsetDateTime.ofInstant(NOW.minusSeconds(30), ZoneOffset.UTC));
         when(tokens.findByToken("reset-token")).thenReturn(Optional.of(token));
-        when(users.findById(USER_ID)).thenReturn(Optional.of(user("old-hash")));
+        when(users.lockById(USER_ID)).thenReturn(Optional.of(user("old-hash")));
         when(passwordHasher.hash("new-password")).thenReturn("new-hash");
 
         service.resetPassword(new ResetPasswordCommand("reset-token", "new-password"));

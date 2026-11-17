@@ -27,16 +27,16 @@ export function NotificationBell({
         type="button"
         onClick={toggleOpen}
         aria-label={`${label}${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
-        className={`group relative inline-flex h-10 items-center justify-center rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] text-[var(--color-text-muted)] shadow-xs transition hover:border-[var(--color-border-default)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
-          collapsed ? "w-10" : "w-full gap-2.5 px-3"
+        className={`group relative inline-flex min-h-11 items-center rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] text-[var(--color-text-muted)] shadow-xs transition hover:border-[var(--color-border-default)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] ${
+          collapsed ? "w-11 justify-center gap-0 px-0" : "w-full gap-3 px-4 py-2.5"
         } ${className}`}
       >
-        <div className="relative inline-flex items-center justify-center">
-          <Bell className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-110" />
+        <div className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center">
+          <Bell className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-110" strokeWidth={1.9} />
           {unreadCount > 0 ? (
             <span
               data-testid="notification-unread-badge"
-              className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-error-500)] px-1 text-[10px] font-bold leading-none text-white shadow-sm ring-2 ring-[var(--color-surface-default)]"
+              className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-error-500)] px-1 text-[10px] font-bold leading-none text-white shadow-sm ring-2 ring-[var(--color-surface-default)]"
             >
               {unreadCount > 9 ? "9+" : unreadCount}
             </span>

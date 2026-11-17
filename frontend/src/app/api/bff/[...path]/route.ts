@@ -1,14 +1,24 @@
-import { after } from "next/server";
+import { NextResponse, after } from "next/server";
 import { backendFetch } from "../../../../backend/api-client";
+import { sessionService } from "../../../../auth/session-service";
 import { assertSameOriginMutation } from "../../security";
-import { configuredAppOrigin, privateJson, sessionIdFrom } from "../../auth/shared";
+import {
+  configuredAppOrigin,
+  expireSessionCookie,
+  privateJson,
+  sessionIdFrom,
+} from "../../auth/shared";
 import {
   JSON_BODY_LIMIT,
   MULTIPART_BODY_LIMIT,
   readBoundedBody,
   validDeclaredBodyLength,
 } from "../body-limits";
-import { isAllowed, mutationContentType } from "../proxy-policy";
+import {
+  isAllowed,
+  isPrefetchRequest,
+  mutationContentType,
+} from "../proxy-policy";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 type Handler = (request: Request, context: RouteContext) => Promise<Response>;
@@ -52,8 +62,10 @@ function safeRequestHeaders(request: Request, path: readonly string[]): Headers 
   return headers;
 }
 
-function privateResponse(upstream: Response): Response {
-  if (upstream.status === 401) return privateJson({ error: "unauthorized" }, 401);
+function privateResponse(upstream: Response, overrideBody?: BodyInit | null): NextResponse {
+  if (upstream.status === 401) {
+    return privateJson({ error: "unauthorized" }, 401);
+  }
   if (upstream.status === 502 || upstream.status === 503 || upstream.status === 504)
     return privateJson({ error: "service_unavailable" }, 503);
   const headers = new Headers({ "Cache-Control": "private, no-store" });
@@ -61,7 +73,27 @@ function privateResponse(upstream: Response): Response {
     const value = upstream.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
-  return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers });
+  return new NextResponse(overrideBody !== undefined ? overrideBody : upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers,
+  });
+}
+
+function isExportDownloadPath(path: readonly string[]): boolean {
+  return path.length === 4 && path[0] === "export" && path[1] === "jobs" && path[3] === "download";
+}
+
+function isRevokeSingleSessionPath(path: readonly string[]): boolean {
+  return path.length === 5 && path[0] === "users" && path[1] === "me" && path[2] === "sessions" && path[4] === "revoke";
+}
+
+function isRevokeAllSessionsPath(path: readonly string[]): boolean {
+  return path.length === 4 && path[0] === "users" && path[1] === "me" && path[2] === "sessions" && path[3] === "revoke-all";
+}
+
+function isChangePasswordPath(path: readonly string[]): boolean {
+  return path.length === 3 && path[0] === "users" && path[1] === "me" && path[2] === "password";
 }
 
 const handle: Handler = async (request, context) => {
@@ -69,7 +101,20 @@ const handle: Handler = async (request, context) => {
   if (!Array.isArray(path) || !isAllowed(request.method, path) || !rawPathIsSafe(request, path))
     return privateJson({ error: "not_found" }, 404);
 
-  if (request.method !== "GET") {
+  const method = request.method.toUpperCase();
+  if (isExportDownloadPath(path) && isPrefetchRequest(request)) {
+    return privateJson(
+      {
+        error: {
+          code: "PREFETCH_NOT_ALLOWED",
+          message: "Prefetch is not permitted for protected export downloads",
+        },
+      },
+      403,
+    );
+  }
+
+  if (method !== "GET" && method !== "HEAD") {
     const appOrigin = configuredAppOrigin();
     if (!appOrigin) return privateJson({ error: "service_unavailable" }, 503);
     const contentPolicy = mutationContentType(path);
@@ -85,7 +130,7 @@ const handle: Handler = async (request, context) => {
   const url = new URL(request.url);
   const backendPath = `/${path.join("/")}${url.search}`;
   let body: ArrayBuffer | undefined;
-  if (request.method !== "GET") {
+  if (method !== "GET" && method !== "HEAD") {
     const limit = mutationContentType(path) === "multipart" ? MULTIPART_BODY_LIMIT : JSON_BODY_LIMIT;
     const result = await readBoundedBody(request, limit);
     if (!result.ok)
@@ -96,16 +141,52 @@ const handle: Handler = async (request, context) => {
     body = result.body;
   }
 
+  const upstreamHeaders = safeRequestHeaders(request, path);
+  if (method !== "HEAD") {
+    const grantId = request.headers.get("x-reauth-grant")?.trim();
+    if (grantId) {
+      const grant = await sessionService.consumeReauthGrant(sessionId, grantId).catch(() => null);
+      if (grant) {
+        upstreamHeaders.set("X-Reauth-Proof", grant.proofToken);
+      }
+    }
+  }
   try {
     const upstream = await backendFetch(sessionId, backendPath, {
-      method: request.method,
-      headers: safeRequestHeaders(request, path),
+      method,
+      headers: upstreamHeaders,
       body,
     });
-    const response = privateResponse(upstream);
+
+    let responseBodyOverride: BodyInit | null | undefined;
+    let currentSessionTerminated = false;
+
+    if (upstream.ok && method === "POST") {
+      if (isRevokeAllSessionsPath(path) || isChangePasswordPath(path)) {
+        currentSessionTerminated = true;
+      } else if (isRevokeSingleSessionPath(path)) {
+        const rawText = await upstream.text();
+        responseBodyOverride = rawText;
+        try {
+          const parsed = JSON.parse(rawText) as { revokedCurrentSession?: unknown };
+          if (parsed?.revokedCurrentSession === true) {
+            currentSessionTerminated = true;
+          }
+        } catch {
+          // Non-JSON upstream response still forwarded verbatim.
+        }
+      }
+    }
+
+    const response = privateResponse(upstream, responseBodyOverride);
+    if (currentSessionTerminated) {
+      await sessionService.delete(sessionId).catch(() => undefined);
+      expireSessionCookie(response);
+    }
+
     // Defer non-critical BFF proxy logging after the response is sent to the client
     after(() => {
-      console.info(`[bff] ${request.method} /${path.join("/")} → ${upstream.status}`);
+      console.info(`[bff] ${method} /${path.join("/")} → ${upstream.status}`);
     });
     return response;
   } catch {
@@ -114,5 +195,6 @@ const handle: Handler = async (request, context) => {
 };
 
 export const GET = handle;
+export const HEAD = handle;
 export const POST = handle;
 export const PATCH = handle;

@@ -1,5 +1,6 @@
 package kakeibo.platform.realtime;
 
+import java.util.UUID;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -36,6 +37,15 @@ public class RabbitRealtimeSignalBroadcaster implements RealtimeSignalBroadcaste
     public void broadcast(String userId, RealtimeSignal signal) {
         String payloadJson =
                 objectMapper.writeValueAsString(new RealtimeSignalFanoutPayload(userId, signal));
+        rabbitTemplate.convertAndSend(properties.getFanoutExchange(), EMPTY_ROUTING_KEY, payloadJson);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void broadcastSessionRevocation(String userId, UUID sessionId) {
+        String payloadJson =
+                objectMapper.writeValueAsString(
+                        RealtimeSignalFanoutPayload.sessionRevoked(userId, sessionId));
         rabbitTemplate.convertAndSend(properties.getFanoutExchange(), EMPTY_ROUTING_KEY, payloadJson);
     }
 }

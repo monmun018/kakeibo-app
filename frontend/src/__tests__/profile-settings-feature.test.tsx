@@ -7,6 +7,7 @@ import { NotificationProvider } from "../components/notification-provider";
 import { AppShell } from "../components/app-shell";
 import { QueryProvider } from "../components/query-provider";
 import { getQueryClient } from "../lib/query-client";
+import { navigateToLogin } from "../lib/bff-navigation";
 import { ProfileScreen, profileKeys } from "../features/profile";
 import { SettingsScreen, settingsKeys } from "../features/settings";
 import ToolsLandingPage from "../app/(protected)/tools/page";
@@ -53,6 +54,11 @@ const mockProfile = {
   createdAt: "2026-01-01T00:00:00Z",
   updatedAt: "2026-08-01T00:00:00Z",
 };
+
+vi.mock("../lib/bff-navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/bff-navigation")>()),
+  navigateToLogin: vi.fn(),
+}));
 
 const mockCategories = [
   {
@@ -192,15 +198,21 @@ describe("Profile & Settings Feature Integration", () => {
       });
     });
 
-    it("submits password change through useUpdatePasswordMutation", async () => {
+    it("verifies the submitted current password before changing it and returning to login", async () => {
       const user = userEvent.setup();
       const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
         const urlStr = String(url);
-        if (urlStr.endsWith("/password") && init?.method === "POST") {
-          return new Response(JSON.stringify({ success: true }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          });
+        if (urlStr === "/api/auth/reauth/verify-password") {
+          return Response.json({ verified: true, grantId: "password-grant" });
+        }
+        if (urlStr === "/api/bff/users/me/password") {
+          if (new Headers(init?.headers).get("X-Reauth-Grant") === "password-grant") {
+            return new Response(null, { status: 204 });
+          }
+          return Response.json({ error: {
+            code: "REAUTH_REQUIRED",
+            details: { action: "CHANGE_PASSWORD", target: "users:me:password", allowedMethods: ["PASSWORD"] },
+          } }, { status: 403 });
         }
         return new Response(JSON.stringify(mockProfile), {
           status: 200,
@@ -221,17 +233,21 @@ describe("Profile & Settings Feature Integration", () => {
       await user.click(updatePwdBtn);
 
       await waitFor(() => {
+        expect(navigateToLogin).toHaveBeenCalled();
         expect(fetchMock).toHaveBeenCalledWith(
-          "/api/bff/users/me/password",
+          "/api/auth/reauth/verify-password",
           expect.objectContaining({
-            method: "POST",
             body: JSON.stringify({
+              action: "CHANGE_PASSWORD",
+              target: "users:me:password",
               currentPassword: "old-password123",
-              newPassword: "new-password123",
             }),
           }),
         );
       });
+      const updates = fetchMock.mock.calls.filter(([url]) => url === "/api/bff/users/me/password");
+      expect(updates).toHaveLength(2);
+      expect(updates[1][1]?.body).toEqual(updates[0][1]?.body);
     });
   });
 
@@ -447,14 +463,10 @@ describe("Profile & Settings Feature Integration", () => {
       expect(mockRedirect).toHaveBeenCalledWith("/tools/csv");
     });
 
-    it("renders Import PDF page and sets PageHeader title", async () => {
-      mockPathname = "/tools/import-pdf";
-      renderWithShell(<ImportPdfPage />);
-
-      await waitFor(() => {
-        const topHeader = screen.getByTestId("app-shell-top-header");
-        expect(within(topHeader).getByRole("heading", { name: "Import statement" })).toBeInTheDocument();
-      });
+    it("redirects Import PDF to its history page", () => {
+      mockRedirect.mockClear();
+      expect(() => ImportPdfPage()).toThrow("NEXT_REDIRECT");
+      expect(mockRedirect).toHaveBeenCalledWith("/tools/import-pdf/history");
     });
   });
 });

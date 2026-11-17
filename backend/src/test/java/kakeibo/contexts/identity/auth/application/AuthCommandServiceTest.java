@@ -324,7 +324,7 @@ class AuthCommandServiceTest {
     @Test
     void successfulLoginResetsNormalizedEmailBucket() {
         IdentityUser user = localUser();
-        when(identityUserRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
+        when(identityUserRepository.lockByEmail("user@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("password", user.passwordHash())).thenReturn(true);
 
         AuthResult result =
@@ -338,7 +338,7 @@ class AuthCommandServiceTest {
     @Test
     void tokenIssuanceFailureDoesNotResetLoginBucket() {
         IdentityUser user = localUser();
-        when(identityUserRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
+        when(identityUserRepository.lockByEmail("user@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("password", user.passwordHash())).thenReturn(true);
         when(refreshTokenRotationService.createFamily(user))
                 .thenThrow(new IllegalStateException("token store unavailable"));

@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -47,6 +48,7 @@ class RestoreControllerTest {
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-7000-8000-000000000701");
     private static final UUID SESSION_ID = UUID.fromString("00000000-0000-7000-8000-000000000702");
+    private static final UUID FAMILY_ID = UUID.fromString("00000000-0000-7000-8000-000000000703");
 
     @Test
     @DisplayName("POST /restore/upload accepts ZIP file and returns preview")
@@ -81,12 +83,22 @@ class RestoreControllerTest {
         RestoreController controller = new RestoreController(commands, queries);
 
         RestoreCommitResult result = new RestoreCommitResult(2, 5, 100, 2);
-        when(commands.commitRestore(USER_ID, SESSION_ID, RestoreStrategy.CLEAN_RESTORE))
+        when(commands.commitRestore(
+                        eq(USER_ID),
+                        eq(FAMILY_ID),
+                        eq(SESSION_ID),
+                        eq(RestoreStrategy.CLEAN_RESTORE),
+                        eq("proof-1"),
+                        any()))
                 .thenReturn(result);
 
         ResponseEntity<RestoreCommitResponse> response =
                 controller.commitRestore(
-                        principal(), SESSION_ID, new CommitRestoreRequest(RestoreStrategy.CLEAN_RESTORE));
+                        principal(),
+                        SESSION_ID,
+                        new CommitRestoreRequest(RestoreStrategy.CLEAN_RESTORE),
+                        "proof-1",
+                        new MockHttpServletRequest());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
@@ -197,7 +209,13 @@ class RestoreControllerTest {
         RestoreQueryService queries = mock(RestoreQueryService.class);
         MockMvc mockMvc = buildMockMvc(commands, queries);
 
-        when(commands.commitRestore(USER_ID, SESSION_ID, RestoreStrategy.CLEAN_RESTORE))
+        when(commands.commitRestore(
+                        eq(USER_ID),
+                        eq(FAMILY_ID),
+                        eq(SESSION_ID),
+                        eq(RestoreStrategy.CLEAN_RESTORE),
+                        eq("proof-1"),
+                        any()))
                 .thenThrow(
                         new RestoreTargetConflictException(
                                 RestoreTargetConflictException.CODE_DEPENDENCIES_BLOCK_CLEAN,
@@ -210,6 +228,7 @@ class RestoreControllerTest {
 
         mockMvc.perform(
                         post("/restore/sessions/{sessionId}/commit", SESSION_ID)
+                                .header("X-Reauth-Proof", "proof-1")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"strategy\":\"CLEAN_RESTORE\"}"))
                 .andExpect(status().isConflict())
@@ -230,6 +249,6 @@ class RestoreControllerTest {
     }
 
     private UserPrincipal principal() {
-        return new UserPrincipal(USER_ID, "user@example.com", "ROLE_USER");
+        return new UserPrincipal(USER_ID, "user@example.com", "ROLE_USER", FAMILY_ID);
     }
 }

@@ -1,6 +1,6 @@
 const SAFE_SEGMENT = /^[A-Za-z0-9_-]+$/;
 
-type Method = "GET" | "POST" | "PATCH";
+type Method = "GET" | "HEAD" | "POST" | "PATCH";
 
 function safePath(path: readonly string[]): boolean {
   return (
@@ -65,6 +65,17 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
 
   if (exact(path, "users", "me")) return normalizedMethod === "GET" || normalizedMethod === "PATCH";
   if (exact(path, "users", "me", "password")) return normalizedMethod === "POST";
+  if (exact(path, "users", "me", "sessions")) return normalizedMethod === "GET";
+  if (
+    path[0] === "users" &&
+    path[1] === "me" &&
+    path[2] === "sessions" &&
+    path.length === 5 &&
+    isId(path[3]) &&
+    path[4] === "revoke"
+  )
+    return normalizedMethod === "POST";
+  if (exact(path, "users", "me", "sessions", "revoke-all")) return normalizedMethod === "POST";
 
   if (exact(path, "receipts")) return normalizedMethod === "GET";
   if (exact(path, "receipts", "capabilities")) return normalizedMethod === "GET";
@@ -143,7 +154,7 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
     isId(path[2]) &&
     path[3] === "download"
   )
-    return normalizedMethod === "GET";
+    return normalizedMethod === "GET" || normalizedMethod === "HEAD";
 
   if (exact(path, "import", "csv", "presets")) return normalizedMethod === "GET";
   if (exact(path, "import", "csv", "upload")) return normalizedMethod === "POST";
@@ -249,4 +260,14 @@ export function mutationContentType(path: readonly string[]): MutationContentTyp
   )
     return "multipart";
   return "json";
+}
+
+export function isPrefetchRequest(request: Request): boolean {
+  for (const header of ["purpose", "sec-purpose", "x-purpose", "x-moz"]) {
+    const value = request.headers.get(header);
+    if (value && value.toLowerCase().includes("prefetch")) {
+      return true;
+    }
+  }
+  return false;
 }

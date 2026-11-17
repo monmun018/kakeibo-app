@@ -50,6 +50,13 @@
 - Health gate phải kiểm tra Redis `PING`, frontend readiness, và backend health trước promotion. Cảnh báo khi Redis thiếu dung lượng/persistence lỗi, tỷ lệ BFF `503` cao, refresh lỗi, hoặc redirect `401` lặp lại.
 - Thứ tự cutover là Redis, Spring backend tương thích, rồi BFF frontend. JWT cũ trong browser không được migrate; mỗi user cần đăng nhập lại một lần sau cutover.
 
+### Phiên trình duyệt tin cậy
+
+- Compose production bắt buộc `APP_ORIGIN` là HTTPS. Next.js ghi cookie opaque lúc đăng nhập và đồng bộ hạn cookie sau khi gia hạn qua luồng quản lý phiên. Spring giữ hạn phiên có thẩm quyền, đồng thời Redis đồng bộ giới hạn đó.
+- Đặt `JWT_EXP_SECONDS=900` trong môi trường Jenkins nếu đang có giá trị ghi đè từ release cũ. Mặc định phiên tin cậy hết idle sau 30 ngày và hết kỳ sau 90 ngày. Hoạt động người dùng trong 30 ngày cuối có thể cấp kỳ mới qua refresh. Polling và SSE reconnect giữ nguyên hạn.
+- Khi bật Google Sign-In, cấu hình SMTP giao dịch qua `AUTH_MAIL_*` trong môi trường runtime và kiểm tra nhận mã xác thực lại trước khi mở traffic. Dùng `.env.prod.example` để đối chiếu tên biến.
+- Khi kiểm tra rollout V48, thử đóng/mở trình duyệt, refresh đồng thời, mất phản hồi khi cấp kỳ mới và thu hồi một thiết bị đang mở SSE. Kiểm tra các phiên khác vẫn hoạt động và xác thực lại từ chối dùng lại cùng bằng chứng.
+
 ## Release maintenance cho refresh rotation
 
 - Production bắt buộc backend có `AUTH_TOKEN_ENCRYPTION_KEY` gồm đúng 32 byte ngẫu nhiên được mã hóa base64 và `AUTH_TOKEN_ENCRYPTION_KEY_VERSION` (ban đầu là `v1`). Chỉ lưu hai giá trị này trong runtime secret do Jenkins quản lý; không dùng `NEXT_PUBLIC_*`, Docker build argument, image ENV, log, shell history hoặc repository.

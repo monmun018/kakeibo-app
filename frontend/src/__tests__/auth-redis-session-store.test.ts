@@ -39,6 +39,8 @@ const session = (expiresAt: number): WebSession => ({
   pendingRotationId: null,
   createdAt: Date.now(),
   lastSeenAt: Date.now(),
+  deviceId: null,
+  trusted: false,
 });
 
 describeRedis("RedisSessionStore", () => {
@@ -196,6 +198,7 @@ describeRedis("RedisSessionStore", () => {
     expect(await store.get(sessionId)).toEqual({
       ...original,
       ...next,
+      lastSeenAt: expect.any(Number),
       tokenVersion: 4,
       pendingRotationId: null,
     });

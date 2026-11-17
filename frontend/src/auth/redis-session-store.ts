@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import type { RedisClientType } from "redis";
-import type { TokenSet, WebSession } from "./auth-types";
+import type { ReauthGrant, TokenSet, WebSession } from "./auth-types";
 import { readAuthConfig } from "./config";
 import { MemorySessionStore } from "./memory-session-store";
 import { getRedisClient } from "./redis-client";
@@ -42,6 +42,8 @@ session.refreshTokenGeneration = tokens.refreshTokenGeneration
 session.idleExpiresAt = tokens.idleExpiresAt
 session.absoluteExpiresAt = tokens.absoluteExpiresAt
 session.tokenType = tokens.tokenType
+if tokens.deviceId ~= nil and tokens.deviceId ~= cjson.null then session.deviceId = tokens.deviceId end
+if tokens.trusted ~= nil and tokens.trusted ~= cjson.null then session.trusted = tokens.trusted end
 session.tokenVersion = session.tokenVersion + 1
 session.pendingRotationId = cjson.null
 local expiry = math.min(tokens.idleExpiresAt, tokens.absoluteExpiresAt)
@@ -91,22 +93,26 @@ local currentFamily = session.familyId
 if currentFamily == nil or currentFamily == cjson.null then currentFamily = '' end
 if currentFamily ~= ARGV[3] then return 3 end
 local tokens = cjson.decode(ARGV[4])
-if ARGV[3] ~= '' and tokens.familyId ~= ARGV[3] then return 3 end
+if ARGV[3] ~= '' and not tokens.rolledOver and tokens.familyId ~= ARGV[3] then return 3 end
 session.accessToken = tokens.accessToken
 session.refreshToken = tokens.refreshToken
 session.accessTokenExpiresAt = tokens.accessTokenExpiresAt
 session.refreshTokenExpiresAt = tokens.refreshTokenExpiresAt
 session.familyId = tokens.familyId
 session.refreshTokenGeneration = tokens.refreshTokenGeneration
+local previousIdleExpiresAt = session.idleExpiresAt or session.refreshTokenExpiresAt
 session.idleExpiresAt = tokens.idleExpiresAt
 session.absoluteExpiresAt = tokens.absoluteExpiresAt
 session.tokenType = tokens.tokenType
+if tokens.deviceId ~= nil and tokens.deviceId ~= cjson.null then session.deviceId = tokens.deviceId end
+if tokens.trusted ~= nil and tokens.trusted ~= cjson.null then session.trusted = tokens.trusted end
 session.tokenVersion = session.tokenVersion + 1
 session.pendingRotationId = cjson.null
 local expiry = math.min(tokens.idleExpiresAt, tokens.absoluteExpiresAt)
 local time = redis.call('TIME')
 local redisNow = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 local now = math.max(redisNow, tonumber(ARGV[5]))
+if tokens.idleExpiresAt > previousIdleExpiresAt then session.lastSeenAt = now end
 if expiry <= now then
   redis.call('DEL', KEYS[1])
 else
@@ -159,6 +165,8 @@ const validateLease = (leaseMs: number): void => {
 const normalizeSession = (session: WebSession): WebSession => ({
   ...session,
   familyId: session.familyId ?? null,
+  deviceId: session.deviceId ?? null,
+  trusted: session.trusted ?? false,
   refreshTokenGeneration: session.refreshTokenGeneration ?? 0,
   idleExpiresAt: session.idleExpiresAt ?? session.refreshTokenExpiresAt,
   absoluteExpiresAt: session.absoluteExpiresAt ?? session.refreshTokenExpiresAt,
@@ -179,12 +187,37 @@ export class RedisSessionStore implements SessionStore, RefreshLockStore {
     return `web-session-lock:${digest(sessionId)}`;
   }
 
+  private reauthGrantKey(sessionId: string, grantId: string): string {
+    return `web-reauth:${digest(sessionId)}:${grantId}`;
+  }
+
   async create(sessionId: string, session: WebSession): Promise<void> {
     const normalized = normalizeSession(session);
     await this.client.eval(CREATE_SESSION, {
       keys: [this.sessionKey(sessionId)],
       arguments: [JSON.stringify(normalized), String(expiry(normalized)), String(Date.now())],
     });
+  }
+
+  async storeReauthGrant(sessionId: string, grant: ReauthGrant): Promise<void> {
+    if (grant.expiresAt <= Date.now()) return;
+    await this.client.set(this.reauthGrantKey(sessionId, grant.grantId), JSON.stringify(grant), {
+      PXAT: grant.expiresAt,
+    });
+  }
+
+  async consumeReauthGrant(sessionId: string, grantId: string): Promise<ReauthGrant | null> {
+    const value = await this.client.getDel(this.reauthGrantKey(sessionId, grantId));
+    if (value === null) return null;
+    try {
+      const parsed = JSON.parse(value) as ReauthGrant;
+      if (!parsed || typeof parsed.proofToken !== "string" || parsed.expiresAt <= Date.now()) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
   }
 
   async get(sessionId: string): Promise<WebSession | null> {

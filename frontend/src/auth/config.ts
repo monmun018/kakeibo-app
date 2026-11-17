@@ -1,11 +1,16 @@
 import "server-only";
 
+import { requireHttpsAuthOrigin } from "./https-origin.mjs";
+export { requireHttpsAuthOrigin } from "./https-origin.mjs";
+
 export type SessionStoreDriver = "memory" | "redis";
 
 export type AuthConfig = {
   sessionStoreDriver: SessionStoreDriver;
   redisUrl?: string;
   accessTokenRefreshSkewMs: number;
+  idleRefreshSkewMs: number;
+  trustedRolloverWindowMs: number;
   backendRequestTimeoutMs: number;
   refreshRequestTimeoutMs: number;
 };
@@ -31,6 +36,22 @@ const secondsToMilliseconds = (name: string, value: string | undefined, fallback
   return validateMilliseconds(name, seconds * 1_000);
 };
 
+const nonNegativeSecondsToMilliseconds = (
+  name: string,
+  value: string | undefined,
+  fallback: number,
+): number => {
+  const seconds = value === undefined ? fallback : Number(value);
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    throw new Error(`${name} must resolve to non-negative milliseconds`);
+  }
+  const milliseconds = seconds * 1_000;
+  if (!Number.isSafeInteger(milliseconds)) {
+    throw new Error(`${name} must resolve to safe integer milliseconds`);
+  }
+  return milliseconds;
+};
+
 const positiveMilliseconds = (name: string, value: string | undefined, fallback: number): number => {
   const milliseconds = value === undefined ? fallback : Number(value);
   return validateMilliseconds(name, milliseconds);
@@ -50,6 +71,7 @@ const validRedisUrl = (value: string | undefined): string => {
 };
 
 export function readAuthConfig(environment: AuthEnvironment = process.env): AuthConfig {
+  requireHttpsAuthOrigin(environment);
   const driver = environment.SESSION_STORE_DRIVER ?? "memory";
   if (driver !== "memory" && driver !== "redis") {
     throw new Error("SESSION_STORE_DRIVER must be either memory or redis");
@@ -67,6 +89,16 @@ export function readAuthConfig(environment: AuthEnvironment = process.env): Auth
       "ACCESS_TOKEN_REFRESH_SKEW_SECONDS",
       environment.ACCESS_TOKEN_REFRESH_SKEW_SECONDS,
       60,
+    ),
+    idleRefreshSkewMs: secondsToMilliseconds(
+      "AUTH_IDLE_REFRESH_SKEW_SECONDS",
+      environment.AUTH_IDLE_REFRESH_SKEW_SECONDS,
+      300,
+    ),
+    trustedRolloverWindowMs: nonNegativeSecondsToMilliseconds(
+      "AUTH_TRUSTED_ROLLOVER_WINDOW_SECONDS",
+      environment.AUTH_TRUSTED_ROLLOVER_WINDOW_SECONDS,
+      2_592_000,
     ),
     backendRequestTimeoutMs: positiveMilliseconds(
       "BACKEND_REQUEST_TIMEOUT_MS",

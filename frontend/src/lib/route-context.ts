@@ -30,16 +30,16 @@ export function importPdfBreadcrumb(
 ): Crumb[] {
   const base: Crumb[] = [
     { label: labels.tools, href: "/tools", icon: Wrench },
-    { label: labels.tool, href: "/tools/import-pdf", icon: FileStack },
+    {
+      label: labels.tool,
+      href: level === "history" ? undefined : "/tools/import-pdf/history",
+      icon: FileStack,
+    },
   ];
   if (level === "overview") return [...base, { label: labels.overview }];
   if (level === "start") return [...base, { label: labels.start }];
   if (level === "history") return [...base, { label: labels.history }];
-  return [
-    ...base,
-    { label: labels.history, href: "/tools/import-pdf/history" },
-    { label: labels.detail },
-  ];
+  return [...base, { label: labels.history, href: "/tools/import-pdf/history" }, { label: labels.detail }];
 }
 
 export function receiptOcrBreadcrumb(

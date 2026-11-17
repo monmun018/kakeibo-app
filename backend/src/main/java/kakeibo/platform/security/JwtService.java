@@ -22,6 +22,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class JwtService {
 
+    /** Hard ceiling for access-token lifetime (15 minutes) across all session policies. */
+    public static final long MAX_ACCESS_EXPIRATION_SECONDS = 900L;
+
     private final SecretKey secretKey;
     private final long accessExpirationSeconds;
     private final long refreshExpirationSeconds;
@@ -43,7 +46,7 @@ public class JwtService {
             String secret, long accessExpirationSeconds, long refreshExpirationSeconds, Clock clock) {
         byte[] keyBytes = sha256(secret);
         this.secretKey = Keys.hmacShaKeyFor(keyBytes);
-        this.accessExpirationSeconds = accessExpirationSeconds;
+        this.accessExpirationSeconds = Math.min(accessExpirationSeconds, MAX_ACCESS_EXPIRATION_SECONDS);
         this.refreshExpirationSeconds = refreshExpirationSeconds;
         this.clock = clock;
     }
@@ -55,15 +58,27 @@ public class JwtService {
 
     /** Issues an {@code access} JWT for the given user and role using configured access TTL. */
     public String generateAccessToken(UUID userId, String email, String role) {
-        return createToken(
-                userId,
-                email,
-                role,
-                "access",
-                null,
-                null,
-                null,
-                clock.instant().plusSeconds(accessExpirationSeconds));
+        return generateAccessToken(userId, email, role, null, null);
+    }
+
+    /** Issues an {@code access} JWT bound to a session {@code familyId}. */
+    public String generateAccessToken(UUID userId, String email, String role, UUID familyId) {
+        return generateAccessToken(userId, email, role, familyId, null);
+    }
+
+    /**
+     * Issues an {@code access} JWT bound to {@code familyId} with expiry capped at both the
+     * 15-minute access limit and {@code maxExpiresAt} (remaining session lifetime).
+     */
+    public String generateAccessToken(
+            UUID userId, String email, String role, UUID familyId, Instant maxExpiresAt) {
+        Instant now = clock.instant();
+        Instant candidateExpiry = now.plusSeconds(accessExpirationSeconds);
+        Instant effectiveExpiry =
+                maxExpiresAt != null && maxExpiresAt.isBefore(candidateExpiry)
+                        ? maxExpiresAt
+                        : candidateExpiry;
+        return createToken(userId, email, role, "access", null, familyId, null, effectiveExpiry);
     }
 
     /** Issues a {@code refresh} JWT with default {@code USER} role and unique token ID {@code jti}. */

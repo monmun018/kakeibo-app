@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { I18nProvider } from "../components/i18n-provider";
+import { BffRequestError } from "../lib/bff-request";
 import * as exportApi from "../features/export/api";
 import * as accountsApi from "../features/accounts/api";
 import * as categoriesApi from "../features/categories/api";
@@ -65,9 +67,9 @@ describe("Export Feature Screen", () => {
   });
 
   it("renders export configuration and recent export history", async () => {
-    render(<ExportScreen />);
+    render(<I18nProvider><ExportScreen /></I18nProvider>);
 
-    expect(screen.getByText("Export dữ liệu")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
     expect(screen.getByText("Cấu hình xuất dữ liệu giao dịch")).toBeInTheDocument();
     expect(screen.getByText("Lịch sử các lần xuất gần đây")).toBeInTheDocument();
 
@@ -80,7 +82,7 @@ describe("Export Feature Screen", () => {
   });
 
   it("submits transaction export request on form submit", async () => {
-    render(<ExportScreen />);
+    render(<I18nProvider><ExportScreen /></I18nProvider>);
 
     await waitFor(() => {
       expect(screen.getByText("Bắt đầu xuất dữ liệu")).toBeInTheDocument();
@@ -92,5 +94,36 @@ describe("Export Feature Screen", () => {
     await waitFor(() => {
       expect(exportApi.createTransactionExport).toHaveBeenCalled();
     });
+  });
+
+  it("verifies an emailed code to retry the same export request with a one-time grant", async () => {
+    const target = "transactions:server-normalized-filter";
+    vi.mocked(exportApi.createTransactionExport).mockRejectedValueOnce(new BffRequestError({
+      status: 403,
+      code: "REAUTH_REQUIRED",
+      details: { action: "CREATE_TRANSACTION_EXPORT", target, allowedMethods: ["EMAIL_OTP"] },
+    }));
+    const fetchMock = vi.fn(async (path: string) => path.endsWith("/send")
+      ? Response.json({ emailHint: "j***@example.com", resendAvailableAt: new Date(Date.now() + 60_000) })
+      : Response.json({ verified: true, grantId: "export-grant" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<I18nProvider><ExportScreen /></I18nProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Bắt đầu xuất dữ liệu" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm your identity" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send code" }));
+    const code = await within(dialog).findByLabelText("Verification code");
+    expect(within(dialog).getByText(/j\*\*\*@example\.com/)).toBeInTheDocument();
+    fireEvent.change(code, { target: { value: "123456" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Verify and continue" }));
+
+    await waitFor(() => expect(exportApi.createTransactionExport).toHaveBeenCalledTimes(2));
+    const [initialInput] = vi.mocked(exportApi.createTransactionExport).mock.calls[0];
+    expect(exportApi.createTransactionExport).toHaveBeenLastCalledWith(initialInput, "export-grant");
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/reauth/email/verify", expect.objectContaining({
+      body: JSON.stringify({ action: "CREATE_TRANSACTION_EXPORT", target, code: "123456" }),
+    }));
+    vi.unstubAllGlobals();
   });
 });

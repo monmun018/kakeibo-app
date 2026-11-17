@@ -95,15 +95,37 @@ app:
       shared-secret: ${BFF_SHARED_SECRET:change-me-dev-bff-secret}
     jwt:
       secret: ${JWT_SECRET:change-me-dev-secret}
-      access-expiration-seconds: ${JWT_EXP_SECONDS:3600}
+      access-expiration-seconds: ${JWT_EXP_SECONDS:900}
       refresh-expiration-seconds: ${JWT_REFRESH_EXP_SECONDS:604800}
+      legacy-without-family-until: ${JWT_LEGACY_WITHOUT_FAMILY_UNTIL:}
     refresh-token:
       encryption-key: ${AUTH_TOKEN_ENCRYPTION_KEY:c29tZS1kZXYtZW5jcnlwdGlvbi1rZXktMzItYnl0ZXM=}
       encryption-key-version: ${AUTH_TOKEN_ENCRYPTION_KEY_VERSION:v1}
       idle-expiration-seconds: ${AUTH_REFRESH_IDLE_EXP_SECONDS:86400}
       absolute-expiration-seconds: ${AUTH_REFRESH_ABSOLUTE_EXP_SECONDS:604800}
+      trusted-idle-expiration-seconds: ${AUTH_TRUSTED_IDLE_EXP_SECONDS:2592000}
+      trusted-absolute-expiration-seconds: ${AUTH_TRUSTED_ABSOLUTE_EXP_SECONDS:7776000}
+      trusted-rollover-window-seconds: ${AUTH_TRUSTED_ROLLOVER_WINDOW_SECONDS:2592000}
       replay-ttl-seconds: ${AUTH_REFRESH_REPLAY_TTL_SECONDS:120}
       cleanup-delay-ms: ${AUTH_REFRESH_REPLAY_CLEANUP_DELAY_MS:60000}
+      expired-family-retention-days: ${AUTH_EXPIRED_FAMILY_RETENTION_DAYS:7}
+      cleanup-batch-size: ${AUTH_CLEANUP_BATCH_SIZE:500}
+    trusted-device:
+      enabled: ${AUTH_TRUSTED_DEVICE_ENABLED:true}
+    reauth:
+      challenge-ttl-seconds: ${AUTH_REAUTH_CHALLENGE_TTL_SECONDS:300}
+      proof-ttl-seconds: ${AUTH_REAUTH_PROOF_TTL_SECONDS:300}
+      max-attempts: ${AUTH_REAUTH_MAX_ATTEMPTS:5}
+      resend-cooldown-seconds: ${AUTH_REAUTH_RESEND_COOLDOWN_SECONDS:60}
+    mail:
+      enabled: ${AUTH_MAIL_ENABLED:false}
+      host: ${AUTH_MAIL_HOST:}
+      port: ${AUTH_MAIL_PORT:587}
+      username: ${AUTH_MAIL_USERNAME:}
+      password: ${AUTH_MAIL_PASSWORD:}
+      from: ${AUTH_MAIL_FROM:no-reply@kakeibo.local}
+      starttls: ${AUTH_MAIL_STARTTLS:true}
+      auth: ${AUTH_MAIL_AUTH:true}
     refresh-cookie:
       max-age-seconds: ${JWT_REFRESH_EXP_SECONDS:604800}
       secure: ${AUTH_COOKIE_SECURE:false}

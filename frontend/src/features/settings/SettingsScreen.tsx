@@ -34,6 +34,7 @@ import {
 import type { Locale } from "../../i18n/translations";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { useUserSettings, useUpdateSettingsMutation, useUpdateProfileMutation } from "./queries";
+import { BrowserSessions } from "./BrowserSessions";
 import {
   useCategories,
   useCreateCategoryMutation,
@@ -404,6 +405,7 @@ export function SettingsScreen() {
           subtitle={t("settingsPage.changePasswordDescription")}
           href="/profile"
         />
+        <BrowserSessions />
         <SettingRow
           icon={<ShieldCheck className={iconClass} />}
           title={t("settingsPage.twoFactor")}

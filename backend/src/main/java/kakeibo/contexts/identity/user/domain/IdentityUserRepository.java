@@ -15,6 +15,12 @@ public interface IdentityUserRepository {
     /** Finds the Identity aggregate by its stable user identifier. */
     Optional<IdentityUser> findById(UUID userId);
 
+    /** Locks the Identity user row by ID to serialize credential updates and session issuance. */
+    Optional<IdentityUser> lockById(UUID userId);
+
+    /** Locks the Identity user row by normalized email to serialize login against credential changes. */
+    Optional<IdentityUser> lockByEmail(String email);
+
     /**
      * Persists the complete aggregate state and returns the stored representation, including any
      * generated identifier. A unique-email conflict is reported as {@link

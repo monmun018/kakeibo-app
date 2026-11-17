@@ -23,6 +23,8 @@ const session = (overrides: Partial<WebSession> = {}): WebSession => ({
   accessTokenExpiresAt: 1_200,
   refreshTokenExpiresAt: 2_000,
   familyId: "family-1",
+  deviceId: null,
+  trusted: false,
   refreshTokenGeneration: 0,
   idleExpiresAt: 2_000,
   absoluteExpiresAt: 8_000,
@@ -113,6 +115,7 @@ describe("MemorySessionStore", () => {
     expect(await store.get("sid")).toEqual({
       ...session(),
       ...tokens(),
+      lastSeenAt: 1_000,
       tokenVersion: 1,
       pendingRotationId: null,
     });

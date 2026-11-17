@@ -3,7 +3,12 @@ import "server-only";
 import { NextResponse } from "next/server";
 
 import type { TokenSet } from "../../../auth/auth-types";
-import { SESSION_COOKIE_NAME, isValidSessionId, sessionCookieOptions } from "../../../auth/cookie";
+import {
+  SESSION_COOKIE_NAME,
+  isValidSessionId,
+  remainingCookieMaxAgeSeconds,
+  sessionCookieOptions,
+} from "../../../auth/cookie";
 import { sessionService } from "../../../auth/session-service";
 import { assertSameOriginMutation } from "../security";
 import { JSON_BODY_LIMIT, readBoundedBody } from "../bff/body-limits";
@@ -11,8 +16,33 @@ import { readAuthConfig } from "../../../auth/config";
 
 type PrivateAuthResponse = TokenSet & { userId: string };
 
-const cookieOptions = () => sessionCookieOptions("production", process.env.APP_ORIGIN);
+const cookieOptions = (maxAgeSeconds?: number) =>
+  sessionCookieOptions(
+    "production",
+    process.env.APP_ORIGIN,
+    maxAgeSeconds === undefined ? undefined : { maxAgeSeconds },
+  );
 const PRIVATE_NO_STORE = "private, no-store";
+
+export function setSessionCookie(
+  response: NextResponse,
+  sessionId: string,
+  options?: { trusted?: boolean; absoluteExpiresAt?: number },
+): void {
+  const maxAgeSeconds =
+    options?.trusted && options.absoluteExpiresAt !== undefined
+      ? remainingCookieMaxAgeSeconds(options.absoluteExpiresAt)
+      : undefined;
+  response.cookies.set(SESSION_COOKIE_NAME, sessionId, cookieOptions(maxAgeSeconds));
+}
+
+export function clientIpFrom(request: Request): string {
+  return (
+    request.headers.get("x-real-ip")?.trim() ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown"
+  );
+}
 
 export function withPrivateNoStore<T extends Response>(response: T): T {
   response.headers.set("Cache-Control", PRIVATE_NO_STORE);
@@ -95,6 +125,10 @@ function privateAuthResponse(value: unknown): value is PrivateAuthResponse {
     candidate.idleExpiresAt === candidate.refreshTokenExpiresAt &&
     Number.isSafeInteger(candidate.absoluteExpiresAt) &&
     (candidate.absoluteExpiresAt as number) >= (candidate.idleExpiresAt as number) &&
+    (candidate.deviceId === undefined ||
+      candidate.deviceId === null ||
+      typeof candidate.deviceId === "string") &&
+    (candidate.trusted === undefined || typeof candidate.trusted === "boolean") &&
     candidate.tokenType === "Bearer"
   );
 }
@@ -106,11 +140,13 @@ function privateRequest(
 ): unknown {
   if (!value || typeof value !== "object") return value;
   const input = value as Record<string, unknown>;
+  const trustedField =
+    typeof input.trustedDevice === "boolean" ? { trustedDevice: input.trustedDevice } : {};
   if (operation === "login") {
-    return { email: input.email, password: input.password };
+    return { email: input.email, password: input.password, ...trustedField };
   }
   if (operation === "google") {
-    return { idToken: input.idToken, locale: input.locale };
+    return { idToken: input.idToken, locale: input.locale, ...trustedField };
   }
   const name =
     typeof input.name === "string"
@@ -129,6 +165,7 @@ function privateRequest(
     name,
     locale: input.locale,
     clientIdentifier,
+    ...trustedField,
   };
 }
 
@@ -234,11 +271,13 @@ export async function authenticate(
   let upstream: Response;
   try {
     const timeout = AbortSignal.timeout(readAuthConfig().backendRequestTimeoutMs);
+    const userAgent = request.headers.get("user-agent");
     upstream = await fetch(`${backendUrl}/internal/bff/auth/${operation}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-BFF-Secret": secret,
+        ...(userAgent ? { "User-Agent": userAgent } : {}),
       },
       body: JSON.stringify(privateRequest(request, operation, credentials)),
       signal: AbortSignal.any([request.signal, timeout]),
@@ -265,13 +304,21 @@ export async function authenticate(
 
   const { userId, ...tokens } = bootstrap;
   let sessionId: string;
+  let sessionAbsoluteExpiresAt: number;
+  let sessionTrusted: boolean;
   try {
-    ({ sessionId } = await sessionService.create(userId, tokens));
+    const created = await sessionService.create(userId, tokens);
+    sessionId = created.sessionId;
+    sessionAbsoluteExpiresAt = created.session?.absoluteExpiresAt ?? tokens.absoluteExpiresAt;
+    sessionTrusted = Boolean(created.session?.trusted ?? tokens.trusted);
   } catch {
     return privateJson({ authenticated: false }, 503);
   }
   const response = privateJson({ authenticated: true });
-  response.cookies.set(SESSION_COOKIE_NAME, sessionId, cookieOptions());
+  setSessionCookie(response, sessionId, {
+    trusted: sessionTrusted,
+    absoluteExpiresAt: sessionAbsoluteExpiresAt,
+  });
   return response;
 }
 

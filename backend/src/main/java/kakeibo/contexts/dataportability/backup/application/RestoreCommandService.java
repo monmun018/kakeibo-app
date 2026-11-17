@@ -21,6 +21,8 @@ import kakeibo.contexts.dataportability.backup.infrastructure.JsonBackupReader.P
 import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
 import kakeibo.contexts.imports.application.port.BankSourceRegistry;
 import kakeibo.platform.id.UuidGenerator;
+import kakeibo.platform.security.ReauthAction;
+import kakeibo.platform.security.ReauthVerifier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -41,6 +43,7 @@ public class RestoreCommandService {
     private final ApplicationEventPublisher eventPublisher;
     private final BankSourceRegistry sourceRegistry;
     private final BackupArchiveReferenceValidator archiveValidator;
+    private final ReauthVerifier reauthVerifier;
 
     /** Constructs the restore command service with the default archive reference validator. */
     public RestoreCommandService(
@@ -59,11 +62,11 @@ public class RestoreCommandService {
                 objectMapper,
                 eventPublisher,
                 sourceRegistry,
-                new BackupArchiveReferenceValidator());
+                new BackupArchiveReferenceValidator(),
+                null);
     }
 
-    /** Constructs the restore command service. */
-    @Autowired
+    /** Constructs the restore command service for tests specifying an archive validator. */
     public RestoreCommandService(
             RestoreSessionRepository restoreSessions,
             ExportFileStorage fileStorage,
@@ -73,6 +76,30 @@ public class RestoreCommandService {
             ApplicationEventPublisher eventPublisher,
             BankSourceRegistry sourceRegistry,
             BackupArchiveReferenceValidator archiveValidator) {
+        this(
+                restoreSessions,
+                fileStorage,
+                backupReader,
+                restoreExecutor,
+                objectMapper,
+                eventPublisher,
+                sourceRegistry,
+                archiveValidator,
+                null);
+    }
+
+    /** Constructs the production restore command service with step-up re-authentication enforcement. */
+    @Autowired
+    public RestoreCommandService(
+            RestoreSessionRepository restoreSessions,
+            ExportFileStorage fileStorage,
+            JsonBackupReader backupReader,
+            BackupRestoreExecutor restoreExecutor,
+            ObjectMapper objectMapper,
+            ApplicationEventPublisher eventPublisher,
+            BankSourceRegistry sourceRegistry,
+            BackupArchiveReferenceValidator archiveValidator,
+            ReauthVerifier reauthVerifier) {
         this.restoreSessions = restoreSessions;
         this.fileStorage = fileStorage;
         this.backupReader = backupReader;
@@ -82,6 +109,7 @@ public class RestoreCommandService {
         this.sourceRegistry = sourceRegistry;
         this.archiveValidator =
                 archiveValidator != null ? archiveValidator : new BackupArchiveReferenceValidator();
+        this.reauthVerifier = reauthVerifier;
     }
 
     /**
@@ -162,16 +190,24 @@ public class RestoreCommandService {
                 archive.manifest().checksumSha256());
     }
 
-    /**
-     * Executes the restore commitment using the selected strategy (CLEAN_RESTORE or MERGE).
-     *
-     * @param userId the user executing the restore
-     * @param sessionId the validated restore session ID
-     * @param strategy the restoration strategy to apply
-     * @return execution outcome counters
-     */
+    /** Executes database restoration without re-authentication for unit tests. */
     @Transactional
     public RestoreCommitResult commitRestore(UUID userId, UUID sessionId, RestoreStrategy strategy) {
+        return commitRestore(userId, null, sessionId, strategy, null, null);
+    }
+
+    /**
+     * Executes database restoration for the validated session after consuming a single-use step-up
+     * proof under the serialized per-user restore lock.
+     */
+    @Transactional
+    public RestoreCommitResult commitRestore(
+            UUID userId,
+            UUID familyId,
+            UUID sessionId,
+            RestoreStrategy strategy,
+            String reauthProof,
+            String correlationId) {
         if (strategy == null) {
             throw new IllegalArgumentException("Restore strategy is required");
         }
@@ -192,6 +228,16 @@ public class RestoreCommandService {
 
         if (session.filePath() == null) {
             throw new IllegalStateException("Restore payload file is missing for session: " + sessionId);
+        }
+
+        if (reauthVerifier != null) {
+            reauthVerifier.consumeProofOrRequireReauth(
+                    userId,
+                    familyId,
+                    reauthProof,
+                    ReauthAction.COMMIT_RESTORE,
+                    "restore:" + sessionId + ":" + strategy.name(),
+                    correlationId);
         }
 
         // Step 1: Open stored ZIP file, parse archive, and validate references before purge or Mongo read

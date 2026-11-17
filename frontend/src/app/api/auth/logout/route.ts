@@ -5,6 +5,7 @@ import {
   authMutationRejection,
   expireSessionCookie,
   privateAuthConfig,
+  privateJson,
   sessionIdFrom,
   withPrivateNoStore,
 } from "../shared";
@@ -17,29 +18,24 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (sessionId) {
     try {
       const current = await sessionService.read(sessionId);
-      const config = privateAuthConfig();
-      if (current && config) {
-        try {
-          await fetch(`${config.backendUrl}/internal/bff/auth/logout`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-BFF-Secret": config.secret,
-            },
-            body: JSON.stringify({ refreshToken: current.refreshToken }),
-            signal: AbortSignal.any([request.signal, AbortSignal.timeout(config.timeoutMs)]),
-          });
-        } catch {
-          // Spring logout is best effort; local logout must still complete.
-        }
+      if (current) {
+        const config = privateAuthConfig();
+        if (!config) return privateJson({ error: "service_unavailable" }, 503);
+
+        const upstream = await fetch(`${config.backendUrl}/internal/bff/auth/logout`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-BFF-Secret": config.secret,
+          },
+          body: JSON.stringify({ refreshToken: current.refreshToken }),
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(config.timeoutMs)]),
+        });
+        if (!upstream.ok) return privateJson({ error: "service_unavailable" }, 503);
+        await sessionService.delete(sessionId);
       }
     } catch {
-      // Storage failure must not prevent browser-side logout.
-    }
-    try {
-      await sessionService.delete(sessionId);
-    } catch {
-      // The cookie is still expired so the opaque identifier leaves the browser.
+      return privateJson({ error: "service_unavailable" }, 503);
     }
   }
 

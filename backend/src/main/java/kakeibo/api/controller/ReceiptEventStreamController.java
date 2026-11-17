@@ -48,6 +48,10 @@ public class ReceiptEventStreamController {
             } catch (NumberFormatException ignored) {
             }
         }
-        return streamService.createSubscription(principal.id().toString(), lastEventId);
+        if (principal.familyId() == null) {
+            return streamService.createSubscription(principal.id().toString(), lastEventId);
+        }
+        return streamService.createSubscription(
+                principal.id().toString(), principal.familyId(), lastEventId);
     }
 }

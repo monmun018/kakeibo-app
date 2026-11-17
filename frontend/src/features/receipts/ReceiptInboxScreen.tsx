@@ -8,6 +8,7 @@ import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
+import { usePageHeader } from "../../hooks/use-page-header";
 import { receiptOcrBreadcrumb } from "../../lib/route-context";
 import {
   createUploadManifest,
@@ -502,6 +503,8 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     [t],
   );
 
+  usePageHeader({ title: breadcrumbLabels.inbox }, [breadcrumbLabels.inbox]);
+
   return (
     <ProtectedShell title="Hộp nhận hóa đơn">
       <div className="max-w-6xl mx-auto px-4 py-6 space-y-6">
@@ -509,14 +512,6 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-[var(--color-text-primary)]">
-              Hộp nhận hóa đơn
-              {tabCounts.REVIEW_READY > 0 && (
-                <span className="ml-2 text-sm font-normal text-[var(--color-text-muted)]">
-                  ({tabCounts.REVIEW_READY} cần kiểm tra)
-                </span>
-              )}
-            </h1>
             <p className="mt-1 text-sm text-[var(--color-text-muted)]">
               Tiếp nhận, kiểm tra và chuyển hóa đơn thành giao dịch chi tiêu
             </p>
