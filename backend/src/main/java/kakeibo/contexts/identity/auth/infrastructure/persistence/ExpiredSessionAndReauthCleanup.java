@@ -85,7 +85,7 @@ public class ExpiredSessionAndReauthCleanup {
         int challenges = challengeRepository.deleteExpiredBatch(reauthCutoff, batchSize);
         int proofs = proofRepository.deleteExpiredBatch(reauthCutoff, batchSize);
         int families = familyRepository.deleteExpiredBatch(familyCutoff, batchSize);
-        int devices = deviceRepository.deleteOrphanedRevokedBatch(familyCutoff, batchSize);
+        int devices = deviceRepository.deleteOrphanedBatch(familyCutoff, batchSize);
 
         if (challenges > 0 || proofs > 0 || families > 0 || devices > 0) {
             log.info(

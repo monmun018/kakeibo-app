@@ -76,8 +76,8 @@ public class ReauthRateLimiter {
         return nextResendAt;
     }
 
-    /** Checks whether verification attempts for {@code userId} or {@code clientIp} are currently throttled. */
-    public synchronized void checkVerificationAllowed(UUID userId, String clientIp) {
+    /** Atomically reserves a verification attempt for the user and client IP. */
+    public synchronized void reserveVerificationAttempt(UUID userId, String clientIp) {
         Instant now = clock.instant();
         cleanupExpired(now);
 
@@ -96,14 +96,8 @@ public class ReauthRateLimiter {
         if (retryAfter > 0L) {
             throw new AuthRateLimitedException(retryAfter);
         }
-    }
-
-    /** Records a failed password or OTP verification attempt against user and IP buckets. */
-    public synchronized void recordVerificationFailure(UUID userId, String clientIp) {
-        Instant now = clock.instant();
-        cleanupExpired(now);
-        buckets.compute("fail:user:" + userId, (ignored, current) -> increment(current, now));
-        buckets.compute("fail:ip:" + digestIp(clientIp), (ignored, current) -> increment(current, now));
+        buckets.compute(userKey, (ignored, current) -> increment(current, now));
+        buckets.compute(ipKey, (ignored, current) -> increment(current, now));
     }
 
     /** Clears the user's failure counter after a successful step-up verification. */

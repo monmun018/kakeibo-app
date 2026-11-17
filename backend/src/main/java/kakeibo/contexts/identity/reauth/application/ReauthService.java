@@ -130,11 +130,10 @@ public class ReauthService implements ReauthVerifier {
             throw new ReauthMethodNotAllowedException(
                     "Password verification is unavailable for Google-only accounts");
         }
-        rateLimiter.checkVerificationAllowed(userId, clientIp);
+        rateLimiter.reserveVerificationAttempt(userId, clientIp);
         if (password == null
                 || password.isBlank()
                 || !passwordHasher.matches(password, user.passwordHash())) {
-            rateLimiter.recordVerificationFailure(userId, clientIp);
             recordEvent(userId, familyId, "reauth_failed", "invalid_password", action, correlationId);
             throw new InvalidReauthCredentialException(
                     "REAUTH_INVALID_PASSWORD", "Current password is incorrect");
@@ -212,7 +211,7 @@ public class ReauthService implements ReauthVerifier {
             throw new ReauthMethodNotAllowedException(
                     "Email challenge is reserved for accounts without a password");
         }
-        rateLimiter.checkVerificationAllowed(userId, clientIp);
+        rateLimiter.reserveVerificationAttempt(userId, clientIp);
         String normalizedTarget = normalizeTarget(action, target);
         String targetHash = ReauthTargetHasher.hashTarget(action, normalizedTarget);
 
@@ -221,7 +220,6 @@ public class ReauthService implements ReauthVerifier {
                         .lockLatestOpenChallenge(userId, familyId, action.name(), targetHash)
                         .orElseThrow(
                                 () -> {
-                                    rateLimiter.recordVerificationFailure(userId, clientIp);
                                     recordEvent(
                                             userId,
                                             familyId,
@@ -236,7 +234,6 @@ public class ReauthService implements ReauthVerifier {
 
         if (!now.isBefore(challenge.expiresAt())) {
             reauthRepository.recordFailedAttempt(challenge.id(), challenge.attemptCount(), now);
-            rateLimiter.recordVerificationFailure(userId, clientIp);
             recordEvent(userId, familyId, "reauth_failed", "challenge_expired", action, correlationId);
             throw new InvalidReauthCredentialException(
                     "REAUTH_CHALLENGE_EXPIRED", "Verification code has expired");
@@ -252,7 +249,6 @@ public class ReauthService implements ReauthVerifier {
             int nextAttempts = challenge.attemptCount() + 1;
             Instant invalidatedAt = nextAttempts >= challenge.maxAttempts() ? now : null;
             reauthRepository.recordFailedAttempt(challenge.id(), nextAttempts, invalidatedAt);
-            rateLimiter.recordVerificationFailure(userId, clientIp);
             recordEvent(
                     userId,
                     familyId,

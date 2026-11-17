@@ -47,11 +47,11 @@ public interface AuthDeviceJpaRepository extends JpaRepository<AuthDeviceEntity,
             value =
                     "DELETE FROM auth_devices WHERE id IN ("
                             + "SELECT d.id FROM auth_devices d "
-                            + "WHERE d.revoked_at IS NOT NULL AND d.revoked_at < :cutoff "
+                            + "WHERE COALESCE(d.revoked_at, d.created_at) < :cutoff "
                             + "AND NOT EXISTS (SELECT 1 FROM refresh_token_families f WHERE f.device_id = d.id) "
                             + "LIMIT :batchSize"
                             + ")",
             nativeQuery = true)
-    int deleteOrphanedRevokedBatch(
+    int deleteOrphanedBatch(
             @Param("cutoff") OffsetDateTime cutoff, @Param("batchSize") int batchSize);
 }
