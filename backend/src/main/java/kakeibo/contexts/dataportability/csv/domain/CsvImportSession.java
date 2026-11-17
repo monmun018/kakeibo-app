@@ -3,7 +3,7 @@ package kakeibo.contexts.dataportability.csv.domain;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-/** Aggregate root tracking the uploaded CSV file review, mapping, and commit lifecycle. */
+/** Aggregate root tracking the uploaded CSV file review, preset configuration, and commit lifecycle. */
 public record CsvImportSession(
         UUID id,
         UUID userId,
@@ -11,7 +11,9 @@ public record CsvImportSession(
         String fileSha256,
         String detectedEncoding,
         char detectedDelimiter,
-        String columnMappingJson,
+        String presetId,
+        Integer presetSchemaVersion,
+        String presetOptionsJson,
         String previewRowsJson,
         String rawPayloadPath,
         int totalRows,
@@ -21,6 +23,8 @@ public record CsvImportSession(
         CsvImportStatus status,
         Integer committedCount,
         Integer skippedCount,
+        int filteredCount,
+        int duplicateCount,
         String errorReportPath,
         UUID targetAccountId,
         UUID targetCategoryId,
@@ -46,14 +50,21 @@ public record CsvImportSession(
         if (status == null) {
             throw new IllegalArgumentException("Import status is required");
         }
+        presetOptionsJson =
+                presetOptionsJson == null || presetOptionsJson.isBlank() ? "{}" : presetOptionsJson;
     }
 
-    /** Updates column mapping, strategy, and fallback defaults. */
-    public CsvImportSession withMapping(
-            String newMappingJson,
+    /** Returns {@code true} when the session predates preset-based CSV imports. */
+    public boolean isLegacySession() {
+        return presetId == null || presetSchemaVersion == null;
+    }
+
+    /** Updates preset configuration, unmatched strategy, and target account/category defaults. */
+    public CsvImportSession withConfiguration(
+            String newPresetOptionsJson,
             UnmatchedFieldStrategy newStrategy,
-            UUID fallbackAccountId,
-            UUID fallbackCategoryId) {
+            UUID nextTargetAccountId,
+            UUID nextTargetCategoryId) {
         return new CsvImportSession(
                 id,
                 userId,
@@ -61,7 +72,9 @@ public record CsvImportSession(
                 fileSha256,
                 detectedEncoding,
                 detectedDelimiter,
-                newMappingJson,
+                presetId,
+                presetSchemaVersion,
+                newPresetOptionsJson,
                 previewRowsJson,
                 rawPayloadPath,
                 totalRows,
@@ -71,16 +84,24 @@ public record CsvImportSession(
                 CsvImportStatus.MAPPED,
                 committedCount,
                 skippedCount,
+                filteredCount,
+                duplicateCount,
                 errorReportPath,
-                fallbackAccountId != null ? fallbackAccountId : targetAccountId,
-                fallbackCategoryId != null ? fallbackCategoryId : targetCategoryId,
+                nextTargetAccountId,
+                nextTargetCategoryId,
                 createdAt,
                 expiresAt);
     }
 
     /** Marks the session as COMMITTED with outcome counters and error report path if any. */
     public CsvImportSession markCommitted(
-            int committed, int skipped, int valid, int errors, String generatedErrorReportPath) {
+            int committed,
+            int skipped,
+            int filtered,
+            int duplicate,
+            int valid,
+            int errors,
+            String generatedErrorReportPath) {
         return new CsvImportSession(
                 id,
                 userId,
@@ -88,7 +109,9 @@ public record CsvImportSession(
                 fileSha256,
                 detectedEncoding,
                 detectedDelimiter,
-                columnMappingJson,
+                presetId,
+                presetSchemaVersion,
+                presetOptionsJson,
                 previewRowsJson,
                 rawPayloadPath,
                 totalRows,
@@ -98,6 +121,8 @@ public record CsvImportSession(
                 CsvImportStatus.COMMITTED,
                 committed,
                 skipped,
+                filtered,
+                duplicate,
                 generatedErrorReportPath,
                 targetAccountId,
                 targetCategoryId,
@@ -114,7 +139,9 @@ public record CsvImportSession(
                 fileSha256,
                 detectedEncoding,
                 detectedDelimiter,
-                columnMappingJson,
+                presetId,
+                presetSchemaVersion,
+                presetOptionsJson,
                 previewRowsJson,
                 null,
                 totalRows,
@@ -124,6 +151,8 @@ public record CsvImportSession(
                 CsvImportStatus.EXPIRED,
                 committedCount,
                 skippedCount,
+                filteredCount,
+                duplicateCount,
                 null,
                 targetAccountId,
                 targetCategoryId,

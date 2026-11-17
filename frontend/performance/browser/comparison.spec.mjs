@@ -24,7 +24,7 @@ const routes = [
   { id: "backup", route: "/tools/backup", text: "Full Backup ZIP" },
   {
     id: "csv-import",
-    route: "/tools/import-csv",
+    route: "/tools/csv",
     selector: 'input[type="file"]',
     api: "/import/csv/history?",
   },
@@ -398,9 +398,11 @@ test("action:csv-upload-to-mapping", async ({ browser, baseURL }, info) =>
         file.setInputFiles({
           name: "fixture.csv",
           mimeType: "text/csv",
-          buffer: Buffer.from("Date,Amount,Category\n2026-10-01,1500,Food\n"),
+          buffer: Buffer.from(
+            "Date & Time,Amount Outgoing (Yen),Amount Incoming (Yen),Transaction Type,Business Name,Method,Transaction ID\n2026/10/01 09:00:00,1500,-,Payment,Cafe,PayPay Balance,TX_1\n",
+          ),
         }),
-      'document.body.innerText.includes("Ghép các cột dữ liệu từ CSV") && window.__pending === 0',
+      'document.body.innerText.includes("Cấu hình nhập PayPay CSV") && window.__pending === 0',
       "change",
     );
     await page.getByRole("button", { name: "Chọn file khác", exact: true }).click();

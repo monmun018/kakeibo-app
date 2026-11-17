@@ -110,13 +110,13 @@ export function TransactionsToolbar({
             ) : null}
           </button>
           <Link
-            href="/tools/import-csv"
-            aria-label="Import CSV"
+            href="/tools/csv"
+            aria-label="CSV"
             className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3.5 text-sm font-semibold text-[var(--color-text-base)] shadow-xs transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
-            title="Import file CSV"
+            title="CSV"
           >
             <Upload className="h-4 w-4" aria-hidden="true" />
-            {isMobile ? null : <span>Import CSV</span>}
+            {isMobile ? null : <span>CSV</span>}
           </Link>
           <Link
             href="/tools/export"

@@ -153,12 +153,26 @@ Khi góp ý về độ dễ đọc Java, reviewer và runner trỏ về một tr
 Runner đọc một unified diff và tài liệu chuẩn này để xuất báo cáo JSON mang tính **advisory** (không sửa repo, không chạy tool và không làm fail static checks khi model lỗi hoặc hết ngân sách).
 
 ### 7.1. Chạy cục bộ và kiểm thử với Fake Provider
-Từ thư mục gốc repo (máy đã `codex login --device-auth`):
+Từ thư mục gốc repo (máy đã `codex login --device-auth`), **khuyến nghị chạy theo batch 1–3 file** (`--whole-file --batch-size 1..3` hoặc `--files ... --batch-size 1..3`) để model đọc trọn vẹn ngữ cảnh file và tránh bỏ sót hunk lớn hoặc hết timeout:
 
 ```bash
 git diff origin/master...HEAD -- backend/ > /tmp/java-review.diff
 python3 tools/review_java_style.py \
   --diff /tmp/java-review.diff \
+  --whole-file \
+  --batch-size 2 \
+  --rules docs/40_standards/backend/java-coding-style.md \
+  --output /tmp/java-review-report.json \
+  --provider codex \
+  --model gpt-5.6-luna
+```
+
+Hoặc truyền danh sách file trực tiếp theo batch 1–3 file:
+
+```bash
+python3 tools/review_java_style.py \
+  --files backend/src/main/java/.../FileA.java backend/src/main/java/.../FileB.java \
+  --batch-size 2 \
   --rules docs/40_standards/backend/java-coding-style.md \
   --output /tmp/java-review-report.json \
   --provider codex \
@@ -168,8 +182,8 @@ python3 tools/review_java_style.py \
 Để kiểm thử cục bộ không gọi model, dùng `--provider fake --model fake-local` (có thể kèm `--fake-response path/to/payload.json`).
 
 ### 7.2. Cấu hình và Quy trình PR
-- Runner mặc định `--provider codex` (`codex exec -s read-only --ephemeral -c model_reasoning_effort="low"`) và `--model gpt-5.6-luna` (có thể đổi qua `JAVA_REVIEW_PROVIDER` / `JAVA_REVIEW_MODEL`).
-- Các giới hạn thực thi thực tế: `--timeout-seconds` (`JAVA_REVIEW_TIMEOUT_SECONDS=30`), `--max-input-chars` (`JAVA_REVIEW_MAX_INPUT_CHARS=40000`), `--max-findings` (`JAVA_REVIEW_MAX_FINDINGS=10`), và `--output-schema` ràng buộc cấu trúc JSON đầu ra (`codex exec` không hỗ trợ cờ giới hạn output token riêng).
+- Runner mặc định `--provider codex` (`codex exec -s read-only --ephemeral -c model_reasoning_effort="low"`) và `--model gpt-5.6-luna` (có thể đổi qua `JAVA_REVIEW_PROVIDER` / `JAVA_REVIEW_MODEL`; dùng `codex-default` để lấy model trong `~/.codex/config.toml`).
+- Các giới hạn và tham số batch mặc định: `--batch-size 1` (khuyến nghị `1–3` file/batch khi dùng `--whole-file` hoặc `--files`), `--timeout-seconds` (`JAVA_REVIEW_TIMEOUT_SECONDS=90`, mặc định `90` giây mỗi batch), `--max-input-chars` (`JAVA_REVIEW_MAX_INPUT_CHARS=40000` cho chế độ diff), `--max-findings` (`JAVA_REVIEW_MAX_FINDINGS=10`), và `--output-schema` ràng buộc cấu trúc JSON đầu ra (`codex exec` không hỗ trợ cờ giới hạn output token riêng).
 - Reviewer có thể dùng runner khi cần thêm góc nhìn về độ dễ đọc. Đưa finding có ảnh hưởng đến PR vào review, kèm file và lý do. CI chạy static checks độc lập. Với thay đổi liên quan đến dữ liệu tài chính, auth, migration hoặc concurrency, ưu tiên review hành vi và dẫn kết quả kiểm thử phù hợp.
 
 ### 7.3. Cách Đọc Báo Cáo JSON

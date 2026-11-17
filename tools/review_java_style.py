@@ -23,7 +23,7 @@ from typing import Any, Protocol
 
 ALLOWED_RULE_IDS = frozenset({"JAVA-WRAP", "JAVA-FLOW", "JAVA-NAMES", "JAVA-DOCS"})
 GENERATED_PATH_MARKERS = ("/build/", "/target/", "/generated/", "/generated-sources/")
-DEFAULT_TIMEOUT_SECONDS = 30
+DEFAULT_TIMEOUT_SECONDS = 90
 DEFAULT_MAX_INPUT_CHARS = 40000
 DEFAULT_MAX_FINDINGS = 10
 
@@ -887,7 +887,7 @@ def main(argv: list[str] | None = None) -> int:
         "--batch-size",
         type=int,
         default=1,
-        help="Number of file paths per provider call in --files/--whole-file mode.",
+        help="Number of file paths per provider call in --files/--whole-file mode (recommended: 1-3).",
     )
     parser.add_argument(
         "--repo-root",

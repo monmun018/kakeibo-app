@@ -92,6 +92,7 @@ describe("business BFF allowlist", () => {
     ["GET", ["export", "jobs"]],
     ["GET", ["export", "jobs", "id"]],
     ["GET", ["export", "jobs", "id", "download"]],
+    ["GET", ["import", "csv", "presets"]],
     ["POST", ["import", "csv", "upload"]],
     ["GET", ["import", "csv", "sessions", "id"]],
     ["PATCH", ["import", "csv", "sessions", "id"]],

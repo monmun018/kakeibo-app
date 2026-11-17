@@ -2,114 +2,153 @@ package kakeibo.contexts.dataportability.csv.application;
 
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.charset.Charset;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import kakeibo.contexts.dataportability.csv.domain.CsvColumnMapping;
+import kakeibo.contexts.dataportability.csv.domain.CsvDocument;
 import kakeibo.contexts.dataportability.csv.domain.CsvImportSession;
 import kakeibo.contexts.dataportability.csv.domain.CsvImportSessionRepository;
 import kakeibo.contexts.dataportability.csv.domain.CsvImportStatus;
+import kakeibo.contexts.dataportability.csv.domain.CsvParsedRow;
+import kakeibo.contexts.dataportability.csv.domain.CsvParsedRow.AccountCreationHint;
+import kakeibo.contexts.dataportability.csv.domain.CsvParsedRow.Outcome;
+import kakeibo.contexts.dataportability.csv.domain.CsvPresetDescriptor;
+import kakeibo.contexts.dataportability.csv.domain.CsvRawRow;
 import kakeibo.contexts.dataportability.csv.domain.UnmatchedFieldStrategy;
-import kakeibo.contexts.dataportability.csv.infrastructure.ColumnAutoDetector;
-import kakeibo.contexts.dataportability.csv.infrastructure.ColumnAutoDetector.DetectionResult;
-import kakeibo.contexts.dataportability.csv.infrastructure.CsvTransactionReader;
-import kakeibo.contexts.dataportability.csv.infrastructure.CsvTransactionReader.ParsedRow;
+import kakeibo.contexts.dataportability.csv.infrastructure.CsvDocumentReader;
 import kakeibo.contexts.dataportability.csv.infrastructure.ErrorReportCsvWriter;
+import kakeibo.contexts.dataportability.csv.infrastructure.preset.KakeiboExportCsvAdapter;
+import kakeibo.contexts.dataportability.csv.infrastructure.preset.KakeiboExportCsvAdapter.KakeiboExportCategoryRef;
+import kakeibo.contexts.dataportability.csv.infrastructure.preset.KakeiboExportCsvAdapter.KakeiboExportInspection;
+import kakeibo.contexts.dataportability.csv.infrastructure.preset.PayPayCsvAdapter;
+import kakeibo.contexts.dataportability.csv.infrastructure.preset.PayPayCsvAdapter.PayPayMethodObservation;
 import kakeibo.contexts.dataportability.shared.infrastructure.ExportFileStorage;
 import kakeibo.contexts.ledger.account.application.AccountCommandService;
 import kakeibo.contexts.ledger.account.application.AccountCommandService.CreateAccountCommand;
 import kakeibo.contexts.ledger.account.application.AccountQueryService;
+import kakeibo.contexts.ledger.account.application.AccountQueryService.AccountResult;
 import kakeibo.contexts.ledger.account.application.AccountQueryService.ListAccountsQuery;
 import kakeibo.contexts.ledger.account.domain.AccountType;
-import kakeibo.contexts.ledger.category.application.CategoryCommandService;
-import kakeibo.contexts.ledger.category.application.CategoryCommandService.CreateCategoryCommand;
 import kakeibo.contexts.ledger.category.application.CategoryQueryService;
 import kakeibo.contexts.ledger.category.application.CategoryQueryService.CategoryResult;
 import kakeibo.contexts.ledger.category.application.CategoryQueryService.ListCategoriesQuery;
-import kakeibo.contexts.ledger.transaction.application.RecordEntryCommand;
+import kakeibo.contexts.ledger.transaction.application.ImportedTransactionDuplicateChecker;
+import kakeibo.contexts.ledger.transaction.application.RecordImportedTransactionCommand;
 import kakeibo.contexts.ledger.transaction.application.RecordTransferCommand;
 import kakeibo.contexts.ledger.transaction.application.TransactionCommands;
+import kakeibo.contexts.ledger.transaction.domain.Money;
+import kakeibo.contexts.ledger.transaction.domain.PostingStatus;
+import kakeibo.contexts.ledger.transaction.domain.TransactionSource;
 import kakeibo.contexts.ledger.transaction.domain.TransactionType;
 import kakeibo.platform.id.UuidGenerator;
+import kakeibo.sharedkernel.application.ConflictException;
 import kakeibo.sharedkernel.application.NotFoundException;
 import kakeibo.sharedkernel.domain.CategoryType;
 import kakeibo.sharedkernel.domain.Currency;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-/** Application service orchestrating CSV file upload, preview, mapping, and ledger commit. */
+/**
+ * Application service orchestrating preset-based CSV file upload, inspection, configuration, and
+ * transactional Ledger commit.
+ */
 @Service
 public class CsvImportCommandService {
 
     private static final int DEFAULT_TTL_HOURS = 24;
-    private static final int DEFAULT_CATEGORY_SORT_ORDER = 0;
-    private static final String DEFAULT_CATEGORY_ICON = "dots";
-    private static final String DEFAULT_CATEGORY_COLOR = "#9ca3af";
+    private static final int MAX_PREVIEW_ROWS = 10;
+    private static final String PAYPAY_COMMIT_LOCK_NAMESPACE = "paypay-csv-commit";
+    private static final String DEFAULT_EWALLET_ICON = "wallet";
+    private static final String DEFAULT_EWALLET_COLOR = "#ef4444";
+    private static final String DEFAULT_CARD_ICON = "credit-card";
+    private static final String DEFAULT_CARD_COLOR = "#0ea5e9";
 
     private final CsvImportSessionRepository importSessions;
     private final ExportFileStorage fileStorage;
-    private final ColumnAutoDetector columnAutoDetector;
-    private final CsvTransactionReader csvReader;
+    private final CsvDocumentReader documentReader;
+    private final CsvPresetRegistry presetRegistry;
+    private final PayPayCsvAdapter payPayAdapter;
+    private final KakeiboExportCsvAdapter kakeiboExportAdapter;
     private final ErrorReportCsvWriter errorReportWriter;
     private final AccountQueryService accountQueries;
     private final AccountCommandService accountCommands;
     private final CategoryQueryService categoryQueries;
-    private final CategoryCommandService categoryCommands;
+    private final ImportedTransactionDuplicateChecker duplicateChecker;
     private final TransactionCommands transactionCommands;
     private final ObjectMapper objectMapper;
 
-    /** Constructs the CSV import command boundary. */
+    /** Constructs the preset-based CSV import command boundary. */
     public CsvImportCommandService(
             CsvImportSessionRepository importSessions,
             ExportFileStorage fileStorage,
-            ColumnAutoDetector columnAutoDetector,
-            CsvTransactionReader csvReader,
+            CsvDocumentReader documentReader,
+            CsvPresetRegistry presetRegistry,
+            PayPayCsvAdapter payPayAdapter,
+            KakeiboExportCsvAdapter kakeiboExportAdapter,
             ErrorReportCsvWriter errorReportWriter,
             AccountQueryService accountQueries,
             AccountCommandService accountCommands,
             CategoryQueryService categoryQueries,
-            CategoryCommandService categoryCommands,
+            ImportedTransactionDuplicateChecker duplicateChecker,
             TransactionCommands transactionCommands,
             ObjectMapper objectMapper) {
         this.importSessions = importSessions;
         this.fileStorage = fileStorage;
-        this.columnAutoDetector = columnAutoDetector;
-        this.csvReader = csvReader;
+        this.documentReader = documentReader;
+        this.presetRegistry = presetRegistry;
+        this.payPayAdapter = payPayAdapter;
+        this.kakeiboExportAdapter = kakeiboExportAdapter;
         this.errorReportWriter = errorReportWriter;
         this.accountQueries = accountQueries;
         this.accountCommands = accountCommands;
         this.categoryQueries = categoryQueries;
-        this.categoryCommands = categoryCommands;
+        this.duplicateChecker = duplicateChecker;
         this.transactionCommands = transactionCommands;
         this.objectMapper = objectMapper;
     }
 
+    /** Lists all registered CSV presets eligible for upload. */
+    public List<CsvPresetDescriptor> listPresets() {
+        return presetRegistry.listDescriptors();
+    }
+
     /**
-     * Uploads raw CSV bytes, detects encoding and delimiters, suggests mappings, and creates a
-     * preview session.
+     * Reads and matches an uploaded CSV file against registered presets, persists the raw payload,
+     * and creates an initial preview session.
      */
     @Transactional
-    public UploadPreviewResult uploadAndPreview(UUID userId, String filename, byte[] fileBytes) {
+    public UploadPreviewResult uploadAndPreview(
+            UUID userId, String filename, byte[] fileBytes, String requestedPresetId) {
         if (fileBytes == null || fileBytes.length == 0) {
-            throw new IllegalArgumentException("File content cannot be empty");
+            throw CsvPresetException.malformedFile("Uploaded CSV file is empty.");
         }
 
+        // Step 1: Parse CSV structure and match a registered preset before opening a session
+        CsvDocument document = documentReader.read(fileBytes);
+        CsvPresetAdapter adapter =
+                presetRegistry.resolveForUpload(document.headers(), requestedPresetId);
+        CsvPresetDescriptor descriptor = adapter.descriptor();
+
+        // Step 2: Persist raw CSV bytes and create the import session aggregate
         UUID sessionId = UuidGenerator.nextUuid();
         String sha256 = computeSha256(fileBytes);
-
-        // Step 1: Detect encoding, delimiter, headers, sample rows, and suggested mappings
-        DetectionResult detection = columnAutoDetector.detect(fileBytes);
-
-        // Step 2: Persist raw payload bytes for subsequent commit execution
         Path rawPath = fileStorage.resolvePath(sessionId, "payload.csv");
         try (OutputStream os = fileStorage.openOutputStream(rawPath)) {
             os.write(fileBytes);
@@ -117,29 +156,33 @@ public class CsvImportCommandService {
             throw new IllegalStateException("Failed to persist uploaded CSV payload", ex);
         }
 
-        // Step 3: Create and save the CsvImportSession aggregate
+        List<List<String>> previewRows =
+                document.rows().stream().limit(MAX_PREVIEW_ROWS).map(CsvRawRow::cells).toList();
+        Map<String, Object> defaultOptions = adapter.validateOptions(Map.of());
+        Map<String, Object> presetMetadata = buildPresetMetadata(userId, descriptor.presetId(), document);
+
         OffsetDateTime now = OffsetDateTime.now();
         OffsetDateTime expiresAt = now.plusHours(DEFAULT_TTL_HOURS);
-
-        String mappingJson = serializeMapping(detection.suggestedMapping());
-        String previewJson = serializeJson(detection.previewRows());
-
         CsvImportSession session =
                 new CsvImportSession(
                         sessionId,
                         userId,
                         filename != null ? filename : "imported.csv",
                         sha256,
-                        detection.encoding(),
-                        detection.delimiter(),
-                        mappingJson,
-                        previewJson,
+                        StandardCharsets.UTF_8.name(),
+                        ',',
+                        descriptor.presetId(),
+                        descriptor.schemaVersion(),
+                        serializeJson(defaultOptions),
+                        serializeJson(previewRows),
                         rawPath.toString(),
-                        detection.estimatedTotalRows(),
+                        document.rows().size(),
                         null,
                         null,
                         UnmatchedFieldStrategy.STRICT,
                         CsvImportStatus.PREVIEWING,
+                        0,
+                        0,
                         0,
                         0,
                         null,
@@ -152,107 +195,975 @@ public class CsvImportCommandService {
 
         return new UploadPreviewResult(
                 sessionId,
-                detection.encoding(),
-                String.valueOf(detection.delimiter()),
-                detection.headers(),
-                detection.suggestedMapping(),
-                detection.previewRows(),
-                detection.estimatedTotalRows());
+                descriptor.presetId(),
+                descriptor.schemaVersion(),
+                descriptor.label(),
+                StandardCharsets.UTF_8.name(),
+                ",",
+                document.headers(),
+                previewRows,
+                document.rows().size(),
+                defaultOptions,
+                presetMetadata);
     }
 
-    /** Updates column mapping, unmatched strategy, and fallback default account/category. */
+    /**
+     * Validates and saves preset configuration on a pending session before commit.
+     *
+     * <p>Rejects legacy pending sessions with {@link CsvSessionReuploadRequiredException} (HTTP 409)
+     * and returns {@link CsvConfigurationException} (HTTP 400) with unresolved/invalid reference
+     * details so the user can correct selections in Step 2.
+     */
     @Transactional
-    public CsvImportSession updateMapping(
+    public CsvImportSession configureSession(
             UUID userId,
             UUID sessionId,
-            CsvColumnMapping mapping,
+            Map<String, Object> rawOptions,
             UnmatchedFieldStrategy strategy,
-            UUID fallbackAccountId,
-            UUID fallbackCategoryId) {
-
+            UUID targetAccountId) {
+        // Step 1: Lock and validate session lifecycle state
         CsvImportSession session =
                 importSessions
-                        .findByIdAndUserId(sessionId, userId)
+                        .findByIdAndUserIdForUpdate(sessionId, userId)
                         .orElseThrow(() -> new NotFoundException("Import session not found"));
+        requireMutablePresetSession(session);
 
-        if (session.status() == CsvImportStatus.COMMITTED) {
-            throw new IllegalStateException("Session is already committed");
+        CsvPresetAdapter adapter =
+                presetRegistry.requireForSession(session.presetId(), session.presetSchemaVersion());
+        UnmatchedFieldStrategy resolvedStrategy =
+                strategy != null ? strategy : UnmatchedFieldStrategy.STRICT;
+
+        // Step 2: Validate structural options and inspect file against live user accounts/categories
+        Map<String, Object> normalizedOptions = adapter.validateOptions(rawOptions);
+        byte[] fileBytes = loadRawPayload(sessionId, session.rawPayloadPath());
+        CsvDocument document = documentReader.read(fileBytes);
+
+        UUID persistedTargetAccountId = null;
+        if (PayPayCsvAdapter.PRESET_ID.equals(session.presetId())) {
+            persistedTargetAccountId =
+                    validatePayPayConfiguration(
+                            userId,
+                            document,
+                            normalizedOptions,
+                            resolvedStrategy,
+                            targetAccountId);
+        } else if (KakeiboExportCsvAdapter.PRESET_ID.equals(session.presetId())) {
+            validateKakeiboExportConfiguration(userId, document, normalizedOptions);
         }
 
-        String mappingJson = serializeMapping(mapping);
+        // Step 3: Persist validated configuration and transition session to MAPPED
         CsvImportSession updated =
-                session.withMapping(mappingJson, strategy, fallbackAccountId, fallbackCategoryId);
-
+                session.withConfiguration(
+                        serializeJson(normalizedOptions),
+                        resolvedStrategy,
+                        persistedTargetAccountId,
+                        null);
         return importSessions.save(updated);
     }
 
     /**
-     * Parses the uploaded CSV payload, records valid rows in Ledger transactions within a single
-     * transaction, and collects row-level failures into an optional error report.
+     * Executes the preset CSV import inside a single serialized {@code READ COMMITTED} transaction.
      *
-     * <p>When {@code unmatchedStrategy} is {@code AUTO_CREATE}, missing accounts and categories are
-     * created via {@link AccountCommandService#createAccount} and {@link CategoryCommandService} and
-     * exceptions from reference creation or payload reading propagate and roll back the session
-     * transaction. Failures thrown while recording individual Ledger entries or transfers are caught
-     * and recorded in {@code invalidRows}. Generating {@code error_report.csv} is best effort: if
-     * writing the report fails, commit completion proceeds with {@code hasErrorReport=false}.
+     * <p>Row-level parse and identity errors are isolated into the optional error report, and failure
+     * to persist the error report still allows the commit to succeed with {@code
+     * errorReportAvailable = false}. Any session-state error ({@link
+     * CsvSessionReuploadRequiredException}), invalid reference/option configuration ({@link
+     * CsvConfigurationException}), or unexpected Ledger write failure propagates and rolls back the
+     * entire transaction, including any auto-created accounts and session status changes.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CommitResult commitImport(UUID userId, UUID sessionId) {
+        // Step 1: Serialize per-user commits before locking the session row or querying duplicate keys
+        importSessions.acquireUserCommitLock(userId, PAYPAY_COMMIT_LOCK_NAMESPACE);
+
         CsvImportSession session =
                 importSessions
-                        .findByIdAndUserId(sessionId, userId)
+                        .findByIdAndUserIdForUpdate(sessionId, userId)
                         .orElseThrow(() -> new NotFoundException("Import session not found"));
+        requireMutablePresetSession(session);
 
-        if (session.status() == CsvImportStatus.COMMITTED) {
-            throw new IllegalStateException("Import session is already committed");
-        }
+        CsvPresetAdapter adapter =
+                presetRegistry.requireForSession(session.presetId(), session.presetSchemaVersion());
+        Map<String, Object> normalizedOptions =
+                adapter.validateOptions(deserializeMap(session.presetOptionsJson()));
 
-        // Step 1: Read and parse uploaded CSV payload
+        // Step 2: Load and parse raw CSV records using the session's bound preset adapter
         byte[] fileBytes = loadRawPayload(sessionId, session.rawPayloadPath());
-        CsvColumnMapping mapping = deserializeMapping(session.columnMappingJson());
-        Charset charset = Charset.forName(session.detectedEncoding());
-        List<ParsedRow> allRows =
-                csvReader.parse(
-                        fileBytes, charset, session.detectedDelimiter(), mapping, columnAutoDetector);
-
-        // Step 2: Load existing accounts and categories for name resolution
-        Map<String, UUID> accountsByName = loadAccountsByName(userId);
-        Map<String, UUID> categoriesByName = loadCategoriesByName(userId);
-        UUID fallbackAccount = session.targetAccountId();
-        if (fallbackAccount == null && !accountsByName.isEmpty()) {
-            fallbackAccount = accountsByName.values().iterator().next();
+        CsvDocument document = documentReader.read(fileBytes);
+        List<CsvParsedRow> parsedRows = new ArrayList<>(document.rows().size());
+        for (CsvRawRow row : document.rows()) {
+            parsedRows.add(adapter.parse(row, document.headers(), normalizedOptions));
         }
 
-        // Step 3: Resolve references, record valid rows in Ledger, and collect rejected rows
-        List<ParsedRow> validRows = new ArrayList<>();
-        List<ParsedRow> invalidRows = new ArrayList<>();
-        for (ParsedRow row : allRows) {
-            commitSingleRow(
-                    userId,
-                    sessionId,
-                    session,
-                    row,
-                    accountsByName,
-                    categoriesByName,
-                    fallbackAccount,
-                    validRows,
-                    invalidRows);
+        // Step 3: Delegate preset-specific deduplication, account resolution, and Ledger recording
+        CommitOutcome outcome;
+        if (PayPayCsvAdapter.PRESET_ID.equals(session.presetId())) {
+            outcome = commitPayPay(userId, session, parsedRows, normalizedOptions);
+        } else if (KakeiboExportCsvAdapter.PRESET_ID.equals(session.presetId())) {
+            outcome = commitKakeiboExport(userId, session, parsedRows, normalizedOptions);
+        } else {
+            throw new CsvSessionReuploadRequiredException(
+                    "Unsupported session preset: " + session.presetId());
         }
 
-        // Step 4: Write error report if needed and finalize session state
-        String errorReportPath = writeErrorReportIfNeeded(sessionId, invalidRows);
+        // Step 4: Sort error rows by file order, write optional error report, and finalize session
+        List<CsvParsedRow> sortedInvalid =
+                outcome.invalidRows().stream()
+                        .sorted(Comparator.comparingInt(CsvParsedRow::rowNumber))
+                        .toList();
+        String errorReportPath = writeErrorReportIfNeeded(sessionId, sortedInvalid);
+
+        int skippedTotal = sortedInvalid.size() + outcome.filteredCount() + outcome.duplicateCount();
         CsvImportSession completed =
                 session.markCommitted(
-                        validRows.size(),
-                        invalidRows.size(),
-                        validRows.size(),
-                        invalidRows.size(),
+                        outcome.importedCount(),
+                        skippedTotal,
+                        outcome.filteredCount(),
+                        outcome.duplicateCount(),
+                        outcome.importedCount(),
+                        sortedInvalid.size(),
                         errorReportPath);
         importSessions.save(completed);
 
         return new CommitResult(
-                sessionId, validRows.size(), invalidRows.size(), errorReportPath != null);
+                sessionId,
+                outcome.importedCount(),
+                sortedInvalid.size(),
+                outcome.filteredCount(),
+                outcome.duplicateCount(),
+                errorReportPath != null);
+    }
+
+    /**
+     * Builds best-effort preset configuration inspection metadata for an existing session.
+     *
+     * <p>Returns an empty map when the session is legacy, already {@code COMMITTED} or {@code
+     * EXPIRED}, lacks a stored payload path, or when payload loading/inspection fails.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> inspectSessionMetadata(CsvImportSession session) {
+        if (session.isLegacySession()
+                || session.status() == CsvImportStatus.COMMITTED
+                || session.status() == CsvImportStatus.EXPIRED
+                || session.rawPayloadPath() == null) {
+            return Map.of();
+        }
+        try {
+            byte[] fileBytes = loadRawPayload(session.id(), session.rawPayloadPath());
+            CsvDocument document = documentReader.read(fileBytes);
+            return buildPresetMetadata(session.userId(), session.presetId(), document);
+        } catch (Exception ex) {
+            return Map.of();
+        }
+    }
+
+    private void requireMutablePresetSession(CsvImportSession session) {
+        if (session.isLegacySession()) {
+            throw new CsvSessionReuploadRequiredException(
+                    "Phiên CSV cũ không còn tương thích. Vui lòng tải lại file CSV để nhận diện preset.");
+        }
+        if (session.status() == CsvImportStatus.COMMITTED) {
+            throw new ConflictException("Import session is already committed");
+        }
+        if (session.status() == CsvImportStatus.EXPIRED) {
+            throw new CsvSessionReuploadRequiredException(
+                    "Phiên nhập CSV đã hết hạn. Vui lòng tải lại file CSV.");
+        }
+    }
+
+    private UUID validatePayPayConfiguration(
+            UUID userId,
+            CsvDocument document,
+            Map<String, Object> options,
+            UnmatchedFieldStrategy strategy,
+            UUID targetAccountId) {
+        String accountMode = String.valueOf(options.get("accountMode"));
+        Map<UUID, AccountResult> activeAccountsById = loadActiveAccountsById(userId);
+
+        if (PayPayCsvAdapter.ACCOUNT_MODE_SINGLE.equals(accountMode)) {
+            if (targetAccountId == null) {
+                throw new CsvConfigurationException(
+                        "CSV_INVALID_CONFIGURATION",
+                        "Vui lòng chọn một tài khoản JPY cho chế độ một tài khoản.",
+                        Map.of("missingTargetAccount", true));
+            }
+            AccountResult account = requireActiveJpyAccount(activeAccountsById, targetAccountId, "targetAccount");
+            return account.id();
+        }
+
+        // BY_METHOD mode: inspect all non-filtered valid candidate rows in the file
+        @SuppressWarnings("unchecked")
+        Map<String, String> methodAccountIds =
+                (Map<String, String>) options.getOrDefault("methodAccountIds", Map.of());
+
+        Map<String, MethodTargetRequirement> requiredMethods = new LinkedHashMap<>();
+        for (CsvRawRow row : document.rows()) {
+            CsvParsedRow parsed = payPayAdapter.parse(row, document.headers(), options);
+            if (parsed.outcome() == Outcome.CANDIDATE) {
+                requiredMethods.putIfAbsent(
+                        parsed.sourceAccountRef(),
+                        new MethodTargetRequirement(
+                                parsed.sourceAccountRef(),
+                                parsed.sourceAccountLabel(),
+                                parsed.accountCreationHint()));
+            }
+        }
+
+        validatePayPayMethodMappings(
+                requiredMethods.values(), methodAccountIds, strategy, activeAccountsById);
+        return null;
+    }
+
+    private void validatePayPayMethodMappings(
+            Iterable<MethodTargetRequirement> requiredMethods,
+            Map<String, String> methodAccountIds,
+            UnmatchedFieldStrategy strategy,
+            Map<UUID, AccountResult> activeAccountsById) {
+        List<String> missingMethods = new ArrayList<>();
+        List<String> nonAutoCreatableMethods = new ArrayList<>();
+        List<String> invalidAccounts = new ArrayList<>();
+        List<String> currencyMismatchAccounts = new ArrayList<>();
+
+        for (MethodTargetRequirement req : requiredMethods) {
+            String rawAccountId = methodAccountIds.get(req.methodKey());
+            if (rawAccountId != null && !rawAccountId.isBlank()) {
+                UUID accountId = parseUuidOrNull(rawAccountId);
+                AccountResult account = accountId != null ? activeAccountsById.get(accountId) : null;
+                if (account == null) {
+                    invalidAccounts.add(req.displayLabel());
+                } else if (account.currency() != Currency.JPY) {
+                    currencyMismatchAccounts.add(req.displayLabel() + " (" + account.name() + ")");
+                }
+            } else if (strategy == UnmatchedFieldStrategy.AUTO_CREATE && req.hint().autoCreatable()) {
+                // Valid: eligible for automatic creation at commit time
+            } else {
+                missingMethods.add(req.displayLabel());
+                if (strategy == UnmatchedFieldStrategy.AUTO_CREATE && !req.hint().autoCreatable()) {
+                    nonAutoCreatableMethods.add(req.displayLabel());
+                }
+            }
+        }
+
+        if (!missingMethods.isEmpty()
+                || !invalidAccounts.isEmpty()
+                || !currencyMismatchAccounts.isEmpty()) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            if (!missingMethods.isEmpty()) {
+                details.put("missingMethods", missingMethods);
+            }
+            if (!nonAutoCreatableMethods.isEmpty()) {
+                details.put("nonAutoCreatableMethods", nonAutoCreatableMethods);
+            }
+            if (!invalidAccounts.isEmpty()) {
+                details.put("invalidAccounts", invalidAccounts);
+            }
+            if (!currencyMismatchAccounts.isEmpty()) {
+                details.put("currencyMismatchAccounts", currencyMismatchAccounts);
+            }
+            throw new CsvConfigurationException(
+                    "CSV_INVALID_CONFIGURATION",
+                    buildPayPayConfigErrorMessage(
+                            missingMethods, invalidAccounts, currencyMismatchAccounts),
+                    details);
+        }
+    }
+
+    private String buildPayPayConfigErrorMessage(
+            List<String> missingMethods,
+            List<String> invalidAccounts,
+            List<String> currencyMismatchAccounts) {
+        List<String> parts = new ArrayList<>();
+        if (!missingMethods.isEmpty()) {
+            parts.add("Chưa ghép tài khoản cho phương thức: " + String.join(", ", missingMethods));
+        }
+        if (!invalidAccounts.isEmpty()) {
+            parts.add("Tài khoản không hợp lệ hoặc đã lưu trữ cho: " + String.join(", ", invalidAccounts));
+        }
+        if (!currencyMismatchAccounts.isEmpty()) {
+            parts.add(
+                    "Tài khoản không dùng tiền tệ JPY: " + String.join(", ", currencyMismatchAccounts));
+        }
+        return String.join(". ", parts);
+    }
+
+    private CommitOutcome commitPayPay(
+            UUID userId,
+            CsvImportSession session,
+            List<CsvParsedRow> parsedRows,
+            Map<String, Object> options) {
+        List<CsvParsedRow> invalidRows = new ArrayList<>();
+        List<CsvParsedRow> candidateRows = new ArrayList<>();
+        int filteredCount = 0;
+
+        for (CsvParsedRow row : parsedRows) {
+            switch (row.outcome()) {
+                case INVALID -> invalidRows.add(row);
+                case FILTERED -> filteredCount++;
+                case CANDIDATE -> candidateRows.add(row);
+            }
+        }
+
+        // Step 1: Detect ambiguous duplicate keys within the file (same key, different normalized methods)
+        Map<String, List<CsvParsedRow>> byDedupeKey = new LinkedHashMap<>();
+        for (CsvParsedRow row : candidateRows) {
+            byDedupeKey.computeIfAbsent(row.dedupeKey(), k -> new ArrayList<>()).add(row);
+        }
+
+        Set<String> ambiguousKeys = new HashSet<>();
+        for (Map.Entry<String, List<CsvParsedRow>> entry : byDedupeKey.entrySet()) {
+            List<CsvParsedRow> group = entry.getValue();
+            if (group.size() > 1) {
+                Set<String> distinctMethods = new HashSet<>();
+                for (CsvParsedRow row : group) {
+                    distinctMethods.add(row.sourceAccountRef());
+                }
+                if (distinctMethods.size() > 1) {
+                    ambiguousKeys.add(entry.getKey());
+                }
+            }
+        }
+
+        // Step 2: Filter out ambiguous rows and check DB + in-file duplicates before touching accounts
+        List<CsvParsedRow> rowsToWrite = new ArrayList<>();
+        Set<String> acceptedKeysInFile = new HashSet<>();
+        int duplicateCount = 0;
+
+        for (CsvParsedRow row : candidateRows) {
+            if (ambiguousKeys.contains(row.dedupeKey())) {
+                invalidRows.add(
+                        CsvParsedRow.invalid(
+                                row.rowNumber(),
+                                row.txnDate(),
+                                row.amount(),
+                                row.type(),
+                                row.sourceAccountLabel(),
+                                null,
+                                null,
+                                row.counterparty(),
+                                PayPayCsvAdapter.REASON_AMBIGUOUS_ROW_IDENTITY,
+                                row.rawLine()));
+                continue;
+            }
+            if (acceptedKeysInFile.contains(row.dedupeKey())) {
+                duplicateCount++;
+                continue;
+            }
+            if (duplicateChecker.hasIdempotencyKey(userId, row.dedupeKey())) {
+                duplicateCount++;
+                continue;
+            }
+            acceptedKeysInFile.add(row.dedupeKey());
+            rowsToWrite.add(row);
+        }
+
+        // Step 3: Validate and resolve accounts only for rows that will actually be recorded
+        String accountMode = String.valueOf(options.get("accountMode"));
+        Map<UUID, AccountResult> activeAccountsById = loadActiveAccountsById(userId);
+        Map<String, UUID> resolvedAccountsByMethod = new HashMap<>();
+
+        if (PayPayCsvAdapter.ACCOUNT_MODE_SINGLE.equals(accountMode)) {
+            if (session.targetAccountId() == null) {
+                throw new CsvConfigurationException(
+                        "CSV_INVALID_CONFIGURATION",
+                        "Vui lòng chọn một tài khoản JPY cho chế độ một tài khoản.",
+                        Map.of("missingTargetAccount", true));
+            }
+            AccountResult singleAccount =
+                    requireActiveJpyAccount(activeAccountsById, session.targetAccountId(), "targetAccount");
+            for (CsvParsedRow row : rowsToWrite) {
+                resolvedAccountsByMethod.put(row.sourceAccountRef(), singleAccount.id());
+            }
+        } else {
+            @SuppressWarnings("unchecked")
+            Map<String, String> methodAccountIds =
+                    (Map<String, String>) options.getOrDefault("methodAccountIds", Map.of());
+
+            Map<String, MethodTargetRequirement> requiredForWrite = new LinkedHashMap<>();
+            for (CsvParsedRow row : rowsToWrite) {
+                requiredForWrite.putIfAbsent(
+                        row.sourceAccountRef(),
+                        new MethodTargetRequirement(
+                                row.sourceAccountRef(),
+                                row.sourceAccountLabel(),
+                                row.accountCreationHint()));
+            }
+
+            validatePayPayMethodMappings(
+                    requiredForWrite.values(),
+                    methodAccountIds,
+                    session.unmatchedStrategy(),
+                    activeAccountsById);
+
+            for (MethodTargetRequirement req : requiredForWrite.values()) {
+                String rawAccountId = methodAccountIds.get(req.methodKey());
+                if (rawAccountId != null && !rawAccountId.isBlank()) {
+                    resolvedAccountsByMethod.put(req.methodKey(), UUID.fromString(rawAccountId));
+                } else {
+                    AccountResult created = createPayPayMethodAccount(userId, req.hint());
+                    resolvedAccountsByMethod.put(req.methodKey(), created.id());
+                }
+            }
+        }
+
+        // Step 4: Write accepted rows to Ledger via RecordImportedTransactionCommand
+        OffsetDateTime now = OffsetDateTime.now();
+        for (CsvParsedRow row : rowsToWrite) {
+            UUID accountId = resolvedAccountsByMethod.get(row.sourceAccountRef());
+            TransactionSource source =
+                    new TransactionSource(
+                            "csv_import",
+                            "paypay",
+                            row.sourceAccountRef(),
+                            row.providerTransactionId(),
+                            null,
+                            null,
+                            session.fileSha256(),
+                            null,
+                            row.dedupeKey(),
+                            null,
+                            now,
+                            now);
+            transactionCommands.recordImportedTransaction(
+                    new RecordImportedTransactionCommand(
+                            userId,
+                            accountId,
+                            null,
+                            row.type(),
+                            new Money(row.amount(), Currency.JPY),
+                            row.txnDate(),
+                            row.counterparty(),
+                            null,
+                            PostingStatus.POSTED,
+                            false,
+                            row.dedupeKey(),
+                            now,
+                            source));
+        }
+
+        return new CommitOutcome(rowsToWrite.size(), filteredCount, duplicateCount, invalidRows);
+    }
+
+    private AccountResult createPayPayMethodAccount(UUID userId, AccountCreationHint hint) {
+        boolean isCard = hint.accountType() == AccountType.CARD;
+        return accountCommands.createAccount(
+                new CreateAccountCommand(
+                        userId,
+                        hint.suggestedName(),
+                        hint.accountType(),
+                        Currency.JPY,
+                        isCard ? DEFAULT_CARD_ICON : DEFAULT_EWALLET_ICON,
+                        isCard ? DEFAULT_CARD_COLOR : DEFAULT_EWALLET_COLOR,
+                        BigDecimal.ZERO,
+                        hint.accountProvider()));
+    }
+
+    private KakeiboExportResolvedRefs validateKakeiboExportConfiguration(
+            UUID userId, CsvDocument document, Map<String, Object> options) {
+        List<CsvParsedRow> candidates = new ArrayList<>();
+        for (CsvRawRow row : document.rows()) {
+            CsvParsedRow parsed = kakeiboExportAdapter.parse(row, document.headers(), options);
+            if (parsed.outcome() == Outcome.CANDIDATE) {
+                candidates.add(parsed);
+            }
+        }
+        return resolveKakeiboExportReferences(userId, candidates, options);
+    }
+
+    private CommitOutcome commitKakeiboExport(
+            UUID userId,
+            CsvImportSession session,
+            List<CsvParsedRow> parsedRows,
+            Map<String, Object> options) {
+        List<CsvParsedRow> invalidRows = new ArrayList<>();
+        List<CsvParsedRow> candidateRows = new ArrayList<>();
+        for (CsvParsedRow row : parsedRows) {
+            if (row.outcome() == Outcome.INVALID) {
+                invalidRows.add(row);
+            } else if (row.outcome() == Outcome.CANDIDATE) {
+                candidateRows.add(row);
+            }
+        }
+
+        KakeiboExportResolvedRefs refs =
+                resolveKakeiboExportReferences(userId, candidateRows, options);
+        OffsetDateTime now = OffsetDateTime.now();
+
+        for (CsvParsedRow row : candidateRows) {
+            UUID accountId = refs.accountsByFileRef().get(row.sourceAccountRef());
+            TransactionSource source =
+                    new TransactionSource(
+                            "csv_import",
+                            "kakeibo_export",
+                            row.sourceAccountRef(),
+                            null,
+                            null,
+                            null,
+                            session.fileSha256(),
+                            null,
+                            null,
+                            null,
+                            now,
+                            now);
+            if (row.type() == TransactionType.TRANSFER) {
+                UUID toAccountId = refs.accountsByFileRef().get(row.toAccountRef());
+                transactionCommands.recordTransfer(
+                        new RecordTransferCommand(
+                                userId,
+                                "kakeibo-export-" + session.id() + "-" + row.rowNumber(),
+                                accountId,
+                                toAccountId,
+                                row.amount(),
+                                row.txnDate(),
+                                row.note(),
+                                source));
+            } else {
+                UUID categoryId =
+                        row.categoryRef() != null
+                                ? refs.categoriesByFileRef()
+                                        .get(
+                                                KakeiboExportCsvAdapter.buildCategoryMappingKey(
+                                                        row.type(), row.categoryRef()))
+                                : null;
+                transactionCommands.recordImportedTransaction(
+                        new RecordImportedTransactionCommand(
+                                userId,
+                                accountId,
+                                categoryId,
+                                row.type(),
+                                new Money(row.amount(), row.currency()),
+                                row.txnDate(),
+                                row.counterparty(),
+                                row.note(),
+                                PostingStatus.POSTED,
+                                false,
+                                "kakeibo-export:" + session.id() + ":" + row.rowNumber(),
+                                now,
+                                source));
+            }
+        }
+
+        return new CommitOutcome(candidateRows.size(), 0, 0, invalidRows);
+    }
+
+    private KakeiboExportResolvedRefs resolveKakeiboExportReferences(
+            UUID userId, List<CsvParsedRow> candidates, Map<String, Object> options) {
+        @SuppressWarnings("unchecked")
+        Map<String, String> explicitAccountMap =
+                (Map<String, String>) options.getOrDefault("accountMappings", Map.of());
+        @SuppressWarnings("unchecked")
+        Map<String, String> explicitCategoryMap =
+                (Map<String, String>) options.getOrDefault("categoryMappings", Map.of());
+
+        Map<UUID, AccountResult> activeAccountsById = loadActiveAccountsById(userId);
+        Map<String, List<AccountResult>> accountsByNormalizedName = groupAccountsByName(activeAccountsById);
+        Map<UUID, CategoryResult> categoriesById = loadCategoriesById(userId);
+        Map<String, List<CategoryResult>> categoriesByNormalizedName = groupCategoriesByName(categoriesById);
+
+        Set<String> missingAccounts = new LinkedHashSet<>();
+        Set<String> ambiguousAccounts = new LinkedHashSet<>();
+        Set<String> invalidAccounts = new LinkedHashSet<>();
+        Set<String> currencyMismatches = new LinkedHashSet<>();
+        Set<String> sameTransferAccounts = new LinkedHashSet<>();
+
+        Set<String> missingCategories = new LinkedHashSet<>();
+        Set<String> ambiguousCategories = new LinkedHashSet<>();
+        Set<String> invalidCategories = new LinkedHashSet<>();
+        Set<String> categoryTypeMismatches = new LinkedHashSet<>();
+
+        Map<String, UUID> resolvedAccounts = new LinkedHashMap<>();
+        Map<String, UUID> resolvedCategories = new LinkedHashMap<>();
+
+        for (CsvParsedRow row : candidates) {
+            AccountResult sourceAccount =
+                    resolveSingleKakeiboAccount(
+                            row.sourceAccountRef(),
+                            row.currency(),
+                            explicitAccountMap,
+                            activeAccountsById,
+                            accountsByNormalizedName,
+                            missingAccounts,
+                            ambiguousAccounts,
+                            invalidAccounts,
+                            currencyMismatches);
+            if (sourceAccount != null) {
+                resolvedAccounts.put(row.sourceAccountRef(), sourceAccount.id());
+            }
+
+            if (row.type() == TransactionType.TRANSFER) {
+                AccountResult destAccount =
+                        resolveSingleKakeiboAccount(
+                                row.toAccountRef(),
+                                row.currency(),
+                                explicitAccountMap,
+                                activeAccountsById,
+                                accountsByNormalizedName,
+                                missingAccounts,
+                                ambiguousAccounts,
+                                invalidAccounts,
+                                currencyMismatches);
+                if (destAccount != null) {
+                    resolvedAccounts.put(row.toAccountRef(), destAccount.id());
+                }
+                if (sourceAccount != null
+                        && destAccount != null
+                        && sourceAccount.id().equals(destAccount.id())) {
+                    sameTransferAccounts.add(
+                            row.sourceAccountRef() + " -> " + row.toAccountRef());
+                }
+            } else if (row.categoryRef() != null) {
+                CategoryResult category =
+                        resolveSingleKakeiboCategory(
+                                row.categoryRef(),
+                                row.type(),
+                                explicitCategoryMap,
+                                categoriesById,
+                                categoriesByNormalizedName,
+                                missingCategories,
+                                ambiguousCategories,
+                                invalidCategories,
+                                categoryTypeMismatches);
+                if (category != null) {
+                    resolvedCategories.put(
+                            KakeiboExportCsvAdapter.buildCategoryMappingKey(
+                                    row.type(), row.categoryRef()),
+                            category.id());
+                }
+            }
+        }
+
+        if (!missingAccounts.isEmpty()
+                || !ambiguousAccounts.isEmpty()
+                || !invalidAccounts.isEmpty()
+                || !currencyMismatches.isEmpty()
+                || !sameTransferAccounts.isEmpty()
+                || !missingCategories.isEmpty()
+                || !ambiguousCategories.isEmpty()
+                || !invalidCategories.isEmpty()
+                || !categoryTypeMismatches.isEmpty()) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            if (!missingAccounts.isEmpty()) details.put("missingAccounts", List.copyOf(missingAccounts));
+            if (!ambiguousAccounts.isEmpty())
+                details.put("ambiguousAccounts", List.copyOf(ambiguousAccounts));
+            if (!invalidAccounts.isEmpty()) details.put("invalidAccounts", List.copyOf(invalidAccounts));
+            if (!currencyMismatches.isEmpty())
+                details.put("currencyMismatchAccounts", List.copyOf(currencyMismatches));
+            if (!sameTransferAccounts.isEmpty())
+                details.put("sameTransferAccounts", List.copyOf(sameTransferAccounts));
+            if (!missingCategories.isEmpty())
+                details.put("missingCategories", List.copyOf(missingCategories));
+            if (!ambiguousCategories.isEmpty())
+                details.put("ambiguousCategories", List.copyOf(ambiguousCategories));
+            if (!invalidCategories.isEmpty())
+                details.put("invalidCategories", List.copyOf(invalidCategories));
+            if (!categoryTypeMismatches.isEmpty())
+                details.put("categoryTypeMismatches", List.copyOf(categoryTypeMismatches));
+
+            throw new CsvConfigurationException(
+                    "CSV_INVALID_CONFIGURATION",
+                    buildKakeiboExportConfigErrorMessage(details),
+                    details);
+        }
+
+        return new KakeiboExportResolvedRefs(resolvedAccounts, resolvedCategories);
+    }
+
+    private AccountResult resolveSingleKakeiboAccount(
+            String fileAccountName,
+            Currency rowCurrency,
+            Map<String, String> explicitMap,
+            Map<UUID, AccountResult> activeAccountsById,
+            Map<String, List<AccountResult>> accountsByName,
+            Set<String> missing,
+            Set<String> ambiguous,
+            Set<String> invalid,
+            Set<String> currencyMismatches) {
+        String explicitId = explicitMap.get(fileAccountName);
+        AccountResult resolved = null;
+        if (explicitId != null && !explicitId.isBlank()) {
+            UUID id = parseUuidOrNull(explicitId);
+            resolved = id != null ? activeAccountsById.get(id) : null;
+            if (resolved == null) {
+                invalid.add(fileAccountName);
+                return null;
+            }
+        } else {
+            List<AccountResult> matches =
+                    accountsByName.getOrDefault(fileAccountName.trim().toLowerCase(Locale.ROOT), List.of());
+            if (matches.isEmpty()) {
+                missing.add(fileAccountName);
+                return null;
+            }
+            if (matches.size() > 1) {
+                ambiguous.add(fileAccountName);
+                return null;
+            }
+            resolved = matches.getFirst();
+        }
+
+        if (resolved.currency() != rowCurrency) {
+            currencyMismatches.add(
+                    fileAccountName
+                            + " ("
+                            + rowCurrency.name()
+                            + " vs "
+                            + resolved.name()
+                            + ":"
+                            + resolved.currency().name()
+                            + ")");
+            return null;
+        }
+        return resolved;
+    }
+
+    private CategoryResult resolveSingleKakeiboCategory(
+            String fileCategoryName,
+            TransactionType rowType,
+            Map<String, String> explicitMap,
+            Map<UUID, CategoryResult> categoriesById,
+            Map<String, List<CategoryResult>> categoriesByName,
+            Set<String> missing,
+            Set<String> ambiguous,
+            Set<String> invalid,
+            Set<String> typeMismatches) {
+        CategoryType expectedType =
+                rowType == TransactionType.INCOME ? CategoryType.INCOME : CategoryType.EXPENSE;
+        String typedKey =
+                KakeiboExportCsvAdapter.buildCategoryMappingKey(rowType, fileCategoryName);
+        String displayRef =
+                fileCategoryName + " (" + rowType.name().toLowerCase(Locale.ROOT) + ")";
+
+        String explicitId = explicitMap.get(typedKey);
+        if (explicitId == null || explicitId.isBlank()) {
+            explicitId = explicitMap.get(fileCategoryName);
+        }
+
+        CategoryResult resolved;
+        if (explicitId != null && !explicitId.isBlank()) {
+            UUID id = parseUuidOrNull(explicitId);
+            resolved = id != null ? categoriesById.get(id) : null;
+            if (resolved == null) {
+                invalid.add(displayRef);
+                return null;
+            }
+        } else {
+            List<CategoryResult> allNameMatches =
+                    categoriesByName.getOrDefault(
+                            fileCategoryName.trim().toLowerCase(Locale.ROOT), List.of());
+            if (allNameMatches.isEmpty()) {
+                missing.add(displayRef);
+                return null;
+            }
+            List<CategoryResult> typeMatches =
+                    allNameMatches.stream().filter(c -> c.type() == expectedType).toList();
+            if (typeMatches.isEmpty()) {
+                typeMismatches.add(displayRef + " -> " + allNameMatches.getFirst().name());
+                return null;
+            }
+            if (typeMatches.size() > 1) {
+                ambiguous.add(displayRef);
+                return null;
+            }
+            resolved = typeMatches.getFirst();
+        }
+
+        if (resolved.type() != expectedType) {
+            typeMismatches.add(displayRef + " -> " + resolved.name());
+            return null;
+        }
+        return resolved;
+    }
+
+    @SuppressWarnings("unchecked")
+    private String buildKakeiboExportConfigErrorMessage(Map<String, Object> details) {
+        List<String> parts = new ArrayList<>();
+        if (details.containsKey("missingAccounts")) {
+            parts.add(
+                    "Thiếu tài khoản: "
+                            + String.join(", ", (List<String>) details.get("missingAccounts")));
+        }
+        if (details.containsKey("ambiguousAccounts")) {
+            parts.add(
+                    "Trùng tên tài khoản cần chọn rõ: "
+                            + String.join(", ", (List<String>) details.get("ambiguousAccounts")));
+        }
+        if (details.containsKey("currencyMismatchAccounts")) {
+            parts.add(
+                    "Sai tiền tệ tài khoản: "
+                            + String.join(
+                                    ", ", (List<String>) details.get("currencyMismatchAccounts")));
+        }
+        if (details.containsKey("sameTransferAccounts")) {
+            parts.add(
+                    "Tài khoản chuyển khoản nguồn và đích trùng nhau: "
+                            + String.join(", ", (List<String>) details.get("sameTransferAccounts")));
+        }
+        if (details.containsKey("missingCategories")) {
+            parts.add(
+                    "Thiếu danh mục: "
+                            + String.join(", ", (List<String>) details.get("missingCategories")));
+        }
+        if (details.containsKey("ambiguousCategories")) {
+            parts.add(
+                    "Trùng tên danh mục cần chọn rõ: "
+                            + String.join(", ", (List<String>) details.get("ambiguousCategories")));
+        }
+        if (details.containsKey("categoryTypeMismatches")) {
+            parts.add(
+                    "Sai loại danh mục (thu/chi): "
+                            + String.join(", ", (List<String>) details.get("categoryTypeMismatches")));
+        }
+        if (details.containsKey("invalidAccounts") || details.containsKey("invalidCategories")) {
+            parts.add("Có tài khoản hoặc danh mục không hợp lệ");
+        }
+        return String.join(". ", parts);
+    }
+
+    private Map<String, Object> buildPresetMetadata(
+            UUID userId, String presetId, CsvDocument document) {
+        Map<UUID, AccountResult> activeAccountsById = loadActiveAccountsById(userId);
+        Map<String, List<AccountResult>> accountsByName = groupAccountsByName(activeAccountsById);
+
+        if (PayPayCsvAdapter.PRESET_ID.equals(presetId)) {
+            List<PayPayMethodObservation> methods =
+                    payPayAdapter.inspectMethods(document.rows(), document.headers());
+            List<Map<String, Object>> methodDtos = new ArrayList<>();
+            for (PayPayMethodObservation m : methods) {
+                List<AccountResult> matches =
+                        accountsByName.getOrDefault(
+                                m.displayLabel().trim().toLowerCase(Locale.ROOT), List.of());
+                List<AccountResult> jpyMatches =
+                        matches.stream().filter(a -> a.currency() == Currency.JPY).toList();
+                UUID suggestedId = jpyMatches.size() == 1 ? jpyMatches.getFirst().id() : null;
+
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("methodKey", m.methodKey());
+                item.put("displayLabel", m.displayLabel());
+                item.put("autoCreatable", m.autoCreatable());
+                item.put("combinedSource", m.combinedSource());
+                item.put("suggestedAccountType", m.suggestedAccountType());
+                item.put("suggestedProvider", m.suggestedProvider());
+                item.put("defaultRowCount", m.defaultRowCount());
+                item.put("withPointsRowCount", m.withPointsRowCount());
+                item.put("suggestedAccountId", suggestedId);
+                methodDtos.add(item);
+            }
+            return Map.of("paypay", Map.of("methods", methodDtos));
+        }
+
+        if (KakeiboExportCsvAdapter.PRESET_ID.equals(presetId)) {
+            KakeiboExportInspection inspection =
+                    kakeiboExportAdapter.inspectReferences(document.rows(), document.headers());
+            Map<UUID, CategoryResult> categoriesById = loadCategoriesById(userId);
+            Map<String, List<CategoryResult>> categoriesByName =
+                    groupCategoriesByName(categoriesById);
+
+            List<Map<String, Object>> accountItems = new ArrayList<>();
+            for (Map.Entry<String, Set<String>> entry : inspection.accountCurrencies().entrySet()) {
+                List<AccountResult> matches =
+                        accountsByName.getOrDefault(
+                                entry.getKey().trim().toLowerCase(Locale.ROOT), List.of());
+                boolean ambiguous = matches.size() > 1;
+                UUID suggestedId =
+                        matches.size() == 1
+                                        && entry.getValue().size() == 1
+                                        && entry.getValue()
+                                                .contains(matches.getFirst().currency().name())
+                                ? matches.getFirst().id()
+                                : null;
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("name", entry.getKey());
+                item.put("currencies", List.copyOf(entry.getValue()));
+                item.put("suggestedAccountId", suggestedId);
+                item.put("ambiguous", ambiguous);
+                accountItems.add(item);
+            }
+
+            List<Map<String, Object>> categoryItems = new ArrayList<>();
+            for (KakeiboExportCategoryRef ref : inspection.categoryRefs()) {
+                CategoryType expectedType =
+                        "income".equalsIgnoreCase(ref.transactionType())
+                                ? CategoryType.INCOME
+                                : CategoryType.EXPENSE;
+                List<CategoryResult> matches =
+                        categoriesByName.getOrDefault(
+                                ref.name().trim().toLowerCase(Locale.ROOT), List.of());
+                List<CategoryResult> typeMatches =
+                        matches.stream().filter(c -> c.type() == expectedType).toList();
+                boolean ambiguous = typeMatches.size() > 1;
+                UUID suggestedId = typeMatches.size() == 1 ? typeMatches.getFirst().id() : null;
+
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("mappingKey", ref.mappingKey());
+                item.put("name", ref.name());
+                item.put("transactionType", ref.transactionType());
+                item.put("transactionTypes", List.of(ref.transactionType()));
+                item.put("suggestedCategoryId", suggestedId);
+                item.put("ambiguous", ambiguous);
+                categoryItems.add(item);
+            }
+
+            return Map.of(
+                    "kakeiboExport",
+                    Map.of("accounts", accountItems, "categories", categoryItems));
+        }
+
+        return Map.of();
+    }
+
+    private AccountResult requireActiveJpyAccount(
+            Map<UUID, AccountResult> activeAccountsById, UUID accountId, String roleLabel) {
+        AccountResult account = activeAccountsById.get(accountId);
+        if (account == null) {
+            throw new CsvConfigurationException(
+                    "CSV_INVALID_CONFIGURATION",
+                    "Tài khoản đã chọn không tồn tại hoặc đã lưu trữ.",
+                    Map.of("invalidAccounts", List.of(roleLabel)));
+        }
+        if (account.currency() != Currency.JPY) {
+            throw new CsvConfigurationException(
+                    "CSV_INVALID_CONFIGURATION",
+                    "Tài khoản " + account.name() + " không dùng tiền tệ JPY.",
+                    Map.of("currencyMismatchAccounts", List.of(account.name())));
+        }
+        return account;
+    }
+
+    private Map<UUID, AccountResult> loadActiveAccountsById(UUID userId) {
+        Map<UUID, AccountResult> result = new LinkedHashMap<>();
+        for (AccountResult a : accountQueries.listByUser(new ListAccountsQuery(userId))) {
+            if (a.archivedAt() == null) {
+                result.put(a.id(), a);
+            }
+        }
+        return result;
+    }
+
+    private Map<String, List<AccountResult>> groupAccountsByName(
+            Map<UUID, AccountResult> activeAccountsById) {
+        Map<String, List<AccountResult>> grouped = new HashMap<>();
+        for (AccountResult a : activeAccountsById.values()) {
+            grouped.computeIfAbsent(a.name().trim().toLowerCase(Locale.ROOT), k -> new ArrayList<>())
+                    .add(a);
+        }
+        return grouped;
+    }
+
+    private Map<UUID, CategoryResult> loadCategoriesById(UUID userId) {
+        Map<UUID, CategoryResult> result = new LinkedHashMap<>();
+        for (CategoryResult c : categoryQueries.listByUser(new ListCategoriesQuery(userId))) {
+            result.put(c.id(), c);
+        }
+        return result;
+    }
+
+    private Map<String, List<CategoryResult>> groupCategoriesByName(
+            Map<UUID, CategoryResult> categoriesById) {
+        Map<String, List<CategoryResult>> grouped = new HashMap<>();
+        for (CategoryResult c : categoriesById.values()) {
+            grouped.computeIfAbsent(c.name().trim().toLowerCase(Locale.ROOT), k -> new ArrayList<>())
+                    .add(c);
+        }
+        return grouped;
     }
 
     private byte[] loadRawPayload(UUID sessionId, String rawPayloadPath) {
@@ -264,238 +1175,7 @@ public class CsvImportCommandService {
         }
     }
 
-    private Map<String, UUID> loadAccountsByName(UUID userId) {
-        return accountQueries.listByUser(new ListAccountsQuery(userId)).stream()
-                .collect(
-                        Collectors.toMap(
-                                a -> a.name().trim().toLowerCase(),
-                                AccountQueryService.AccountResult::id,
-                                (e1, e2) -> e1));
-    }
-
-    private Map<String, UUID> loadCategoriesByName(UUID userId) {
-        return categoryQueries.listByUser(new ListCategoriesQuery(userId)).stream()
-                .collect(
-                        Collectors.toMap(
-                                c -> c.name().trim().toLowerCase(),
-                                CategoryResult::id,
-                                (e1, e2) -> e1));
-    }
-
-    private void commitSingleRow(
-            UUID userId,
-            UUID sessionId,
-            CsvImportSession session,
-            ParsedRow row,
-            Map<String, UUID> accountsByName,
-            Map<String, UUID> categoriesByName,
-            UUID fallbackAccount,
-            List<ParsedRow> validRows,
-            List<ParsedRow> invalidRows) {
-        if (!row.isValid()) {
-            invalidRows.add(row);
-            return;
-        }
-
-        UUID accountId =
-                resolveSourceAccountId(
-                        userId, session, row, accountsByName, fallbackAccount, invalidRows);
-        if (accountId == null) {
-            return;
-        }
-
-        UUID toAccountId = null;
-        if (row.type() == TransactionType.TRANSFER) {
-            toAccountId = resolveTransferTargetAccountId(userId, session, row, accountsByName, invalidRows);
-            if (toAccountId == null) {
-                return;
-            }
-        }
-
-        UUID categoryId =
-                resolveCategoryId(userId, session, row, categoriesByName, invalidRows);
-        if (categoryId == null
-                && row.type() != TransactionType.TRANSFER
-                && row.categoryName() != null
-                && !row.categoryName().isBlank()) {
-            return;
-        }
-
-        String commandKey =
-                "csv-import-" + sessionId + "-" + row.rowIndex() + "-" + UuidGenerator.nextUuid();
-        try {
-            recordLedgerRow(userId, commandKey, accountId, toAccountId, categoryId, row);
-            validRows.add(row);
-        } catch (Exception ex) {
-            invalidRows.add(invalidRow(row, "ledger_error: " + ex.getMessage()));
-        }
-    }
-
-    /**
-     * Resolves the source account ID for {@code row}, falling back to {@code fallbackAccount} when
-     * the account name is blank or missing after lookup. When {@code unmatchedStrategy} is {@code
-     * AUTO_CREATE}, creates the account via {@link AccountCommandService#createAccount} and stores
-     * it in {@code accountsByName}. Returns {@code null} and appends a validation failure to {@code
-     * invalidRows} when no account can be resolved.
-     */
-    private UUID resolveSourceAccountId(
-            UUID userId,
-            CsvImportSession session,
-            ParsedRow row,
-            Map<String, UUID> accountsByName,
-            UUID fallbackAccount,
-            List<ParsedRow> invalidRows) {
-        if (row.accountName() == null || row.accountName().isBlank()) {
-            if (fallbackAccount == null) {
-                invalidRows.add(invalidRow(row, "missing_account"));
-            }
-            return fallbackAccount;
-        }
-        String normalized = row.accountName().trim().toLowerCase();
-        UUID accountId = accountsByName.get(normalized);
-        if (accountId != null) {
-            return accountId;
-        }
-        if (session.unmatchedStrategy() == UnmatchedFieldStrategy.AUTO_CREATE) {
-            var created =
-                    accountCommands.createAccount(
-                            new CreateAccountCommand(
-                                    userId,
-                                    row.accountName().trim(),
-                                    AccountType.CASH,
-                                    Currency.JPY,
-                                    "wallet",
-                                    "#0ea5e9",
-                                    null));
-            accountsByName.put(normalized, created.id());
-            return created.id();
-        }
-        if (session.targetAccountId() != null) {
-            return session.targetAccountId();
-        }
-        invalidRows.add(invalidRow(row, "account_not_found: '" + row.accountName() + "'"));
-        return null;
-    }
-
-    /**
-     * Resolves the destination account ID required for transfer rows. When {@code unmatchedStrategy}
-     * is {@code AUTO_CREATE}, creates the destination account and caches it in {@code
-     * accountsByName}. Returns {@code null} and appends a failure to {@code invalidRows} if the
-     * target account name is blank or cannot be matched without auto-creation.
-     */
-    private UUID resolveTransferTargetAccountId(
-            UUID userId,
-            CsvImportSession session,
-            ParsedRow row,
-            Map<String, UUID> accountsByName,
-            List<ParsedRow> invalidRows) {
-        if (row.toAccountName() == null || row.toAccountName().isBlank()) {
-            invalidRows.add(invalidRow(row, "transfer_missing_target_account"));
-            return null;
-        }
-        String normalized = row.toAccountName().trim().toLowerCase();
-        UUID toAccountId = accountsByName.get(normalized);
-        if (toAccountId != null) {
-            return toAccountId;
-        }
-        if (session.unmatchedStrategy() == UnmatchedFieldStrategy.AUTO_CREATE) {
-            var created =
-                    accountCommands.createAccount(
-                            new CreateAccountCommand(
-                                    userId,
-                                    row.toAccountName().trim(),
-                                    AccountType.CASH,
-                                    Currency.JPY,
-                                    "wallet",
-                                    "#0ea5e9",
-                                    null));
-            accountsByName.put(normalized, created.id());
-            return created.id();
-        }
-        invalidRows.add(
-                invalidRow(row, "transfer_target_account_not_found: '" + row.toAccountName() + "'"));
-        return null;
-    }
-
-    /**
-     * Resolves a category ID for non-transfer rows, caching auto-created categories in {@code
-     * categoriesByName}. Returns {@code null} as an accepted absence for transfer rows or blank
-     * category names without modifying {@code invalidRows}; returns {@code null} and appends an
-     * error to {@code invalidRows} only when a non-blank category fails lookup, cannot be
-     * auto-created, and {@code session.targetCategoryId()} is unset.
-     */
-    private UUID resolveCategoryId(
-            UUID userId,
-            CsvImportSession session,
-            ParsedRow row,
-            Map<String, UUID> categoriesByName,
-            List<ParsedRow> invalidRows) {
-        if (row.type() == TransactionType.TRANSFER
-                || row.categoryName() == null
-                || row.categoryName().isBlank()) {
-            return null;
-        }
-        String normalized = row.categoryName().trim().toLowerCase();
-        UUID categoryId = categoriesByName.get(normalized);
-        if (categoryId != null) {
-            return categoryId;
-        }
-        if (session.unmatchedStrategy() == UnmatchedFieldStrategy.AUTO_CREATE) {
-            CategoryType catType =
-                    row.type() == TransactionType.INCOME ? CategoryType.INCOME : CategoryType.EXPENSE;
-            var created =
-                    categoryCommands.create(
-                            new CreateCategoryCommand(
-                                    userId,
-                                    row.categoryName().trim(),
-                                    catType,
-                                    null,
-                                    DEFAULT_CATEGORY_SORT_ORDER,
-                                    DEFAULT_CATEGORY_ICON,
-                                    DEFAULT_CATEGORY_COLOR));
-            categoriesByName.put(normalized, created.id());
-            return created.id();
-        }
-        if (session.targetCategoryId() != null) {
-            return session.targetCategoryId();
-        }
-        invalidRows.add(invalidRow(row, "category_not_found: '" + row.categoryName() + "'"));
-        return null;
-    }
-
-    private void recordLedgerRow(
-            UUID userId,
-            String commandKey,
-            UUID accountId,
-            UUID toAccountId,
-            UUID categoryId,
-            ParsedRow row) {
-        if (row.type() == TransactionType.TRANSFER) {
-            transactionCommands.recordTransfer(
-                    new RecordTransferCommand(
-                            userId,
-                            commandKey,
-                            accountId,
-                            toAccountId,
-                            row.amount(),
-                            row.txnDate(),
-                            row.note()));
-            return;
-        }
-        transactionCommands.recordEntry(
-                new RecordEntryCommand(
-                        userId,
-                        commandKey,
-                        accountId,
-                        categoryId,
-                        row.type(),
-                        row.amount(),
-                        Currency.JPY,
-                        row.txnDate(),
-                        row.note()));
-    }
-
-    private String writeErrorReportIfNeeded(UUID sessionId, List<ParsedRow> invalidRows) {
+    private String writeErrorReportIfNeeded(UUID sessionId, List<CsvParsedRow> invalidRows) {
         if (invalidRows.isEmpty()) {
             return null;
         }
@@ -508,20 +1188,12 @@ public class CsvImportCommandService {
         }
     }
 
-    private ParsedRow invalidRow(ParsedRow row, String reason) {
-        return new ParsedRow(
-                row.rowIndex(),
-                row.txnDate(),
-                row.amount(),
-                row.type(),
-                row.accountName(),
-                row.toAccountName(),
-                row.categoryName(),
-                row.counterparty(),
-                row.note(),
-                row.rawLine(),
-                false,
-                reason);
+    private UUID parseUuidOrNull(String raw) {
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private String computeSha256(byte[] bytes) {
@@ -538,69 +1210,50 @@ public class CsvImportCommandService {
         try {
             return objectMapper.writeValueAsString(obj);
         } catch (Exception ex) {
-            return "[]";
-        }
-    }
-
-    /**
-     * Serializes a {@link CsvColumnMapping} into a JSON object keyed by mapping property names
-     * ({@code txnDateColumn}, {@code amountColumn}, etc.), falling back to {@code "{}"} when
-     * {@code m} is null or serialization fails.
-     */
-    private String serializeMapping(CsvColumnMapping m) {
-        if (m == null) return "{}";
-        java.util.Map<String, String> map = new java.util.HashMap<>();
-        map.put("txnDateColumn", m.txnDateColumn());
-        map.put("amountColumn", m.amountColumn());
-        map.put("incomeAmountColumn", m.incomeAmountColumn());
-        map.put("expenseAmountColumn", m.expenseAmountColumn());
-        map.put("typeColumn", m.typeColumn());
-        map.put("accountColumn", m.accountColumn());
-        map.put("toAccountColumn", m.toAccountColumn());
-        map.put("categoryColumn", m.categoryColumn());
-        map.put("counterpartyColumn", m.counterpartyColumn());
-        map.put("noteColumn", m.noteColumn());
-        try {
-            return objectMapper.writeValueAsString(map);
-        } catch (Exception ex) {
             return "{}";
         }
     }
 
-    private CsvColumnMapping deserializeMapping(String json) {
+    private Map<String, Object> deserializeMap(String json) {
         if (json == null || json.isBlank()) {
-            return CsvColumnMapping.empty();
+            return Map.of();
         }
         try {
-            java.util.Map<String, String> map =
-                    objectMapper.readValue(json, new TypeReference<java.util.Map<String, String>>() {});
-            return new CsvColumnMapping(
-                    map.get("txnDateColumn"),
-                    map.get("amountColumn"),
-                    map.get("incomeAmountColumn"),
-                    map.get("expenseAmountColumn"),
-                    map.get("typeColumn"),
-                    map.get("accountColumn"),
-                    map.get("toAccountColumn"),
-                    map.get("categoryColumn"),
-                    map.get("counterpartyColumn"),
-                    map.get("noteColumn"));
+            return objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
         } catch (Exception ex) {
-            return CsvColumnMapping.empty();
+            return Map.of();
         }
     }
 
-    /** Carries initial upload detection and sample data preview. */
+    private record MethodTargetRequirement(
+            String methodKey, String displayLabel, AccountCreationHint hint) {}
+
+    private record KakeiboExportResolvedRefs(
+            Map<String, UUID> accountsByFileRef, Map<String, UUID> categoriesByFileRef) {}
+
+    private record CommitOutcome(
+            int importedCount, int filteredCount, int duplicateCount, List<CsvParsedRow> invalidRows) {}
+
+    /** Carries initial preset upload detection, sample rows, and configuration metadata. */
     public record UploadPreviewResult(
             UUID sessionId,
+            String presetId,
+            int schemaVersion,
+            String presetLabel,
             String detectedEncoding,
             String detectedDelimiter,
             List<String> headers,
-            CsvColumnMapping suggestedMapping,
             List<List<String>> previewRows,
-            int estimatedTotalRows) {}
+            int totalRows,
+            Map<String, Object> defaultOptions,
+            Map<String, Object> presetMetadata) {}
 
-    /** Carries final commit outcome statistics. */
+    /** Carries final commit outcome statistics across all four row buckets. */
     public record CommitResult(
-            UUID sessionId, int importedCount, int errorCount, boolean errorReportAvailable) {}
+            UUID sessionId,
+            int importedCount,
+            int errorCount,
+            int filteredCount,
+            int duplicateCount,
+            boolean errorReportAvailable) {}
 }

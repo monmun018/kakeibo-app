@@ -89,10 +89,10 @@ export default function ToolsLandingPage() {
           icon={<Mail className="h-5 w-5" aria-hidden="true" />}
         />
         <EntryCard
-          title="Import CSV"
-          description="Nhập dữ liệu giao dịch từ file sao kê CSV/TXT với cơ chế ghép cột và tách báo cáo lỗi tự động."
-          href="/tools/import-csv"
-          label="Import CSV"
+          title="CSV"
+          description={t("toolsPage.csvDescription")}
+          href="/tools/csv"
+          label="CSV"
           icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
         />
         <EntryCard

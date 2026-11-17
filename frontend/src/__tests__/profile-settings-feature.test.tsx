@@ -13,7 +13,9 @@ import { SettingsScreen, settingsKeys } from "../features/settings";
 import ToolsLandingPage from "../app/(protected)/tools/page";
 import ExportPage from "../app/(protected)/tools/export/page";
 import BackupPage from "../app/(protected)/tools/backup/page";
-import ImportCsvPage from "../app/(protected)/tools/import-csv/page";
+import CsvPage from "../app/(protected)/tools/csv/page";
+import LegacyImportCsvRedirectPage from "../app/(protected)/tools/import-csv/page";
+import ImportPdfPage from "../app/(protected)/tools/import-pdf/page";
 
 vi.mock("next/link", () => ({
   default: ({
@@ -28,6 +30,10 @@ vi.mock("next/link", () => ({
 }));
 
 let mockPathname = "/profile";
+const mockRedirect = vi.fn((url: string) => {
+  void url;
+  throw new Error("NEXT_REDIRECT");
+});
 
 vi.mock("next/navigation", () => ({
   usePathname: () => mockPathname,
@@ -35,6 +41,7 @@ vi.mock("next/navigation", () => ({
     replace: vi.fn(),
     refresh: vi.fn(),
   }),
+  redirect: (url: string) => mockRedirect(url),
 }));
 
 const mockProfile = {
@@ -148,9 +155,7 @@ describe("Profile & Settings Feature Integration", () => {
       expect(hero).not.toBeNull();
       expect(hero).toHaveClass("text-[var(--color-text-inverse)]");
       expect(heroName).toHaveClass("text-[var(--color-text-inverse)]");
-      expect(within(hero!).getByText("user@example.com")).toHaveClass(
-        "text-[var(--color-text-inverse)]/76",
-      );
+      expect(within(hero!).getByText("user@example.com")).toHaveClass("text-[var(--color-text-inverse)]/76");
       expect(within(hero!).getByRole("button", { name: /save profile/i })).toHaveClass(
         "text-[var(--color-text-inverse)]",
       );
@@ -397,7 +402,7 @@ describe("Profile & Settings Feature Integration", () => {
       });
       expect(screen.getByText("Import statement")).toBeInTheDocument();
       expect(screen.getByText("Scan receipt")).toBeInTheDocument();
-      expect(screen.getAllByText("Import CSV")[0]).toBeInTheDocument();
+      expect(screen.getAllByText("CSV")[0]).toBeInTheDocument();
       expect(screen.getAllByText("Export dữ liệu")[0]).toBeInTheDocument();
       expect(screen.getAllByText("Sao lưu & Phục hồi")[0]).toBeInTheDocument();
     });
@@ -432,8 +437,8 @@ describe("Profile & Settings Feature Integration", () => {
       });
     });
 
-    it("renders Import CSV page and sets PageHeader title", async () => {
-      mockPathname = "/tools/import-csv";
+    it("renders CSV page and sets PageHeader title", async () => {
+      mockPathname = "/tools/csv";
       vi.stubGlobal(
         "fetch",
         vi.fn().mockResolvedValue(
@@ -444,12 +449,24 @@ describe("Profile & Settings Feature Integration", () => {
         ),
       );
 
-      renderWithShell(<ImportCsvPage />);
+      renderWithShell(<CsvPage />);
 
       await waitFor(() => {
         const topHeader = screen.getByTestId("app-shell-top-header");
-        expect(within(topHeader).getByRole("heading", { name: "Import CSV" })).toBeInTheDocument();
+        expect(within(topHeader).getByRole("heading", { name: "CSV" })).toBeInTheDocument();
       });
+    });
+
+    it("redirects legacy /tools/import-csv route to /tools/csv", () => {
+      mockRedirect.mockClear();
+      expect(() => LegacyImportCsvRedirectPage()).toThrow("NEXT_REDIRECT");
+      expect(mockRedirect).toHaveBeenCalledWith("/tools/csv");
+    });
+
+    it("redirects Import PDF to its history page", () => {
+      mockRedirect.mockClear();
+      expect(() => ImportPdfPage()).toThrow("NEXT_REDIRECT");
+      expect(mockRedirect).toHaveBeenCalledWith("/tools/import-pdf/history");
     });
   });
 });
