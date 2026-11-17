@@ -1,3 +1,7 @@
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/500.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/inter/700.css";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
@@ -8,7 +12,7 @@ import { QueryProvider } from "../components/query-provider";
 import { ThemeProvider } from "../components/theme-provider";
 import { resolveServerDeviceState } from "../lib/server-device";
 
-import { Plus_Jakarta_Sans, Noto_Sans_JP, Inter } from "next/font/google";
+import { Plus_Jakarta_Sans, Noto_Sans_JP } from "next/font/google";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin", "vietnamese"],
@@ -21,14 +25,6 @@ const notoSansJp = Noto_Sans_JP({
   subsets: ["latin"],
   weight: ["400", "500", "700"],
   variable: "--font-noto-sans-jp",
-  display: "swap",
-  preload: false,
-});
-
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-inter",
   display: "swap",
   preload: false,
 });
@@ -58,7 +54,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html
       lang="en"
       data-device={device}
-      className={`bg-[var(--color-bg-canvas)] ${plusJakartaSans.variable} ${notoSansJp.variable} ${inter.variable}`}
+      className={`bg-[var(--color-bg-canvas)] ${plusJakartaSans.variable} ${notoSansJp.variable}`}
     >
       <body className="min-h-screen bg-[var(--color-bg-canvas)] text-[var(--color-text-strong)]">
         <DeviceProvider device={device} locked={hasExplicitOverride}>
