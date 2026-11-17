@@ -90,7 +90,7 @@ export default function ToolsLandingPage() {
         />
         <EntryCard
           title="CSV"
-          description="Nhập dữ liệu giao dịch từ file CSV chuẩn PayPay (JP/EN) hoặc Kakeibo Export."
+          description={t("toolsPage.csvDescription")}
           href="/tools/csv"
           label="CSV"
           icon={<FileStack className="h-5 w-5" aria-hidden="true" />}

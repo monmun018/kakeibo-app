@@ -4,6 +4,7 @@ import { useState, useTransition, useCallback, useSyncExternalStore } from "reac
 import Link from "next/link";
 import { Button, buttonClassName } from "../../components/ui/button";
 import { SelectField } from "../../components/ui/field";
+import { useOptionalI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { listAccounts, type Account } from "../accounts";
 import { listCategories, type Category } from "../categories";
@@ -61,12 +62,14 @@ function getKakeiboCategoryType(catRef: KakeiboExportCategoryRef): string | null
   return null;
 }
 
-function extractUploadFeedback(err: unknown): UploadErrorFeedback {
+type TranslateFn = (key: string, params?: Record<string, string | number>) => string;
+
+function extractUploadFeedback(err: unknown, t: TranslateFn): UploadErrorFeedback {
   const apiErr = extractCsvApiError(err);
   if (!apiErr.isApiError) {
     return {
       code: "UNKNOWN",
-      message: apiErr.serverMessage || "Tải file thất bại",
+      message: apiErr.serverMessage || t("csvImport.upload.uploadFailed"),
       missingColumns: [],
       duplicateColumns: [],
       candidates: [],
@@ -88,13 +91,13 @@ function extractUploadFeedback(err: unknown): UploadErrorFeedback {
       }))
     : [];
 
-  let message = apiErr.serverMessage || "Định dạng file CSV không được hỗ trợ.";
+  let message = apiErr.serverMessage || t("csvImport.upload.unsupportedFormatFallback");
   if (apiErr.code === "CSV_PRESET_UNSUPPORTED" && !apiErr.serverMessage) {
-    message = "File CSV không khớp bất kỳ định dạng nào được hỗ trợ.";
+    message = t("csvImport.upload.unsupportedFormatFallback");
   } else if (apiErr.code === "CSV_PRESET_AMBIGUOUS") {
-    message = "Có nhiều định dạng khớp với file này. Vui lòng chọn đúng preset và tải lại.";
+    message = t("csvImport.upload.ambiguousFormat");
   } else if (apiErr.code === "CSV_PRESET_MISMATCH" && !apiErr.serverMessage) {
-    message = "Header của file không khớp với định dạng đã chọn.";
+    message = t("csvImport.upload.mismatchFormatFallback");
   }
 
   return {
@@ -106,12 +109,12 @@ function extractUploadFeedback(err: unknown): UploadErrorFeedback {
   };
 }
 
-function extractConfigFeedback(err: unknown): ConfigErrorFeedback {
+function extractConfigFeedback(err: unknown, t: TranslateFn): ConfigErrorFeedback {
   const apiErr = extractCsvApiError(err);
   if (!apiErr.isApiError) {
     return {
       code: "UNKNOWN",
-      message: apiErr.serverMessage || "Không thể thực hiện import",
+      message: apiErr.serverMessage || t("csvImport.configure.commitFailedFallback"),
       highlightedNames: [],
     };
   }
@@ -132,8 +135,8 @@ function extractConfigFeedback(err: unknown): ConfigErrorFeedback {
 
   const message =
     apiErr.code === "CSV_SESSION_REUPLOAD_REQUIRED"
-      ? "Phiên CSV cũ không còn tương thích. Vui lòng tải lại file CSV để nhận diện preset."
-      : apiErr.serverMessage || "Cấu hình tài khoản hoặc danh mục chưa hợp lệ.";
+      ? t("csvImport.configure.reuploadRequiredError")
+      : apiErr.serverMessage || t("csvImport.configure.invalidConfigFallback");
 
   return {
     code: apiErr.code,
@@ -143,6 +146,7 @@ function extractConfigFeedback(err: unknown): ConfigErrorFeedback {
 }
 
 export function CsvImportFlow() {
+  const { t } = useOptionalI18n();
   const notification = useNotification();
   const [isPending, startTransition] = useTransition();
 
@@ -252,7 +256,7 @@ export function CsvImportFlow() {
     if (!file.name.toLowerCase().endsWith(".csv") && !file.name.toLowerCase().endsWith(".txt")) {
       setUploadError({
         code: "INVALID_FILE_EXTENSION",
-        message: "Vui lòng chọn file định dạng CSV (.csv hoặc .txt).",
+        message: t("csvImport.upload.invalidExtension"),
         missingColumns: [],
         duplicateColumns: [],
         candidates: [],
@@ -267,9 +271,14 @@ export function CsvImportFlow() {
         setUploadResult(res);
         initializePresetConfigState(res);
         setStep("configure");
-        notification.success(`Đã nhận diện ${res.presetLabel} (${res.estimatedTotalRows} dòng)`);
+        notification.success(
+          t("csvImport.upload.detectedToast", {
+            label: res.presetLabel,
+            count: res.estimatedTotalRows,
+          }),
+        );
       } catch (err: unknown) {
-        setUploadError(extractUploadFeedback(err));
+        setUploadError(extractUploadFeedback(err, t));
       }
     });
   };
@@ -291,7 +300,7 @@ export function CsvImportFlow() {
     if (uploadResult.presetId === "PAYPAY" && accountMode === "SINGLE_ACCOUNT" && !targetAccountId) {
       setConfigError({
         code: "MISSING_TARGET_ACCOUNT",
-        message: "Vui lòng chọn tài khoản JPY đích trước khi xác nhận import.",
+        message: t("csvImport.configure.missingTargetAccountError"),
         highlightedNames: [],
       });
       return;
@@ -325,12 +334,12 @@ export function CsvImportFlow() {
         setCommitResult(res);
         setStep("completed");
 
-        notification.success(`Đã ghi mới ${res.importedCount} giao dịch!`);
+        notification.success(t("csvImport.completed.importedToast", { count: res.importedCount }));
 
         const hist = await listImportHistory(10);
         setHistory(hist.items || []);
       } catch (err: unknown) {
-        setConfigError(extractConfigFeedback(err));
+        setConfigError(extractConfigFeedback(err, t));
       }
     });
   };
@@ -346,9 +355,11 @@ export function CsvImportFlow() {
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
-      notification.info("Đang tải xuống file báo cáo lỗi CSV...");
+      notification.info(t("csvImport.completed.downloadingErrorReportToast"));
     } catch (err: unknown) {
-      notification.error(err instanceof Error ? err.message : "Không thể tải file báo cáo lỗi");
+      notification.error(
+        err instanceof Error ? err.message : t("csvImport.completed.downloadErrorReportFailed"),
+      );
     }
   };
 
@@ -363,17 +374,29 @@ export function CsvImportFlow() {
   const formatPresetBadge = (presetId?: string | null) => {
     if (presetId === "PAYPAY") return "PayPay";
     if (presetId === "KAKEIBO_EXPORT") return "Kakeibo Export";
-    return "Phiên cũ";
+    return t("csvImport.history.legacyPresetBadge");
+  };
+
+  const getLocalizedPresetName = (preset: CsvPresetDescriptor) => {
+    if (preset.presetId === "PAYPAY") return t("csvImport.upload.paypayName");
+    if (preset.presetId === "KAKEIBO_EXPORT") return t("csvImport.upload.kakeiboName");
+    return preset.label;
+  };
+
+  const getLocalizedPresetDescription = (preset: CsvPresetDescriptor) => {
+    if (preset.presetId === "PAYPAY") return t("csvImport.upload.paypayDescription");
+    if (preset.presetId === "KAKEIBO_EXPORT") return t("csvImport.upload.kakeiboDescription");
+    return preset.description;
   };
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[var(--color-text-base)]">CSV</h1>
-        <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          Nhập dữ liệu giao dịch từ các định dạng CSV được hỗ trợ (PayPay JP/EN và Kakeibo Export).
-        </p>
+        <h1 className="text-xl font-bold tracking-tight text-[var(--color-text-base)]">
+          {t("csvImport.title")}
+        </h1>
+        <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("csvImport.subtitle")}</p>
       </div>
 
       {/* Stepper indicator */}
@@ -390,7 +413,7 @@ export function CsvImportFlow() {
         <span
           className={step === "upload" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"}
         >
-          Chọn file & Định dạng
+          {t("csvImport.steps.upload")}
         </span>
         <span className="text-[var(--color-border-strong)]">──</span>
         <span
@@ -407,7 +430,7 @@ export function CsvImportFlow() {
             step === "configure" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"
           }
         >
-          Xem trước & Cấu hình
+          {t("csvImport.steps.configure")}
         </span>
         <span className="text-[var(--color-border-strong)]">──</span>
         <span
@@ -424,7 +447,7 @@ export function CsvImportFlow() {
             step === "completed" ? "text-[var(--color-text-base)]" : "text-[var(--color-text-muted)]"
           }
         >
-          Kết quả
+          {t("csvImport.steps.completed")}
         </span>
       </div>
 
@@ -436,41 +459,49 @@ export function CsvImportFlow() {
             <div>
               <SelectField
                 id="csv-preset-select"
-                label="Định dạng CSV"
+                label={t("csvImport.upload.presetLabel")}
                 value={selectedPresetId}
                 onChange={(e) => {
                   setSelectedPresetId(e.target.value);
                   setUploadError(null);
                 }}
               >
-                <option value="AUTO">Tự động nhận diện (Khuyên dùng)</option>
+                <option value="AUTO">{t("csvImport.upload.autoDetectOption")}</option>
                 {presets.map((p) => (
                   <option key={p.presetId} value={p.presetId}>
-                    {p.label}
+                    {getLocalizedPresetName(p)}
                   </option>
                 ))}
               </SelectField>
             </div>
 
             <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3 text-xs text-[var(--color-text-muted)]">
-              <p className="font-semibold text-[var(--color-text-base)]">Định dạng đang hỗ trợ</p>
+              <p className="font-semibold text-[var(--color-text-base)]">
+                {t("csvImport.upload.supportedFormatsTitle")}
+              </p>
               <ul className="mt-1 space-y-1">
                 {presets.length > 0 ? (
                   presets.map((p) => (
                     <li key={p.presetId}>
-                      <span className="font-medium text-[var(--color-text-base)]">{p.label}:</span>{" "}
-                      {p.description}
+                      <span className="font-medium text-[var(--color-text-base)]">
+                        {getLocalizedPresetName(p)}:
+                      </span>{" "}
+                      {getLocalizedPresetDescription(p)}
                     </li>
                   ))
                 ) : (
                   <>
                     <li>
-                      <span className="font-medium text-[var(--color-text-base)]">PayPay (JP / EN):</span>{" "}
-                      File CSV lịch sử giao dịch tiếng Nhật hoặc tiếng Anh từ PayPay.
+                      <span className="font-medium text-[var(--color-text-base)]">
+                        {t("csvImport.upload.paypayName")}:
+                      </span>{" "}
+                      {t("csvImport.upload.paypayDescription")}
                     </li>
                     <li>
-                      <span className="font-medium text-[var(--color-text-base)]">Kakeibo Export:</span> File
-                      CSV xuất từ chức năng Export dữ liệu của Kakeibo.
+                      <span className="font-medium text-[var(--color-text-base)]">
+                        {t("csvImport.upload.kakeiboName")}:
+                      </span>{" "}
+                      {t("csvImport.upload.kakeiboDescription")}
                     </li>
                   </>
                 )}
@@ -486,12 +517,14 @@ export function CsvImportFlow() {
               <p className="font-semibold">{uploadError.message}</p>
               {uploadError.missingColumns.length > 0 && (
                 <p className="mt-1 text-xs">
-                  Cột thiếu: <span className="font-mono">{uploadError.missingColumns.join(", ")}</span>
+                  {t("csvImport.upload.missingColumns")}{" "}
+                  <span className="font-mono">{uploadError.missingColumns.join(", ")}</span>
                 </p>
               )}
               {uploadError.duplicateColumns.length > 0 && (
                 <p className="mt-1 text-xs">
-                  Cột bị lặp: <span className="font-mono">{uploadError.duplicateColumns.join(", ")}</span>
+                  {t("csvImport.upload.duplicateColumns")}{" "}
+                  <span className="font-mono">{uploadError.duplicateColumns.join(", ")}</span>
                 </p>
               )}
               {uploadError.candidates.length > 0 && (
@@ -507,7 +540,7 @@ export function CsvImportFlow() {
                         setUploadError(null);
                       }}
                     >
-                      Chọn {c.label}
+                      {t("csvImport.upload.choosePresetCandidate", { label: c.label })}
                     </Button>
                   ))}
                 </div>
@@ -537,13 +570,13 @@ export function CsvImportFlow() {
               📄
             </div>
             <h3 className="mt-3 text-sm font-semibold text-[var(--color-text-base)]">
-              Kéo thả file CSV vào đây, hoặc click để chọn file
+              {t("csvImport.upload.dropzoneTitle")}
             </h3>
             <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-              Chỉ nhận file CSV UTF-8 khớp định dạng PayPay (JP/EN) hoặc Kakeibo Export
+              {t("csvImport.upload.dropzoneSubtitle")}
             </p>
             <label className={buttonClassName({ variant: "secondary", className: "mt-4 cursor-pointer" })}>
-              <span>Chọn file từ máy tính</span>
+              <span>{t("csvImport.upload.chooseFileButton")}</span>
               <input
                 type="file"
                 accept=".csv,.txt"
@@ -566,16 +599,23 @@ export function CsvImportFlow() {
           <div className="card flex flex-wrap items-center justify-between gap-4 p-4">
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
-                Preset: {uploadResult.presetLabel} (v{uploadResult.schemaVersion})
+                {t("csvImport.configure.presetBadge", {
+                  label: uploadResult.presetLabel,
+                  version: uploadResult.schemaVersion,
+                })}
               </span>
               <span>
-                <span className="font-semibold text-[var(--color-text-base)]">Encoding:</span>{" "}
+                <span className="font-semibold text-[var(--color-text-base)]">
+                  {t("csvImport.configure.encodingLabel")}
+                </span>{" "}
                 <span className="rounded bg-[var(--color-surface-muted)] px-2 py-0.5 font-mono text-xs">
                   {uploadResult.detectedEncoding}
                 </span>
               </span>
               <span>
-                <span className="font-semibold text-[var(--color-text-base)]">Số dòng:</span>{" "}
+                <span className="font-semibold text-[var(--color-text-base)]">
+                  {t("csvImport.configure.rowCountLabel")}
+                </span>{" "}
                 {uploadResult.estimatedTotalRows}
               </span>
             </div>
@@ -584,13 +624,15 @@ export function CsvImportFlow() {
               onClick={handleReset}
               className="text-xs font-medium text-[var(--color-text-muted)] hover:underline"
             >
-              Chọn file khác
+              {t("csvImport.configure.chooseOtherFile")}
             </button>
           </div>
 
           {/* Read columns summary */}
           <div className="card p-4">
-            <p className="text-xs font-semibold text-[var(--color-text-base)]">Các cột đã đọc từ file</p>
+            <p className="text-xs font-semibold text-[var(--color-text-base)]">
+              {t("csvImport.configure.readColumnsTitle")}
+            </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {uploadResult.headers.map((header) => (
                 <span
@@ -611,7 +653,7 @@ export function CsvImportFlow() {
               <p className="font-semibold">{configError.message}</p>
               {configError.highlightedNames.length > 0 && (
                 <p className="mt-1 text-xs">
-                  Mục cần kiểm tra:{" "}
+                  {t("csvImport.configure.checkItemsLabel")}{" "}
                   <span className="font-mono font-semibold">{configError.highlightedNames.join(", ")}</span>
                 </p>
               )}
@@ -623,11 +665,10 @@ export function CsvImportFlow() {
             <div className="card space-y-5 p-6">
               <div>
                 <h2 className="text-base font-semibold text-[var(--color-text-base)]">
-                  Cấu hình nhập PayPay CSV
+                  {t("csvImport.configure.paypayTitle")}
                 </h2>
                 <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                  Các giao dịch nạp ví (Top-Up / チャージ) sẽ được tự động bỏ qua để tránh tính trùng với giao
-                  dịch từ thẻ hoặc ngân hàng.
+                  {t("csvImport.configure.paypayTopUpNotice")}
                 </p>
               </div>
 
@@ -641,17 +682,17 @@ export function CsvImportFlow() {
                 />
                 <span>
                   <span className="font-medium text-[var(--color-text-base)]">
-                    Bao gồm biến động điểm PayPay
+                    {t("csvImport.configure.paypayPointsLabel")}
                   </span>
                   <span className="block text-xs text-[var(--color-text-muted)]">
-                    Mặc định tắt để không tính điểm nhận/đầu tư/hết hạn vào thu chi JPY.
+                    {t("csvImport.configure.paypayPointsHelp")}
                   </span>
                 </span>
               </label>
 
               {/* Account mode selector */}
               <div className="space-y-3">
-                <label className="label-sm block">Chế độ tài khoản</label>
+                <label className="label-sm block">{t("csvImport.configure.accountModeLabel")}</label>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <button
                     type="button"
@@ -662,9 +703,9 @@ export function CsvImportFlow() {
                         : "border-[var(--color-border-subtle)]"
                     }`}
                   >
-                    Một tài khoản
+                    {t("csvImport.configure.singleAccountTitle")}
                     <span className="mt-0.5 block text-xs font-normal text-[var(--color-text-muted)]">
-                      Ghi toàn bộ giao dịch PayPay vào một tài khoản JPY duy nhất.
+                      {t("csvImport.configure.singleAccountDesc")}
                     </span>
                   </button>
                   <button
@@ -676,9 +717,9 @@ export function CsvImportFlow() {
                         : "border-[var(--color-border-subtle)]"
                     }`}
                   >
-                    Ghép theo phương thức
+                    {t("csvImport.configure.byMethodTitle")}
                     <span className="mt-0.5 block text-xs font-normal text-[var(--color-text-muted)]">
-                      Chọn tài khoản JPY riêng cho từng phương thức thanh toán trong file.
+                      {t("csvImport.configure.byMethodDesc")}
                     </span>
                   </button>
                 </div>
@@ -690,13 +731,14 @@ export function CsvImportFlow() {
                     id="paypay-single-account"
                     label={
                       <>
-                        Tài khoản JPY đích <span className="text-red-500">*</span>
+                        {t("csvImport.configure.targetJpyAccountLabel")}{" "}
+                        <span className="text-red-500">*</span>
                       </>
                     }
                     value={targetAccountId}
                     onChange={(e) => setTargetAccountId(e.target.value)}
                   >
-                    <option value="">-- Chọn tài khoản JPY --</option>
+                    <option value="">{t("csvImport.configure.targetJpyAccountPlaceholder")}</option>
                     {activeJpyAccounts.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name} ({a.type})
@@ -705,8 +747,7 @@ export function CsvImportFlow() {
                   </SelectField>
                   {activeJpyAccounts.length === 0 && (
                     <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-                      Bạn chưa có tài khoản JPY đang hoạt động. Tạo tài khoản mới hoặc chuyển sang chế độ
-                      &ldquo;Ghép theo phương thức&rdquo; để tự động tạo các ví PayPay/thẻ.
+                      {t("csvImport.configure.noJpyAccountWarning")}
                     </p>
                   )}
                 </div>
@@ -715,20 +756,20 @@ export function CsvImportFlow() {
                   <div>
                     <SelectField
                       id="paypay-unmatched-strategy"
-                      label="Xử lý phương thức chưa ghép tài khoản"
+                      label={t("csvImport.configure.unmatchedStrategyLabel")}
                       value={unmatchedStrategy}
                       onChange={(e) => setUnmatchedStrategy(e.target.value as UnmatchedFieldStrategy)}
                     >
-                      <option value="STRICT">Bắt buộc chọn sẵn tài khoản (Khuyên dùng)</option>
-                      <option value="AUTO_CREATE">
-                        Tự động tạo tài khoản PayPay/Thẻ chưa ghép lúc commit
-                      </option>
+                      <option value="STRICT">{t("csvImport.configure.strategyStrictOption")}</option>
+                      <option value="AUTO_CREATE">{t("csvImport.configure.strategyAutoCreateOption")}</option>
                     </SelectField>
                   </div>
 
                   <div className="space-y-2.5">
                     <p className="text-xs font-semibold text-[var(--color-text-base)]">
-                      Phương thức xuất hiện trong file ({visiblePayPayMethods.length})
+                      {t("csvImport.configure.observedMethodsTitle", {
+                        count: visiblePayPayMethods.length,
+                      })}
                     </p>
                     {visiblePayPayMethods.map((method) => {
                       const rowCount = includePointTransactions
@@ -744,28 +785,31 @@ export function CsvImportFlow() {
                             <p className="font-medium text-[var(--color-text-base)]">
                               {method.displayLabel}{" "}
                               <span className="text-xs font-normal text-[var(--color-text-muted)]">
-                                ({rowCount} dòng)
+                                ({t("csvImport.configure.rowCountShort", { count: rowCount })})
                               </span>
                             </p>
                             {method.combinedSource && (
                               <p className="text-xs text-[var(--color-text-muted)]">
-                                Giao dịch kết hợp nhiều nguồn: toàn bộ số tiền JPY sẽ ghi vào tài khoản được
-                                chọn.
+                                {t("csvImport.configure.combinedSourceHint")}
                               </p>
                             )}
                             {!method.autoCreatable && !mappedId && (
                               <p className="text-xs text-amber-700 dark:text-amber-300">
-                                Phương thức này không tự động tạo; cần ghép tài khoản thủ công.
+                                {t("csvImport.configure.manualMappingRequiredHint")}
                               </p>
                             )}
                             {method.autoCreatable && unmatchedStrategy === "AUTO_CREATE" && !mappedId && (
                               <p className="text-xs text-emerald-700 dark:text-emerald-300">
-                                Sẽ tự động tạo tài khoản JPY ({method.suggestedAccountType || "ewallet"}).
+                                {t("csvImport.configure.willAutoCreateHint", {
+                                  accountType: method.suggestedAccountType || "ewallet",
+                                })}
                               </p>
                             )}
                           </div>
                           <SelectField
-                            aria-label={`Tài khoản cho ${method.displayLabel}`}
+                            aria-label={t("csvImport.configure.methodAccountAriaLabel", {
+                              label: method.displayLabel,
+                            })}
                             value={mappedId}
                             onChange={(e) =>
                               setMethodAccountIds({
@@ -778,8 +822,8 @@ export function CsvImportFlow() {
                           >
                             <option value="">
                               {method.autoCreatable && unmatchedStrategy === "AUTO_CREATE"
-                                ? "-- Tự động tạo khi commit --"
-                                : "-- Chọn tài khoản JPY --"}
+                                ? t("csvImport.configure.autoCreateOptionPlaceholder")
+                                : t("csvImport.configure.targetJpyAccountPlaceholder")}
                             </option>
                             {activeJpyAccounts.map((a) => (
                               <option key={a.id} value={a.id}>
@@ -796,16 +840,16 @@ export function CsvImportFlow() {
 
               <div className="flex justify-end gap-3 pt-2">
                 <Button type="button" variant="secondary" onClick={handleReset}>
-                  Hủy
+                  {t("csvImport.configure.cancelButton")}
                 </Button>
                 <Button
                   type="button"
                   variant="primary"
                   onClick={handleCommit}
                   loading={isPending}
-                  loadingLabel="Đang xử lý..."
+                  loadingLabel={t("csvImport.configure.processingButton")}
                 >
-                  Xác nhận &amp; Import
+                  {t("csvImport.configure.confirmImportButton")}
                 </Button>
               </div>
             </div>
@@ -816,17 +860,16 @@ export function CsvImportFlow() {
             <div className="card space-y-5 p-6">
               <div>
                 <h2 className="text-base font-semibold text-[var(--color-text-base)]">
-                  Ghép tài khoản & danh mục cho Kakeibo Export
+                  {t("csvImport.configure.kakeiboTitle")}
                 </h2>
                 <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                  File Kakeibo Export không chứa ID giao dịch nguồn, vì vậy nhập lại cùng một file có thể ghi
-                  lặp giao dịch.
+                  {t("csvImport.configure.kakeiboNoDedupeWarning")}
                 </p>
               </div>
 
               <div className="space-y-3">
                 <p className="text-xs font-semibold text-[var(--color-text-base)]">
-                  Tài khoản trong file ({kakeiboAccounts.length})
+                  {t("csvImport.configure.kakeiboAccountsTitle", { count: kakeiboAccounts.length })}
                 </p>
                 {kakeiboAccounts.map((accRef) => (
                   <div
@@ -842,12 +885,14 @@ export function CsvImportFlow() {
                       </p>
                       {accRef.ambiguous && (
                         <p className="text-xs text-amber-700 dark:text-amber-300">
-                          Có nhiều tài khoản trùng tên; vui lòng chọn đúng tài khoản đích.
+                          {t("csvImport.configure.ambiguousAccountHint")}
                         </p>
                       )}
                     </div>
                     <SelectField
-                      aria-label={`Ghép tài khoản ${accRef.name}`}
+                      aria-label={t("csvImport.configure.accountMappingAriaLabel", {
+                        name: accRef.name,
+                      })}
                       value={accountMappings[accRef.name] || ""}
                       onChange={(e) =>
                         setAccountMappings({
@@ -858,7 +903,7 @@ export function CsvImportFlow() {
                       wrapperClassName="w-full sm:w-64"
                       controlClassName="py-2 text-sm"
                     >
-                      <option value="">-- Chọn tài khoản --</option>
+                      <option value="">{t("csvImport.configure.selectAccountPlaceholder")}</option>
                       {activeAccounts.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.name} ({a.currency})
@@ -872,7 +917,9 @@ export function CsvImportFlow() {
               {kakeiboCategories.length > 0 && (
                 <div className="space-y-3">
                   <p className="text-xs font-semibold text-[var(--color-text-base)]">
-                    Danh mục trong file ({kakeiboCategories.length})
+                    {t("csvImport.configure.kakeiboCategoriesTitle", {
+                      count: kakeiboCategories.length,
+                    })}
                   </p>
                   {kakeiboCategories.map((catRef) => {
                     const catKey = getKakeiboCategoryKey(catRef);
@@ -896,12 +943,15 @@ export function CsvImportFlow() {
                           </p>
                           {catRef.ambiguous && (
                             <p className="text-xs text-amber-700 dark:text-amber-300">
-                              Có nhiều danh mục trùng tên; vui lòng chọn rõ.
+                              {t("csvImport.configure.ambiguousCategoryHint")}
                             </p>
                           )}
                         </div>
                         <SelectField
-                          aria-label={`Ghép danh mục ${catRef.name} (${catTypeLabel})`}
+                          aria-label={t("csvImport.configure.categoryMappingAriaLabel", {
+                            name: catRef.name,
+                            type: catTypeLabel,
+                          })}
                           value={categoryMappings[catKey] || ""}
                           onChange={(e) =>
                             setCategoryMappings({
@@ -912,7 +962,7 @@ export function CsvImportFlow() {
                           wrapperClassName="w-full sm:w-64"
                           controlClassName="py-2 text-sm"
                         >
-                          <option value="">-- Chọn danh mục --</option>
+                          <option value="">{t("csvImport.configure.selectCategoryPlaceholder")}</option>
                           {matchingCategories.map((c) => (
                             <option key={c.id} value={c.id}>
                               {c.name} ({c.type})
@@ -927,16 +977,16 @@ export function CsvImportFlow() {
 
               <div className="flex justify-end gap-3 pt-2">
                 <Button type="button" variant="secondary" onClick={handleReset}>
-                  Hủy
+                  {t("csvImport.configure.cancelButton")}
                 </Button>
                 <Button
                   type="button"
                   variant="primary"
                   onClick={handleCommit}
                   loading={isPending}
-                  loadingLabel="Đang xử lý..."
+                  loadingLabel={t("csvImport.configure.processingButton")}
                 >
-                  Xác nhận &amp; Import
+                  {t("csvImport.configure.confirmImportButton")}
                 </Button>
               </div>
             </div>
@@ -946,7 +996,7 @@ export function CsvImportFlow() {
           <div className="card overflow-hidden">
             <div className="border-b border-[var(--color-border-subtle)] px-6 py-4">
               <h3 className="text-sm font-semibold text-[var(--color-text-base)]">
-                Xem trước 10 dòng mẫu từ file
+                {t("csvImport.configure.previewRowsTitle")}
               </h3>
             </div>
             <div className="overflow-x-auto">
@@ -987,37 +1037,45 @@ export function CsvImportFlow() {
             ✅
           </div>
           <div>
-            <h2 className="text-lg font-bold text-[var(--color-text-base)]">Hoàn tất Import dữ liệu CSV</h2>
-            <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-              Đã ghi nhận các giao dịch hợp lệ vào Kakeibo Ledger.
-            </p>
+            <h2 className="text-lg font-bold text-[var(--color-text-base)]">
+              {t("csvImport.completed.title")}
+            </h2>
+            <p className="mt-1 text-sm text-[var(--color-text-muted)]">{t("csvImport.completed.subtitle")}</p>
           </div>
 
           <div className="mx-auto grid max-w-2xl grid-cols-2 gap-4 sm:grid-cols-4">
             <div className="rounded-lg bg-[var(--color-surface-muted)] p-4">
               <div className="text-2xl font-bold text-emerald-600">{commitResult.importedCount}</div>
-              <div className="text-xs text-[var(--color-text-muted)]">Đã ghi mới</div>
+              <div className="text-xs text-[var(--color-text-muted)]">
+                {t("csvImport.completed.importedMetric")}
+              </div>
             </div>
             <div className="rounded-lg bg-[var(--color-surface-muted)] p-4">
               <div className="text-2xl font-bold text-slate-600 dark:text-slate-300">
                 {commitResult.filteredCount}
               </div>
-              <div className="text-xs text-[var(--color-text-muted)]">Đã lọc</div>
+              <div className="text-xs text-[var(--color-text-muted)]">
+                {t("csvImport.completed.filteredMetric")}
+              </div>
             </div>
             <div className="rounded-lg bg-[var(--color-surface-muted)] p-4">
               <div className="text-2xl font-bold text-blue-600">{commitResult.duplicateCount}</div>
-              <div className="text-xs text-[var(--color-text-muted)]">Trùng lặp</div>
+              <div className="text-xs text-[var(--color-text-muted)]">
+                {t("csvImport.completed.duplicateMetric")}
+              </div>
             </div>
             <div className="rounded-lg bg-[var(--color-surface-muted)] p-4">
               <div className="text-2xl font-bold text-amber-600">{commitResult.errorCount}</div>
-              <div className="text-xs text-[var(--color-text-muted)]">Dòng lỗi</div>
+              <div className="text-xs text-[var(--color-text-muted)]">
+                {t("csvImport.completed.errorMetric")}
+              </div>
             </div>
           </div>
 
           {commitResult.errorReportAvailable && (
             <div className="mx-auto max-w-md rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
               <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
-                Các dòng lỗi dữ liệu đã được tách riêng ra file Error Report để bạn kiểm tra.
+                {t("csvImport.completed.errorReportNotice")}
               </p>
               <Button
                 type="button"
@@ -1026,17 +1084,17 @@ export function CsvImportFlow() {
                 onClick={() => handleDownloadError(commitResult.sessionId)}
                 className="mt-3"
               >
-                📥 Tải file báo cáo lỗi CSV
+                {t("csvImport.completed.downloadErrorReportButton")}
               </Button>
             </div>
           )}
 
           <div className="flex justify-center gap-3 pt-2">
             <Button type="button" variant="secondary" onClick={handleReset}>
-              Import file khác
+              {t("csvImport.completed.importAnotherButton")}
             </Button>
             <Link href="/transactions" className={buttonClassName({ variant: "primary" })}>
-              Xem giao dịch
+              {t("csvImport.completed.viewTransactionsButton")}
             </Link>
           </div>
         </div>
@@ -1047,22 +1105,22 @@ export function CsvImportFlow() {
         <div className="card overflow-hidden">
           <div className="border-b border-[var(--color-border-subtle)] px-6 py-4">
             <h3 className="text-sm font-semibold text-[var(--color-text-base)]">
-              Lịch sử Import CSV gần đây
+              {t("csvImport.history.title")}
             </h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">
                 <tr>
-                  <th className="px-6 py-3 font-medium">Tên file</th>
-                  <th className="px-6 py-3 font-medium">Preset</th>
-                  <th className="px-6 py-3 font-medium">Trạng thái</th>
-                  <th className="px-6 py-3 font-medium">Ghi mới</th>
-                  <th className="px-6 py-3 font-medium">Đã lọc</th>
-                  <th className="px-6 py-3 font-medium">Trùng</th>
-                  <th className="px-6 py-3 font-medium">Lỗi</th>
-                  <th className="px-6 py-3 font-medium">Ngày tạo</th>
-                  <th className="px-6 py-3 text-right font-medium">Hành động</th>
+                  <th className="px-6 py-3 font-medium">{t("csvImport.history.colFile")}</th>
+                  <th className="px-6 py-3 font-medium">{t("csvImport.history.colPreset")}</th>
+                  <th className="px-6 py-3 font-medium">{t("csvImport.history.colStatus")}</th>
+                  <th className="px-6 py-3 font-medium">{t("csvImport.history.colImported")}</th>
+                  <th className="px-6 py-3 font-medium">{t("csvImport.history.colFiltered")}</th>
+                  <th className="px-6 py-3 font-medium">{t("csvImport.history.colDuplicates")}</th>
+                  <th className="px-6 py-3 font-medium">{t("csvImport.history.colErrors")}</th>
+                  <th className="px-6 py-3 font-medium">{t("csvImport.history.colCreatedAt")}</th>
+                  <th className="px-6 py-3 text-right font-medium">{t("csvImport.history.colActions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border-subtle)]">
@@ -1095,7 +1153,7 @@ export function CsvImportFlow() {
                           onClick={() => handleDownloadError(item.sessionId)}
                           className="text-xs font-medium text-[var(--color-primary)] hover:underline"
                         >
-                          Tải CSV lỗi
+                          {t("csvImport.history.downloadErrorsAction")}
                         </button>
                       )}
                     </td>

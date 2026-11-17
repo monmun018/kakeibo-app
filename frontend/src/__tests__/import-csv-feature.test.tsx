@@ -1,11 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { I18nProvider } from "../components/i18n-provider";
 import { CsvImportFlow } from "../features/import-csv/CsvImportFlow";
 import * as importApi from "../features/import-csv/api";
 import * as accountsApi from "../features/accounts/api";
 import * as categoriesApi from "../features/categories/api";
 import { BffRequestError } from "../lib/bff-request";
+import type { Locale } from "../i18n/translations";
+
+function renderCsvFlow(locale: Locale = "vi") {
+  window.localStorage.setItem("lang", locale);
+  return render(
+    <I18nProvider>
+      <CsvImportFlow />
+    </I18nProvider>,
+  );
+}
 
 vi.mock("../components/notification-provider", () => ({
   useNotification: () => ({
@@ -95,7 +106,7 @@ describe("CsvImportFlow (preset-based PayPay & Kakeibo Export)", () => {
   });
 
   it("renders CSV upload stage with supported presets and history four counters", async () => {
-    render(<CsvImportFlow />);
+    renderCsvFlow("vi");
 
     expect(screen.getByRole("heading", { name: "CSV" })).toBeInTheDocument();
     expect(screen.getByLabelText("Định dạng CSV")).toBeInTheDocument();
@@ -125,7 +136,7 @@ describe("CsvImportFlow (preset-based PayPay & Kakeibo Export)", () => {
       }),
     );
 
-    render(<CsvImportFlow />);
+    renderCsvFlow("vi");
     const file = new File(["Date,Amount,Credit Card\n2026-08-01,100,VISA\n"], "custom.csv", {
       type: "text/csv",
     });
@@ -219,7 +230,7 @@ describe("CsvImportFlow (preset-based PayPay & Kakeibo Export)", () => {
       errorReportAvailable: true,
     });
 
-    render(<CsvImportFlow />);
+    renderCsvFlow("vi");
 
     await screen.findByRole("option", { name: "PayPay (JP / EN)" });
     const presetSelect = screen.getByLabelText("Định dạng CSV");
@@ -355,7 +366,7 @@ describe("CsvImportFlow (preset-based PayPay & Kakeibo Export)", () => {
       errorReportAvailable: false,
     });
 
-    render(<CsvImportFlow />);
+    renderCsvFlow("vi");
     const file = new File(["txn_date,type\n"], "kakeibo_export.csv", { type: "text/csv" });
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
     await userEvent.upload(fileInput, file);
@@ -381,5 +392,18 @@ describe("CsvImportFlow (preset-based PayPay & Kakeibo Export)", () => {
         targetAccountId: null,
       });
     });
+  });
+
+  it("renders CSV upload stage in English and Japanese locales", async () => {
+    const first = renderCsvFlow("en");
+    expect(screen.getByLabelText("CSV preset")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Auto-detect (Recommended)" })).toBeInTheDocument();
+    expect(screen.getByText("Choose file from computer")).toBeInTheDocument();
+    first.unmount();
+
+    renderCsvFlow("ja");
+    expect(screen.getByLabelText("CSV プリセット")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "自動検出（推奨）" })).toBeInTheDocument();
+    expect(screen.getByText("ファイルを選択")).toBeInTheDocument();
   });
 });
