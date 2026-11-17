@@ -2,6 +2,8 @@
 
 import { useState, useTransition, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { Button } from "../../components/ui/button";
+import { fieldControlClassName } from "../../components/ui/field";
 import { useNotification } from "../../components/notification-provider";
 import { listAccounts, type Account } from "../accounts";
 import { listCategories, type Category } from "../categories";
@@ -41,6 +43,14 @@ type ConfigErrorFeedback = {
   message: string;
   highlightedNames: string[];
 };
+
+const selectFieldClassName = `${fieldControlClassName} border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] hover:border-[var(--color-border-strong)] focus:border-[var(--color-primary-600)] focus:ring-4 focus:ring-[var(--focus-ring)]`;
+
+const primaryActionLinkClassName =
+  "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border border-transparent bg-[var(--color-primary-800)] px-4 label-lg font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]";
+
+const secondaryActionLabelClassName =
+  "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 label-lg font-semibold text-[var(--color-text-strong)] shadow-[var(--shadow-button-secondary)] transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-raised)]";
 
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.map((item) => String(item)) : [];
@@ -442,7 +452,7 @@ export function CsvImportFlow() {
                   setSelectedPresetId(e.target.value);
                   setUploadError(null);
                 }}
-                className="input-field w-full text-sm"
+                className={selectFieldClassName}
               >
                 <option value="AUTO">Tự động nhận diện (Khuyên dùng)</option>
                 {presets.map((p) => (
@@ -498,17 +508,18 @@ export function CsvImportFlow() {
               {uploadError.candidates.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {uploadError.candidates.map((c) => (
-                    <button
+                    <Button
                       key={c.presetId}
                       type="button"
+                      variant="secondary"
+                      size="sm"
                       onClick={() => {
                         setSelectedPresetId(c.presetId);
                         setUploadError(null);
                       }}
-                      className="btn-secondary text-xs"
                     >
                       Chọn {c.label}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               )}
@@ -542,7 +553,7 @@ export function CsvImportFlow() {
             <p className="mt-1 text-xs text-[var(--color-text-muted)]">
               Chỉ nhận file CSV UTF-8 khớp định dạng PayPay (JP/EN) hoặc Kakeibo Export
             </p>
-            <label className="btn-secondary mt-4 cursor-pointer">
+            <label className={`${secondaryActionLabelClassName} mt-4`}>
               <span>Chọn file từ máy tính</span>
               <input
                 type="file"
@@ -693,7 +704,7 @@ export function CsvImportFlow() {
                     id="paypay-single-account"
                     value={targetAccountId}
                     onChange={(e) => setTargetAccountId(e.target.value)}
-                    className="input-field w-full text-sm"
+                    className={selectFieldClassName}
                   >
                     <option value="">-- Chọn tài khoản JPY --</option>
                     {activeJpyAccounts.map((a) => (
@@ -719,7 +730,7 @@ export function CsvImportFlow() {
                       id="paypay-unmatched-strategy"
                       value={unmatchedStrategy}
                       onChange={(e) => setUnmatchedStrategy(e.target.value as UnmatchedFieldStrategy)}
-                      className="input-field w-full text-sm"
+                      className={selectFieldClassName}
                     >
                       <option value="STRICT">Bắt buộc chọn sẵn tài khoản (Khuyên dùng)</option>
                       <option value="AUTO_CREATE">
@@ -775,7 +786,7 @@ export function CsvImportFlow() {
                                 [method.methodKey]: e.target.value,
                               })
                             }
-                            className="input-field w-full text-sm sm:w-64"
+                            className={`${selectFieldClassName} sm:w-64`}
                           >
                             <option value="">
                               {method.autoCreatable && unmatchedStrategy === "AUTO_CREATE"
@@ -796,12 +807,18 @@ export function CsvImportFlow() {
               )}
 
               <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={handleReset} className="btn-secondary">
+                <Button type="button" variant="secondary" onClick={handleReset}>
                   Hủy
-                </button>
-                <button type="button" onClick={handleCommit} disabled={isPending} className="btn-primary">
-                  {isPending ? "Đang xử lý..." : "Xác nhận & Import"}
-                </button>
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={handleCommit}
+                  loading={isPending}
+                  loadingLabel="Đang xử lý..."
+                >
+                  Xác nhận &amp; Import
+                </Button>
               </div>
             </div>
           )}
@@ -850,7 +867,7 @@ export function CsvImportFlow() {
                           [accRef.name]: e.target.value,
                         })
                       }
-                      className="input-field w-full text-sm sm:w-64"
+                      className={`${selectFieldClassName} sm:w-64`}
                     >
                       <option value="">-- Chọn tài khoản --</option>
                       {activeAccounts.map((a) => (
@@ -903,7 +920,7 @@ export function CsvImportFlow() {
                               [catKey]: e.target.value,
                             })
                           }
-                          className="input-field w-full text-sm sm:w-64"
+                          className={`${selectFieldClassName} sm:w-64`}
                         >
                           <option value="">-- Chọn danh mục --</option>
                           {matchingCategories.map((c) => (
@@ -919,12 +936,18 @@ export function CsvImportFlow() {
               )}
 
               <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={handleReset} className="btn-secondary">
+                <Button type="button" variant="secondary" onClick={handleReset}>
                   Hủy
-                </button>
-                <button type="button" onClick={handleCommit} disabled={isPending} className="btn-primary">
-                  {isPending ? "Đang xử lý..." : "Xác nhận & Import"}
-                </button>
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={handleCommit}
+                  loading={isPending}
+                  loadingLabel="Đang xử lý..."
+                >
+                  Xác nhận &amp; Import
+                </Button>
               </div>
             </div>
           )}
@@ -1006,21 +1029,23 @@ export function CsvImportFlow() {
               <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
                 Các dòng lỗi dữ liệu đã được tách riêng ra file Error Report để bạn kiểm tra.
               </p>
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => handleDownloadError(commitResult.sessionId)}
-                className="btn-secondary mt-3 text-xs"
+                className="mt-3"
               >
                 📥 Tải file báo cáo lỗi CSV
-              </button>
+              </Button>
             </div>
           )}
 
           <div className="flex justify-center gap-3 pt-2">
-            <button type="button" onClick={handleReset} className="btn-secondary">
+            <Button type="button" variant="secondary" onClick={handleReset}>
               Import file khác
-            </button>
-            <Link href="/transactions" className="btn-primary">
+            </Button>
+            <Link href="/transactions" className={primaryActionLinkClassName}>
               Xem giao dịch
             </Link>
           </div>
