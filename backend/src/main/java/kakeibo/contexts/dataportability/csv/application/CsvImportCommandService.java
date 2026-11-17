@@ -32,6 +32,7 @@ import kakeibo.contexts.dataportability.csv.domain.UnmatchedFieldStrategy;
 import kakeibo.contexts.dataportability.csv.infrastructure.CsvDocumentReader;
 import kakeibo.contexts.dataportability.csv.infrastructure.ErrorReportCsvWriter;
 import kakeibo.contexts.dataportability.csv.infrastructure.preset.KakeiboExportCsvAdapter;
+import kakeibo.contexts.dataportability.csv.infrastructure.preset.KakeiboExportCsvAdapter.KakeiboExportCategoryRef;
 import kakeibo.contexts.dataportability.csv.infrastructure.preset.KakeiboExportCsvAdapter.KakeiboExportInspection;
 import kakeibo.contexts.dataportability.csv.infrastructure.preset.PayPayCsvAdapter;
 import kakeibo.contexts.dataportability.csv.infrastructure.preset.PayPayCsvAdapter.PayPayMethodObservation;
@@ -708,7 +709,10 @@ public class CsvImportCommandService {
             } else {
                 UUID categoryId =
                         row.categoryRef() != null
-                                ? refs.categoriesByFileRef().get(row.categoryRef())
+                                ? refs.categoriesByFileRef()
+                                        .get(
+                                                KakeiboExportCsvAdapter.buildCategoryMappingKey(
+                                                        row.type(), row.categoryRef()))
                                 : null;
                 transactionCommands.recordImportedTransaction(
                         new RecordImportedTransactionCommand(
@@ -809,7 +813,10 @@ public class CsvImportCommandService {
                                 invalidCategories,
                                 categoryTypeMismatches);
                 if (category != null) {
-                    resolvedCategories.put(row.categoryRef(), category.id());
+                    resolvedCategories.put(
+                            KakeiboExportCsvAdapter.buildCategoryMappingKey(
+                                    row.type(), row.categoryRef()),
+                            category.id());
                 }
             }
         }
@@ -908,34 +915,49 @@ public class CsvImportCommandService {
             Set<String> ambiguous,
             Set<String> invalid,
             Set<String> typeMismatches) {
-        String explicitId = explicitMap.get(fileCategoryName);
+        CategoryType expectedType =
+                rowType == TransactionType.INCOME ? CategoryType.INCOME : CategoryType.EXPENSE;
+        String typedKey =
+                KakeiboExportCsvAdapter.buildCategoryMappingKey(rowType, fileCategoryName);
+        String displayRef =
+                fileCategoryName + " (" + rowType.name().toLowerCase(Locale.ROOT) + ")";
+
+        String explicitId = explicitMap.get(typedKey);
+        if (explicitId == null || explicitId.isBlank()) {
+            explicitId = explicitMap.get(fileCategoryName);
+        }
+
         CategoryResult resolved;
         if (explicitId != null && !explicitId.isBlank()) {
             UUID id = parseUuidOrNull(explicitId);
             resolved = id != null ? categoriesById.get(id) : null;
             if (resolved == null) {
-                invalid.add(fileCategoryName);
+                invalid.add(displayRef);
                 return null;
             }
         } else {
-            List<CategoryResult> matches =
+            List<CategoryResult> allNameMatches =
                     categoriesByName.getOrDefault(
                             fileCategoryName.trim().toLowerCase(Locale.ROOT), List.of());
-            if (matches.isEmpty()) {
-                missing.add(fileCategoryName);
+            if (allNameMatches.isEmpty()) {
+                missing.add(displayRef);
                 return null;
             }
-            if (matches.size() > 1) {
-                ambiguous.add(fileCategoryName);
+            List<CategoryResult> typeMatches =
+                    allNameMatches.stream().filter(c -> c.type() == expectedType).toList();
+            if (typeMatches.isEmpty()) {
+                typeMismatches.add(displayRef + " -> " + allNameMatches.getFirst().name());
                 return null;
             }
-            resolved = matches.getFirst();
+            if (typeMatches.size() > 1) {
+                ambiguous.add(displayRef);
+                return null;
+            }
+            resolved = typeMatches.getFirst();
         }
 
-        CategoryType expectedType =
-                rowType == TransactionType.INCOME ? CategoryType.INCOME : CategoryType.EXPENSE;
         if (resolved.type() != expectedType) {
-            typeMismatches.add(fileCategoryName + " -> " + resolved.name());
+            typeMismatches.add(displayRef + " -> " + resolved.name());
             return null;
         }
         return resolved;
@@ -1047,25 +1069,24 @@ public class CsvImportCommandService {
             }
 
             List<Map<String, Object>> categoryItems = new ArrayList<>();
-            for (Map.Entry<String, Set<String>> entry : inspection.categoryTypes().entrySet()) {
+            for (KakeiboExportCategoryRef ref : inspection.categoryRefs()) {
+                CategoryType expectedType =
+                        "income".equalsIgnoreCase(ref.transactionType())
+                                ? CategoryType.INCOME
+                                : CategoryType.EXPENSE;
                 List<CategoryResult> matches =
                         categoriesByName.getOrDefault(
-                                entry.getKey().trim().toLowerCase(Locale.ROOT), List.of());
-                boolean ambiguous = matches.size() > 1;
-                UUID suggestedId =
-                        matches.size() == 1
-                                        && entry.getValue().size() == 1
-                                        && entry.getValue()
-                                                .contains(
-                                                        matches.getFirst()
-                                                                .type()
-                                                                .name()
-                                                                .toLowerCase(Locale.ROOT))
-                                ? matches.getFirst().id()
-                                : null;
+                                ref.name().trim().toLowerCase(Locale.ROOT), List.of());
+                List<CategoryResult> typeMatches =
+                        matches.stream().filter(c -> c.type() == expectedType).toList();
+                boolean ambiguous = typeMatches.size() > 1;
+                UUID suggestedId = typeMatches.size() == 1 ? typeMatches.getFirst().id() : null;
+
                 Map<String, Object> item = new LinkedHashMap<>();
-                item.put("name", entry.getKey());
-                item.put("transactionTypes", List.copyOf(entry.getValue()));
+                item.put("mappingKey", ref.mappingKey());
+                item.put("name", ref.name());
+                item.put("transactionType", ref.transactionType());
+                item.put("transactionTypes", List.of(ref.transactionType()));
                 item.put("suggestedCategoryId", suggestedId);
                 item.put("ambiguous", ambiguous);
                 categoryItems.add(item);

@@ -36,10 +36,7 @@ export async function listCsvPresets(): Promise<CsvPresetListResponse> {
   return bffRequest<CsvPresetListResponse>("/import/csv/presets");
 }
 
-export async function uploadCsvFile(
-  file: File,
-  presetId?: string | null,
-): Promise<CsvUploadResponse> {
+export async function uploadCsvFile(file: File, presetId?: string | null): Promise<CsvUploadResponse> {
   const formData = new FormData();
   formData.append("file", file);
   if (presetId && presetId !== "AUTO") {
@@ -63,12 +60,9 @@ export async function updateSessionConfig(
 }
 
 export async function commitImport(sessionId: string): Promise<CsvCommitResponse> {
-  return bffRequest<CsvCommitResponse>(
-    `/import/csv/sessions/${encodeURIComponent(sessionId)}/commit`,
-    {
-      method: "POST",
-    },
-  );
+  return bffRequest<CsvCommitResponse>(`/import/csv/sessions/${encodeURIComponent(sessionId)}/commit`, {
+    method: "POST",
+  });
 }
 
 export async function getSession(sessionId: string): Promise<CsvImportSession> {

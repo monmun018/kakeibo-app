@@ -46,6 +46,19 @@ function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.map((item) => String(item)) : [];
 }
 
+function getKakeiboCategoryKey(catRef: KakeiboExportCategoryRef): string {
+  if (catRef.mappingKey) return catRef.mappingKey;
+  if (catRef.transactionType) return `${catRef.transactionType}:${catRef.name}`;
+  if (catRef.transactionTypes.length === 1) return `${catRef.transactionTypes[0]}:${catRef.name}`;
+  return catRef.name;
+}
+
+function getKakeiboCategoryType(catRef: KakeiboExportCategoryRef): string | null {
+  if (catRef.transactionType) return catRef.transactionType.toLowerCase();
+  if (catRef.transactionTypes.length === 1) return catRef.transactionTypes[0].toLowerCase();
+  return null;
+}
+
 function extractUploadFeedback(err: unknown): UploadErrorFeedback {
   const apiErr = extractCsvApiError(err);
   if (!apiErr.isApiError) {
@@ -186,7 +199,11 @@ export function CsvImportFlow() {
     },
     [loadDependencies],
   );
-  useSyncExternalStore(subscribeDependencies, () => null, () => null);
+  useSyncExternalStore(
+    subscribeDependencies,
+    () => null,
+    () => null,
+  );
 
   const initializePresetConfigState = (res: CsvUploadResponse) => {
     setConfigError(null);
@@ -220,7 +237,7 @@ export function CsvImportFlow() {
       const initialCatMap: Record<string, string> = {};
       for (const c of expCategories) {
         if (c.suggestedCategoryId) {
-          initialCatMap[c.name] = c.suggestedCategoryId;
+          initialCatMap[getKakeiboCategoryKey(c)] = c.suggestedCategoryId;
         }
       }
       setAccountMappings(initialAccMap);
@@ -295,9 +312,7 @@ export function CsvImportFlow() {
         await updateSessionConfig(uploadResult.sessionId, {
           presetOptions,
           unmatchedStrategy:
-            uploadResult.presetId === "PAYPAY" && accountMode === "BY_METHOD"
-              ? unmatchedStrategy
-              : "STRICT",
+            uploadResult.presetId === "PAYPAY" && accountMode === "BY_METHOD" ? unmatchedStrategy : "STRICT",
           targetAccountId:
             uploadResult.presetId === "PAYPAY" && accountMode === "SINGLE_ACCOUNT"
               ? targetAccountId || null
@@ -455,8 +470,8 @@ export function CsvImportFlow() {
                       File CSV lịch sử giao dịch tiếng Nhật hoặc tiếng Anh từ PayPay.
                     </li>
                     <li>
-                      <span className="font-medium text-[var(--color-text-base)]">Kakeibo Export:</span>{" "}
-                      File CSV xuất từ chức năng Export dữ liệu của Kakeibo.
+                      <span className="font-medium text-[var(--color-text-base)]">Kakeibo Export:</span> File
+                      CSV xuất từ chức năng Export dữ liệu của Kakeibo.
                     </li>
                   </>
                 )}
@@ -597,9 +612,7 @@ export function CsvImportFlow() {
               {configError.highlightedNames.length > 0 && (
                 <p className="mt-1 text-xs">
                   Mục cần kiểm tra:{" "}
-                  <span className="font-mono font-semibold">
-                    {configError.highlightedNames.join(", ")}
-                  </span>
+                  <span className="font-mono font-semibold">{configError.highlightedNames.join(", ")}</span>
                 </p>
               )}
             </div>
@@ -613,7 +626,8 @@ export function CsvImportFlow() {
                   Cấu hình nhập PayPay CSV
                 </h2>
                 <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                  Các giao dịch nạp ví (Top-Up / チャージ) sẽ được tự động bỏ qua để tránh tính trùng với giao dịch từ thẻ hoặc ngân hàng.
+                  Các giao dịch nạp ví (Top-Up / チャージ) sẽ được tự động bỏ qua để tránh tính trùng với giao
+                  dịch từ thẻ hoặc ngân hàng.
                 </p>
               </div>
 
@@ -690,7 +704,8 @@ export function CsvImportFlow() {
                   </select>
                   {activeJpyAccounts.length === 0 && (
                     <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-                      Bạn chưa có tài khoản JPY đang hoạt động. Tạo tài khoản mới hoặc chuyển sang chế độ &ldquo;Ghép theo phương thức&rdquo; để tự động tạo các ví PayPay/thẻ.
+                      Bạn chưa có tài khoản JPY đang hoạt động. Tạo tài khoản mới hoặc chuyển sang chế độ
+                      &ldquo;Ghép theo phương thức&rdquo; để tự động tạo các ví PayPay/thẻ.
                     </p>
                   )}
                 </div>
@@ -703,13 +718,13 @@ export function CsvImportFlow() {
                     <select
                       id="paypay-unmatched-strategy"
                       value={unmatchedStrategy}
-                      onChange={(e) =>
-                        setUnmatchedStrategy(e.target.value as UnmatchedFieldStrategy)
-                      }
+                      onChange={(e) => setUnmatchedStrategy(e.target.value as UnmatchedFieldStrategy)}
                       className="input-field w-full text-sm"
                     >
                       <option value="STRICT">Bắt buộc chọn sẵn tài khoản (Khuyên dùng)</option>
-                      <option value="AUTO_CREATE">Tự động tạo tài khoản PayPay/Thẻ chưa ghép lúc commit</option>
+                      <option value="AUTO_CREATE">
+                        Tự động tạo tài khoản PayPay/Thẻ chưa ghép lúc commit
+                      </option>
                     </select>
                   </div>
 
@@ -736,7 +751,8 @@ export function CsvImportFlow() {
                             </p>
                             {method.combinedSource && (
                               <p className="text-xs text-[var(--color-text-muted)]">
-                                Giao dịch kết hợp nhiều nguồn: toàn bộ số tiền JPY sẽ ghi vào tài khoản được chọn.
+                                Giao dịch kết hợp nhiều nguồn: toàn bộ số tiền JPY sẽ ghi vào tài khoản được
+                                chọn.
                               </p>
                             )}
                             {!method.autoCreatable && !mappedId && (
@@ -783,12 +799,7 @@ export function CsvImportFlow() {
                 <button type="button" onClick={handleReset} className="btn-secondary">
                   Hủy
                 </button>
-                <button
-                  type="button"
-                  onClick={handleCommit}
-                  disabled={isPending}
-                  className="btn-primary"
-                >
+                <button type="button" onClick={handleCommit} disabled={isPending} className="btn-primary">
                   {isPending ? "Đang xử lý..." : "Xác nhận & Import"}
                 </button>
               </div>
@@ -803,7 +814,8 @@ export function CsvImportFlow() {
                   Ghép tài khoản & danh mục cho Kakeibo Export
                 </h2>
                 <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                  File Kakeibo Export không chứa ID giao dịch nguồn, vì vậy nhập lại cùng một file có thể ghi lặp giao dịch.
+                  File Kakeibo Export không chứa ID giao dịch nguồn, vì vậy nhập lại cùng một file có thể ghi
+                  lặp giao dịch.
                 </p>
               </div>
 
@@ -856,44 +868,53 @@ export function CsvImportFlow() {
                   <p className="text-xs font-semibold text-[var(--color-text-base)]">
                     Danh mục trong file ({kakeiboCategories.length})
                   </p>
-                  {kakeiboCategories.map((catRef) => (
-                    <div
-                      key={catRef.name}
-                      className="flex flex-col gap-2 rounded-lg border border-[var(--color-border-subtle)] p-3 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="text-sm">
-                        <p className="font-medium text-[var(--color-text-base)]">
-                          {catRef.name}{" "}
-                          <span className="text-xs font-normal text-[var(--color-text-muted)]">
-                            ({catRef.transactionTypes.join(", ")})
-                          </span>
-                        </p>
-                        {catRef.ambiguous && (
-                          <p className="text-xs text-amber-700 dark:text-amber-300">
-                            Có nhiều danh mục trùng tên; vui lòng chọn rõ.
-                          </p>
-                        )}
-                      </div>
-                      <select
-                        aria-label={`Ghép danh mục ${catRef.name}`}
-                        value={categoryMappings[catRef.name] || ""}
-                        onChange={(e) =>
-                          setCategoryMappings({
-                            ...categoryMappings,
-                            [catRef.name]: e.target.value,
-                          })
-                        }
-                        className="input-field w-full text-sm sm:w-64"
+                  {kakeiboCategories.map((catRef) => {
+                    const catKey = getKakeiboCategoryKey(catRef);
+                    const catType = getKakeiboCategoryType(catRef);
+                    const catTypeLabel = catType ?? catRef.transactionTypes.join(", ");
+                    const matchingCategories = catType
+                      ? categories.filter((c) => c.type.toLowerCase() === catType)
+                      : categories;
+
+                    return (
+                      <div
+                        key={catKey}
+                        className="flex flex-col gap-2 rounded-lg border border-[var(--color-border-subtle)] p-3 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <option value="">-- Chọn danh mục --</option>
-                        {categories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.type})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ))}
+                        <div className="text-sm">
+                          <p className="font-medium text-[var(--color-text-base)]">
+                            {catRef.name}{" "}
+                            <span className="text-xs font-normal text-[var(--color-text-muted)]">
+                              ({catTypeLabel})
+                            </span>
+                          </p>
+                          {catRef.ambiguous && (
+                            <p className="text-xs text-amber-700 dark:text-amber-300">
+                              Có nhiều danh mục trùng tên; vui lòng chọn rõ.
+                            </p>
+                          )}
+                        </div>
+                        <select
+                          aria-label={`Ghép danh mục ${catRef.name} (${catTypeLabel})`}
+                          value={categoryMappings[catKey] || ""}
+                          onChange={(e) =>
+                            setCategoryMappings({
+                              ...categoryMappings,
+                              [catKey]: e.target.value,
+                            })
+                          }
+                          className="input-field w-full text-sm sm:w-64"
+                        >
+                          <option value="">-- Chọn danh mục --</option>
+                          {matchingCategories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} ({c.type})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
@@ -901,12 +922,7 @@ export function CsvImportFlow() {
                 <button type="button" onClick={handleReset} className="btn-secondary">
                   Hủy
                 </button>
-                <button
-                  type="button"
-                  onClick={handleCommit}
-                  disabled={isPending}
-                  className="btn-primary"
-                >
+                <button type="button" onClick={handleCommit} disabled={isPending} className="btn-primary">
                   {isPending ? "Đang xử lý..." : "Xác nhận & Import"}
                 </button>
               </div>
@@ -958,9 +974,7 @@ export function CsvImportFlow() {
             ✅
           </div>
           <div>
-            <h2 className="text-lg font-bold text-[var(--color-text-base)]">
-              Hoàn tất Import dữ liệu CSV
-            </h2>
+            <h2 className="text-lg font-bold text-[var(--color-text-base)]">Hoàn tất Import dữ liệu CSV</h2>
             <p className="mt-1 text-sm text-[var(--color-text-muted)]">
               Đã ghi nhận các giao dịch hợp lệ vào Kakeibo Ledger.
             </p>

@@ -581,6 +581,115 @@ class CsvImportPostgresIntegrationTest {
                 .isInstanceOf(CsvSessionReuploadRequiredException.class);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void kakeiboExportMapsSameCategoryNameIndependentlyByTransactionType() {
+        UUID userId = createUser();
+        AccountResult cash =
+                accountCommands.createAccount(
+                        new CreateAccountCommand(
+                                userId,
+                                "Cash JPY",
+                                AccountType.CASH,
+                                Currency.JPY,
+                                "wallet",
+                                "#10b981",
+                                BigDecimal.ZERO,
+                                null));
+        CategoryResult incomeOther =
+                categoryCommands.create(
+                        new CreateCategoryCommand(
+                                userId,
+                                "Other",
+                                CategoryType.INCOME,
+                                null,
+                                1,
+                                "income",
+                                "#10b981"));
+        CategoryResult expenseOther =
+                categoryCommands.create(
+                        new CreateCategoryCommand(
+                                userId,
+                                "Other",
+                                CategoryType.EXPENSE,
+                                null,
+                                2,
+                                "expense",
+                                "#ef4444"));
+
+        String exportCsv =
+                "txn_date,type,amount,currency,account_name,to_account_name,category_name,counterparty,note,posting_status,origin_kind,origin_account_name,origin_transfer_direction,excluded_from_reporting\n"
+                        + "2026-10-10,income,2000,JPY,Cash JPY,,Other,Client,Side income,posted,regular,,,false\n"
+                        + "2026-10-11,expense,600,JPY,Cash JPY,,Other,Store,Misc spend,posted,regular,,,false\n";
+
+        UploadPreviewResult upload =
+                commandService.uploadAndPreview(
+                        userId,
+                        "same_cat_name.csv",
+                        exportCsv.getBytes(StandardCharsets.UTF_8),
+                        "KAKEIBO_EXPORT");
+        Map<String, Object> kakeiboMeta =
+                (Map<String, Object>) upload.presetMetadata().get("kakeiboExport");
+        List<Map<String, Object>> categoryMeta =
+                (List<Map<String, Object>>) kakeiboMeta.get("categories");
+        assertThat(categoryMeta).hasSize(2);
+        assertThat(categoryMeta)
+                .anySatisfy(
+                        item -> {
+                            assertThat(item.get("mappingKey")).isEqualTo("income:Other");
+                            assertThat(item.get("suggestedCategoryId")).isEqualTo(incomeOther.id());
+                            assertThat(item.get("ambiguous")).isEqualTo(false);
+                        })
+                .anySatisfy(
+                        item -> {
+                            assertThat(item.get("mappingKey")).isEqualTo("expense:Other");
+                            assertThat(item.get("suggestedCategoryId")).isEqualTo(expenseOther.id());
+                            assertThat(item.get("ambiguous")).isEqualTo(false);
+                        });
+
+        // Verify both automatic (without explicit categoryMappings) and explicit (name, type) mapping work
+        commandService.configureSession(
+                userId,
+                upload.sessionId(),
+                Map.of(
+                        "accountMappings",
+                        Map.of("Cash JPY", cash.id().toString()),
+                        "categoryMappings",
+                        Map.of(
+                                "income:Other",
+                                incomeOther.id().toString(),
+                                "expense:Other",
+                                expenseOther.id().toString())),
+                UnmatchedFieldStrategy.STRICT,
+                null);
+        CommitResult commit = commandService.commitImport(userId, upload.sessionId());
+        assertThat(commit.importedCount()).isEqualTo(2);
+        assertThat(commit.errorCount()).isEqualTo(0);
+
+        List<TransactionEntity> saved = transactions.findByUserId(userId);
+        assertThat(saved)
+                .anySatisfy(
+                        t -> {
+                            assertThat(t.getType()).isEqualTo("income");
+                            UUID catId =
+                                    jdbc.queryForObject(
+                                            "SELECT category_id FROM transactions WHERE id = ?",
+                                            UUID.class,
+                                            t.getId());
+                            assertThat(catId).isEqualTo(incomeOther.id());
+                        })
+                .anySatisfy(
+                        t -> {
+                            assertThat(t.getType()).isEqualTo("expense");
+                            UUID catId =
+                                    jdbc.queryForObject(
+                                            "SELECT category_id FROM transactions WHERE id = ?",
+                                            UUID.class,
+                                            t.getId());
+                            assertThat(catId).isEqualTo(expenseOther.id());
+                        });
+    }
+
     private UUID createUser() {
         OffsetDateTime now = OffsetDateTime.now();
         UserEntity user = new UserEntity();

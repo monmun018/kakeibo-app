@@ -300,10 +300,15 @@ public class KakeiboExportCsvAdapter implements CsvPresetAdapter {
                 row.rawLine());
     }
 
-    /** Collects distinct account and category references required by valid rows in an export file. */
+    /** Builds the composite configuration mapping key for a Kakeibo Export category reference. */
+    public static String buildCategoryMappingKey(TransactionType type, String categoryName) {
+        return type.name().toLowerCase(Locale.ROOT) + ":" + categoryName;
+    }
+
+    /** Collects distinct account and typed category references required by valid export rows. */
     public KakeiboExportInspection inspectReferences(List<CsvRawRow> rows, List<String> headers) {
         Map<String, Set<String>> accountCurrencies = new LinkedHashMap<>();
-        Map<String, Set<String>> categoryTypes = new LinkedHashMap<>();
+        Map<String, KakeiboExportCategoryRef> categoryRefs = new LinkedHashMap<>();
 
         for (CsvRawRow row : rows) {
             CsvParsedRow parsed = parse(row, headers, Map.of());
@@ -319,13 +324,15 @@ public class KakeiboExportCsvAdapter implements CsvPresetAdapter {
                         .add(parsed.currency().name());
             }
             if (parsed.categoryRef() != null && parsed.type() != TransactionType.TRANSFER) {
-                categoryTypes
-                        .computeIfAbsent(parsed.categoryRef(), k -> new LinkedHashSet<>())
-                        .add(parsed.type().name().toLowerCase(Locale.ROOT));
+                String typeToken = parsed.type().name().toLowerCase(Locale.ROOT);
+                String mappingKey = buildCategoryMappingKey(parsed.type(), parsed.categoryRef());
+                categoryRefs.putIfAbsent(
+                        mappingKey,
+                        new KakeiboExportCategoryRef(mappingKey, parsed.categoryRef(), typeToken));
             }
         }
 
-        return new KakeiboExportInspection(accountCurrencies, categoryTypes);
+        return new KakeiboExportInspection(accountCurrencies, List.copyOf(categoryRefs.values()));
     }
 
     private Map<String, String> normalizeUuidStringMap(Map<String, Object> rawOptions, String field) {
@@ -436,7 +443,12 @@ public class KakeiboExportCsvAdapter implements CsvPresetAdapter {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    /** Summarizes file account and category names observed across valid Kakeibo Export rows. */
+    /** Distinct category name and transaction type pair observed in valid Kakeibo Export rows. */
+    public record KakeiboExportCategoryRef(
+            String mappingKey, String name, String transactionType) {}
+
+    /** Summarizes file account and typed category references observed across valid Kakeibo Export rows. */
     public record KakeiboExportInspection(
-            Map<String, Set<String>> accountCurrencies, Map<String, Set<String>> categoryTypes) {}
+            Map<String, Set<String>> accountCurrencies,
+            List<KakeiboExportCategoryRef> categoryRefs) {}
 }

@@ -181,4 +181,24 @@ class KakeiboExportCsvAdapterTest {
         assertThat(parsed.get(4).outcome()).isEqualTo(Outcome.INVALID);
         assertThat(parsed.get(4).reasonCode()).isEqualTo("system_origin_excluded");
     }
+
+    @Test
+    @DisplayName("inspectReferences separates same category name by income and expense type")
+    void inspectReferencesSeparatesSameCategoryNameByType() throws Exception {
+        String csv =
+                "txn_date,type,amount,currency,account_name,to_account_name,category_name,counterparty,note,posting_status,origin_kind,origin_account_name,origin_transfer_direction,excluded_from_reporting\n"
+                        + "2026-10-01,income,1000,JPY,Wallet,,Other,Payer,Bonus,posted,regular,,,false\n"
+                        + "2026-10-02,expense,500,JPY,Wallet,,Other,Shop,Snack,posted,regular,,,false\n";
+        CsvDocument doc = reader.read(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        KakeiboExportCsvAdapter.KakeiboExportInspection inspection =
+                adapter.inspectReferences(doc.rows(), doc.headers());
+
+        assertThat(inspection.categoryRefs())
+                .containsExactly(
+                        new KakeiboExportCsvAdapter.KakeiboExportCategoryRef(
+                                "income:Other", "Other", "income"),
+                        new KakeiboExportCsvAdapter.KakeiboExportCategoryRef(
+                                "expense:Other", "Other", "expense"));
+    }
 }

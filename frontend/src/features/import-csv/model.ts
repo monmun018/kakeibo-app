@@ -46,7 +46,9 @@ export type KakeiboExportAccountRef = {
 };
 
 export type KakeiboExportCategoryRef = {
+  mappingKey?: string;
   name: string;
+  transactionType?: string;
   transactionTypes: string[];
   suggestedCategoryId?: string | null;
   ambiguous: boolean;

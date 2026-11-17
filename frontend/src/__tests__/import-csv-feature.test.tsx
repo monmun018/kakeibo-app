@@ -265,4 +265,121 @@ describe("CsvImportFlow (preset-based PayPay & Kakeibo Export)", () => {
     expect(screen.getByText("Dòng lỗi")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Tải file báo cáo lỗi CSV/i })).toBeInTheDocument();
   });
+
+  it("maps Kakeibo Export categories independently by name and transaction type", async () => {
+    vi.spyOn(categoriesApi, "listCategories").mockResolvedValue([
+      {
+        id: "cat-other-inc",
+        name: "Other",
+        type: "income",
+        parentId: undefined,
+        sortOrder: 1,
+        icon: "other",
+        color: "#10b981",
+      },
+      {
+        id: "cat-other-exp",
+        name: "Other",
+        type: "expense",
+        parentId: undefined,
+        sortOrder: 2,
+        icon: "other",
+        color: "#ef4444",
+      },
+    ]);
+
+    vi.spyOn(importApi, "uploadCsvFile").mockResolvedValue({
+      sessionId: "session-kakeibo-1",
+      presetId: "KAKEIBO_EXPORT",
+      schemaVersion: 1,
+      presetLabel: "Kakeibo Export",
+      detectedEncoding: "UTF-8",
+      detectedDelimiter: ",",
+      headers: ["txn_date", "type", "amount", "currency", "account_name", "category_name"],
+      previewRows: [["2026-10-01", "income", "1000", "JPY", "PayPay Balance", "Other"]],
+      estimatedTotalRows: 2,
+      presetMetadata: {
+        kakeiboExport: {
+          accounts: [
+            {
+              name: "PayPay Balance",
+              currencies: ["JPY"],
+              suggestedAccountId: "acc-jpy-1",
+              ambiguous: false,
+            },
+          ],
+          categories: [
+            {
+              mappingKey: "income:Other",
+              name: "Other",
+              transactionType: "income",
+              transactionTypes: ["income"],
+              suggestedCategoryId: "cat-other-inc",
+              ambiguous: false,
+            },
+            {
+              mappingKey: "expense:Other",
+              name: "Other",
+              transactionType: "expense",
+              transactionTypes: ["expense"],
+              suggestedCategoryId: "cat-other-exp",
+              ambiguous: false,
+            },
+          ],
+        },
+      },
+    });
+
+    const updateSpy = vi.spyOn(importApi, "updateSessionConfig").mockResolvedValue({
+      sessionId: "session-kakeibo-1",
+      originalFilename: "kakeibo_export.csv",
+      presetId: "KAKEIBO_EXPORT",
+      schemaVersion: 1,
+      detectedEncoding: "UTF-8",
+      detectedDelimiter: ",",
+      status: "MAPPED",
+      totalRows: 2,
+      filteredCount: 0,
+      duplicateCount: 0,
+      hasErrorReport: false,
+      createdAt: "2026-10-15T10:00:00Z",
+      expiresAt: "2026-10-16T10:00:00Z",
+    });
+
+    vi.spyOn(importApi, "commitImport").mockResolvedValue({
+      sessionId: "session-kakeibo-1",
+      importedCount: 2,
+      errorCount: 0,
+      filteredCount: 0,
+      duplicateCount: 0,
+      errorReportAvailable: false,
+    });
+
+    render(<CsvImportFlow />);
+    const file = new File(["txn_date,type\n"], "kakeibo_export.csv", { type: "text/csv" });
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(fileInput, file);
+
+    const incomeSelect = await screen.findByLabelText("Ghép danh mục Other (income)");
+    const expenseSelect = await screen.findByLabelText("Ghép danh mục Other (expense)");
+
+    expect(incomeSelect).toHaveValue("cat-other-inc");
+    expect(expenseSelect).toHaveValue("cat-other-exp");
+
+    await userEvent.click(screen.getByRole("button", { name: "Xác nhận & Import" }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith("session-kakeibo-1", {
+        presetOptions: {
+          accountMappings: { "PayPay Balance": "acc-jpy-1" },
+          categoryMappings: {
+            "income:Other": "cat-other-inc",
+            "expense:Other": "cat-other-exp",
+          },
+        },
+        unmatchedStrategy: "STRICT",
+        targetAccountId: null,
+      });
+    });
+  });
 });

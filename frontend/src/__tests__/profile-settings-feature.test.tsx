@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../components/i18n-provider";
@@ -149,9 +149,7 @@ describe("Profile & Settings Feature Integration", () => {
       expect(hero).not.toBeNull();
       expect(hero).toHaveClass("text-[var(--color-text-inverse)]");
       expect(heroName).toHaveClass("text-[var(--color-text-inverse)]");
-      expect(within(hero!).getByText("user@example.com")).toHaveClass(
-        "text-[var(--color-text-inverse)]/76",
-      );
+      expect(within(hero!).getByText("user@example.com")).toHaveClass("text-[var(--color-text-inverse)]/76");
       expect(within(hero!).getByRole("button", { name: /save profile/i })).toHaveClass(
         "text-[var(--color-text-inverse)]",
       );
