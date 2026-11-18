@@ -1,17 +1,15 @@
-# Lưu Trữ
+# Lưu trữ
 
-## Mục đích
-- Ghi rõ cách lưu trữ tài liệu lịch sử mà không tạo thêm bản sao theo ngôn ngữ.
+Thư mục này giữ tài liệu cũ có giá trị truy vết. Nội dung archive không phải hướng dẫn hiện hành và không thay thế tài liệu canonical.
 
-## Phạm vi
-- Repository chỉ duy trì tài liệu canonical bằng tiếng Việt.
-- Chỉ đưa tài liệu vào thư mục này khi cần giữ lại ngữ cảnh lịch sử chưa được phản ánh trong tài liệu canonical.
+## Nội dung
+
+- [Hồ sơ Superpowers](superpowers/README.md): plans/specs theo đợt và báo cáo hoàn tất.
+- [Bản đồ tài liệu](../00_overview/document-map.md): trạng thái của tài liệu tham chiếu vẫn còn trong các nhóm chủ đề.
 
 ## Quy tắc
-- Ưu tiên tài liệu canonical trong `10_product`, `20_engineering`, `30_operations` và `40_standards`.
-- Không tạo thêm bản dịch song song; mọi cập nhật canonical phải thực hiện trực tiếp bằng tiếng Việt.
-- Tài liệu đã lỗi thời và không còn giá trị truy vết có thể được xóa thay vì archive.
 
-## Tài liệu liên quan
-- [Bản đồ tài liệu](../00_overview/document-map.md)
-- [Điểm vào tài liệu](../README.md)
+- Lưu trữ nguyên nội dung khi kế hoạch/spec/report đã hoàn tất hoặc khi quyết định cũ cần giữ để truy vết.
+- Không chuyển tài liệu chủ đề hiện hành vào đây chỉ vì tài liệu dài hoặc cũ; xác nhận trạng thái trước.
+- Khi archive tài liệu được tham chiếu từ nơi khác, cập nhật liên kết và bản đồ tài liệu.
+- Xóa chỉ khi nội dung đã trùng hoàn toàn hoặc không còn giá trị truy vết; không xóa trong đợt dọn này.

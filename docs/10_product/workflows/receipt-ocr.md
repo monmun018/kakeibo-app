@@ -66,4 +66,4 @@ Trạng thái trích xuất nghiệp vụ được tách biệt khỏi trạng t
 - [transaction-import.md](transaction-import.md)
 - [receipt-ocr-api-and-processing.md](../../20_engineering/api/receipt-ocr-api-and-processing.md)
 - [receipt-and-imports-technical-debt.md](../../20_engineering/backend/receipt-and-imports-technical-debt.md)
-- [2026-09-14-jp-receipt-local-training.md](../../superpowers/plans/2026-09-14-jp-receipt-local-training.md)
+- [2026-09-14-jp-receipt-local-training.md](../../90_archive/superpowers/plans/2026-09-14-jp-receipt-local-training.md)

@@ -1,15 +1,18 @@
-# Vận Hành Hệ Thống
+# Vận hành hệ thống
 
-## Mục đích
+Thư mục này tập trung runbook và bằng chứng vận hành. Tài liệu thiết kế triển khai nằm tại `20_engineering/`; quy tắc repository nằm tại `40_standards/`.
 
-- Tập trung tài liệu deployment, observability và security đang có hiệu lực.
-- Tách runbook vận hành khỏi tài liệu thiết kế kỹ thuật.
+## Đang dùng
 
-## Tài liệu
+- [Deployment, observability và security](deployment-observability-and-security.md) — runbook cho môi trường và dịch vụ.
+- [Receipt OCR validation](receipt-ocr-validation/README.md) — quy trình và kết quả acceptance/benchmark.
 
-- [Deployment, observability và security](deployment-observability-and-security.md)
+## Bằng chứng và lịch sử
 
-## Tài liệu liên quan
+- [Incident reports](incident-reports/README.md) — báo cáo sự cố cụ thể, kèm trạng thái và liên kết tới đề xuất xử lý nếu có.
+- [Kho lưu trữ chung](../90_archive/README.md) — plan/spec/report đã hoàn tất.
+
+## Liên quan
 
 - [Kỹ thuật và kiến trúc](../20_engineering/README.md)
 - [Tiêu chuẩn repository](../40_standards/README.md)

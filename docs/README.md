@@ -1,27 +1,29 @@
 # Tài liệu Kakeibo
 
-Đây là điểm vào duy nhất cho tài liệu dự án. Nội dung canonical được duy trì bằng tiếng Việt; tên thư mục và file dùng tiếng Anh ASCII để đường dẫn ổn định.
+> Cổng vào tài liệu dự án. Chọn theo việc bạn cần làm; mỗi chủ đề có README dẫn tới nội dung liên quan.
 
-## Bắt đầu từ đâu
+## Tìm nhanh
 
-1. [Tổng quan và bản đồ tài liệu](00_overview/README.md)
-2. [Sản phẩm và nghiệp vụ](10_product/README.md)
-3. [Kỹ thuật và kiến trúc](20_engineering/README.md)
-4. [Vận hành hệ thống](30_operations/README.md)
-5. [Tiêu chuẩn repository](40_standards/README.md)
+| Tôi cần… | Bắt đầu tại |
+| --- | --- |
+| Hiểu sản phẩm, nghiệp vụ hoặc luồng người dùng | [Sản phẩm và nghiệp vụ](10_product/README.md) |
+| Thay đổi code, API hoặc kiến trúc | [Tiêu chuẩn repository](40_standards/README.md), sau đó [Kỹ thuật và kiến trúc](20_engineering/README.md) |
+| Triển khai, theo dõi hệ thống hoặc xử lý vận hành | [Vận hành hệ thống](30_operations/README.md) |
+| Tìm tài liệu theo chủ đề hoặc xác định tài liệu nào đang có hiệu lực | [Bản đồ tài liệu](00_overview/document-map.md) |
+| Tra cứu quyết định, kế hoạch hoặc báo cáo lịch sử | [Kho lưu trữ](90_archive/README.md) |
 
 ## Cấu trúc
 
-- `00_overview`: cách tổ chức và mapping từ cấu trúc cũ.
-- `10_product`: domain, business rule, workflow và roadmap.
-- `20_engineering`: kiến trúc, backend, frontend và API.
-- `30_operations`: deployment, observability và security.
-- `40_standards`: quy tắc Git, backend (như [package-and-class-naming-policy](40_standards/backend/package-and-class-naming-policy.md)) và frontend đang có hiệu lực.
-- `90_archive`: chỉ giữ tài liệu lịch sử còn giá trị truy vết.
+- `00_overview/`: cách đọc, trạng thái tài liệu và bản đồ tra cứu.
+- `10_product/`: domain, business rules, workflow và roadmap sản phẩm.
+- `20_engineering/`: kiến trúc, backend, frontend và API.
+- `30_operations/`: deployment, observability và runbook.
+- `40_standards/`: quy tắc bắt buộc cho repository; xem mục lục trước khi thay đổi code.
+- `90_archive/`: tài liệu lịch sử được giữ để truy vết; không dùng làm hướng dẫn hiện hành.
 
-## Nguyên tắc bảo trì
+## Quy tắc chọn nguồn
 
-- Mỗi chủ đề chỉ có một tài liệu canonical.
-- Tài liệu hiện hành phải nằm trong nhóm `00` đến `40`; không dùng archive làm nguồn triển khai.
-- Cập nhật link khi di chuyển hoặc đổi tên tài liệu.
-- Nội dung tài liệu dùng tiếng Việt; tên định danh kỹ thuật và comment trong source code tiếp tục dùng tiếng Anh.
+- README của mỗi nhóm là mục lục; nội dung chi tiết nằm trong tài liệu được liên kết.
+- Quy tắc phát triển hiện hành lấy từ `40_standards/`; quy trình Issue/PR lấy từ `AGENT-RULES.md`.
+- `current` mô tả trạng thái triển khai; `target` mô tả hướng đích; `proposal` là đề xuất chưa mặc định được chấp nhận.
+- Tài liệu trong `90_archive/` chỉ cung cấp bối cảnh lịch sử.
