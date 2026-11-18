@@ -50,10 +50,10 @@ public class UserController {
     public ResponseEntity<UserProfileResponse> updateProfile(
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody UpdateProfileRequest request) {
-        return ResponseEntity.ok(
-                toResponse(
-                        profileCommandService.updateProfile(
-                                new UpdateProfileCommand(principal.id(), request.name(), request.baseCurrency()))));
+        UpdateProfileCommand command =
+                new UpdateProfileCommand(principal.id(), request.name(), request.baseCurrency());
+        UserProfileResult updatedProfile = profileCommandService.updateProfile(command);
+        return ResponseEntity.ok(toResponse(updatedProfile));
     }
 
     @PostMapping("/me/password")
