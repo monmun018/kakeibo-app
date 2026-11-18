@@ -778,6 +778,7 @@ export const viTranslations: Record<string, any> = {
     errors: {
       accountCurrencyMissing: "Không tìm thấy đơn vị tiền của tài khoản. Vui lòng chọn lại.",
       accountRequired: "Vui lòng chọn tài khoản.",
+      noAccounts: "Bạn chưa có tài khoản nào đang hoạt động. Hãy tạo tài khoản trước khi thêm giao dịch.",
       toAccountRequired: "Chuyển khoản cần chọn tài khoản nhận.",
       categoryRequired: "Thu/chi cần chọn danh mục.",
       amountInvalid: "Số tiền phải lớn hơn 0.",
@@ -876,6 +877,8 @@ export const viTranslations: Record<string, any> = {
     modal: {
       type: "Loại",
       account: "Tài khoản",
+      noAccountsOption: "Chưa có tài khoản",
+      createAccount: "Tạo tài khoản",
       toAccount: "Tài khoản nhận",
       toAccountPlaceholder: "Chọn tài khoản nhận",
       category: "Danh mục",

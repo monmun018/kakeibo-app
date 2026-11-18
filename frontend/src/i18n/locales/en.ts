@@ -781,6 +781,7 @@ export const enTranslations: Record<string, any> = {
     errors: {
       accountCurrencyMissing: "Account currency not found. Please pick a valid account.",
       accountRequired: "Account is required.",
+      noAccounts: "You don't have any active accounts yet. Create an account before adding a transaction.",
       toAccountRequired: "Destination account is required for transfers.",
       categoryRequired: "Category is required for income/expense.",
       amountInvalid: "Amount must be greater than zero.",
@@ -879,6 +880,8 @@ export const enTranslations: Record<string, any> = {
     modal: {
       type: "Type",
       account: "Account",
+      noAccountsOption: "No active accounts",
+      createAccount: "Create account",
       toAccount: "To account",
       toAccountPlaceholder: "Select destination",
       category: "Category",

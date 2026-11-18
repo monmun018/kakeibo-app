@@ -411,7 +411,9 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     // Edit form appears
     expect(await screen.findByRole("heading", { name: /sửa|edit/i })).toBeInTheDocument();
     expect(screen.getByTestId("transaction-editor-form")).toBeInTheDocument();
-    expect(within(screen.getByTestId("transaction-editor-form")).getByRole("button", { name: /expense/i })).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("transaction-editor-form")).getByRole("button", { name: /expense/i }),
+    ).toBeInTheDocument();
   });
 
   it("returns to the selected day collection after saving the shared edit form", async () => {
@@ -478,7 +480,9 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     });
 
     await user.click(await screen.findByRole("button", { name: /Ăn trưa/i }));
-    expect(screen.getByRole("heading", { name: /chi tiết giao dịch|transaction details/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /chi tiết giao dịch|transaction details/i }),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("transaction-editor-form")).not.toBeInTheDocument();
   });
 
@@ -687,4 +691,128 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("blocks Save and hides create-account guidance while accounts are loading in Calendar create dialog", async () => {
+    let resolveAccounts: (res: Response) => void = () => {};
+    const pendingAccounts = new Promise<Response>((resolve) => {
+      resolveAccounts = resolve;
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) return pendingAccounts;
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/reports/calendar-month")) {
+          return new Response(JSON.stringify({ month: monthStr, days: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      }),
+    );
+
+    renderCalendarScreen();
+    await screen.findByRole("button", {
+      name: new RegExp(`${targetDate.toLocaleDateString("en-US", { month: "long" })} 15`),
+    });
+
+    fireEvent.keyDown(window, { key: "n" });
+    const dialog = await screen.findByRole("dialog");
+
+    expect(within(dialog).getByRole("button", { name: /^save$/i })).toBeDisabled();
+    expect(within(dialog).queryByRole("link", { name: /create account/i })).not.toBeInTheDocument();
+
+    resolveAccounts(new Response(JSON.stringify(mockAccounts), { status: 200 }));
+    await waitFor(() => {
+      expect(within(dialog).getByRole("button", { name: /^save$/i })).toBeEnabled();
+    });
+  });
+
+  it("shows account load error inside Calendar create dialog and disables Save when accounts fail to load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) {
+          return new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), { status: 503 });
+        }
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/reports/calendar-month")) {
+          return new Response(JSON.stringify({ month: monthStr, days: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      }),
+    );
+
+    renderCalendarScreen();
+    await screen.findByRole("button", {
+      name: new RegExp(`${targetDate.toLocaleDateString("en-US", { month: "long" })} 15`),
+    });
+
+    fireEvent.keyDown(window, { key: "n" });
+    const dialog = await screen.findByRole("dialog");
+
+    await waitFor(() => {
+      expect(within(dialog).getByText(/Unable to complete the request|Failed to load/i)).toBeInTheDocument();
+    });
+    expect(within(dialog).getByRole("button", { name: /^save$/i })).toBeDisabled();
+    expect(within(dialog).queryByRole("link", { name: /create account/i })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { label: "empty account list", payload: [] },
+    {
+      label: "only archived accounts",
+      payload: [
+        {
+          id: "acc-arch",
+          name: "Archived Wallet",
+          type: "cash",
+          currency: "VND",
+          startingBalance: 0,
+          currentBalance: 0,
+          icon: "wallet",
+          color: "#10b981",
+          archivedAt: "2026-01-01T00:00:00Z",
+        },
+      ],
+    },
+  ])(
+    "shows inline create-account guidance and disables Save in Calendar create dialog when $label",
+    async ({ payload }) => {
+      const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(payload), { status: 200 });
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/reports/calendar-month")) {
+          return new Response(JSON.stringify({ month: monthStr, days: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      renderCalendarScreen();
+      await screen.findByRole("button", {
+        name: new RegExp(`${targetDate.toLocaleDateString("en-US", { month: "long" })} 15`),
+      });
+
+      fireEvent.keyDown(window, { key: "n" });
+      const dialog = await screen.findByRole("dialog");
+
+      const createLink = await within(dialog).findByRole("link", { name: /create account|tạo tài khoản/i });
+      expect(createLink).toHaveAttribute("href", "/accounts?create=1");
+      expect(within(dialog).getByRole("button", { name: /^save$/i })).toBeDisabled();
+      expect(within(dialog).queryByText("Archived Wallet")).not.toBeInTheDocument();
+
+      const amountInput = within(dialog).getByPlaceholderText("0");
+      fireEvent.change(amountInput, { target: { value: "50000" } });
+      fireEvent.keyDown(amountInput, { key: "Enter" });
+
+      expect(fetchMock).not.toHaveBeenCalledWith("/api/bff/transactions", expect.anything());
+      expect(within(dialog).queryByText(/account is required/i)).not.toBeInTheDocument();
+    },
+  );
 });
