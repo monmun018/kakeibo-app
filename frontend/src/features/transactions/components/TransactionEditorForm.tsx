@@ -2,7 +2,12 @@
 
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from "react";
 import { Button } from "../../../components/button";
-import { TransactionFormFields, type TransactionFormErrors, type TransactionFormModel } from "./TransactionFormFields";
+import {
+  TransactionFormFields,
+  type TransactionAccountsState,
+  type TransactionFormErrors,
+  type TransactionFormModel,
+} from "./TransactionFormFields";
 import type { AccountOption } from "../../accounts";
 import type { CategoryOption } from "../../categories";
 import { useI18n } from "../../../components/i18n-provider";
@@ -11,10 +16,13 @@ type Props = {
   form: TransactionFormModel;
   setForm: Dispatch<SetStateAction<TransactionFormModel>>;
   accounts: AccountOption[];
+  accountsState?: TransactionAccountsState;
+  accountsErrorMessage?: string | null;
   categories: CategoryOption[];
   onSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
   onCancel: () => void;
   submitting?: boolean;
+  disableSubmit?: boolean;
   errors?: TransactionFormErrors;
   errorMessage?: ReactNode;
   submitLabel?: ReactNode;
@@ -33,10 +41,13 @@ export function TransactionEditorForm({
   form,
   setForm,
   accounts,
+  accountsState = "ready",
+  accountsErrorMessage,
   categories,
   onSubmit,
   onCancel,
   submitting = false,
+  disableSubmit = false,
   errors,
   errorMessage,
   submitLabel,
@@ -46,6 +57,9 @@ export function TransactionEditorForm({
   className,
 }: Props) {
   const { t } = useI18n();
+  const saveDisabled = Boolean(
+    submitting || disableSubmit || accountsState !== "ready" || accounts.length === 0,
+  );
 
   return (
     <form data-testid="transaction-editor-form" onSubmit={onSubmit} className={className ?? "space-y-4"}>
@@ -62,6 +76,8 @@ export function TransactionEditorForm({
         form={form}
         setForm={setForm}
         accounts={accounts}
+        accountsState={accountsState}
+        accountsErrorMessage={accountsErrorMessage}
         categories={categories}
         errors={errors}
         showManageCategories={showManageCategories}
@@ -77,7 +93,7 @@ export function TransactionEditorForm({
           type="submit"
           loading={submitting}
           loadingLabel={submittingLabel ?? t("common.saving")}
-          disabled={submitting}
+          disabled={saveDisabled}
         >
           {submitLabel ?? t("common.save")}
         </Button>

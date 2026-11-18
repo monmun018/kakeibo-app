@@ -258,10 +258,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
         .filter((url) => url.includes("type=income"));
       expect(incomeCalls.length).toBeGreaterThan(0);
       expect(incomeCalls.at(-1)).not.toContain("categoryId=cat-1");
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.not.stringContaining("categoryId=cat-1"),
-        { scroll: false },
-      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.not.stringContaining("categoryId=cat-1"), {
+        scroll: false,
+      });
     });
   });
 
@@ -302,10 +301,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
         .filter((url) => url.includes("type=expense"));
       expect(expenseCalls.length).toBeGreaterThan(0);
       expect(expenseCalls.at(-1)).not.toContain("categoryId=cat-2");
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.not.stringContaining("categoryId=cat-2"),
-        { scroll: false },
-      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.not.stringContaining("categoryId=cat-2"), {
+        scroll: false,
+      });
     });
   });
 
@@ -436,14 +434,10 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     fireEvent.click(within(header).getByRole("button", { name: /all|tất cả/i }));
 
     await waitFor(() => {
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.stringContaining("categoryId=cat-1"),
-        { scroll: false },
-      );
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.not.stringContaining("type="),
-        { scroll: false },
-      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.stringContaining("categoryId=cat-1"), {
+        scroll: false,
+      });
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.not.stringContaining("type="), { scroll: false });
     });
   });
 
@@ -530,10 +524,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
         expect.stringMatching(/query=(l%C6%B0%C6%A1ng|lương)/),
         expect.anything(),
       );
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.stringMatching(/query=(l%C6%B0%C6%A1ng|lương)/),
-        { scroll: false },
-      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.stringMatching(/query=(l%C6%B0%C6%A1ng|lương)/), {
+        scroll: false,
+      });
       expect(screen.getByText("Tiền lương tháng 8")).toBeInTheDocument();
       expect(screen.queryByText("Cà phê sáng")).not.toBeInTheDocument();
     });
@@ -656,17 +649,13 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await user.click(applyBtn);
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("type=transfer"),
-        expect.anything(),
-      );
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("type=transfer"), expect.anything());
       const calls = fetchMock.mock.calls.map(([callUrl]) => String(callUrl));
       const transferCall = calls.find((c) => c.includes("type=transfer"));
       expect(transferCall).not.toContain("categoryId");
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.not.stringContaining("categoryId"),
-        { scroll: false },
-      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.not.stringContaining("categoryId"), {
+        scroll: false,
+      });
     });
   });
 
@@ -712,10 +701,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
         .filter((url) => url.includes("type=income"));
       expect(incomeCalls.length).toBeGreaterThan(0);
       expect(incomeCalls.at(-1)).not.toContain("categoryId=cat-1");
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.not.stringContaining("categoryId=cat-1"),
-        { scroll: false },
-      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.not.stringContaining("categoryId=cat-1"), {
+        scroll: false,
+      });
     });
   });
 
@@ -761,10 +749,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
         .filter((url) => url.includes("type=expense"));
       expect(expenseCalls.length).toBeGreaterThan(0);
       expect(expenseCalls.at(-1)).not.toContain("categoryId=cat-2");
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.not.stringContaining("categoryId=cat-2"),
-        { scroll: false },
-      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.not.stringContaining("categoryId=cat-2"), {
+        scroll: false,
+      });
     });
   });
 
@@ -805,14 +792,10 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await user.click(within(dialog).getByRole("button", { name: /apply/i }));
 
     await waitFor(() => {
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.stringContaining("categoryId=cat-1"),
-        { scroll: false },
-      );
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        expect.not.stringContaining("type="),
-        { scroll: false },
-      );
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.stringContaining("categoryId=cat-1"), {
+        scroll: false,
+      });
+      expect(mockRouterReplace).toHaveBeenCalledWith(expect.not.stringContaining("type="), { scroll: false });
     });
   });
 
@@ -918,12 +901,16 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Click row to open review surface
-    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", {
+      name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i,
+    });
     await user.click(rowBtn);
 
     // Review surface title / header
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: /transaction details|chi tiết giao dịch/i })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("heading", { name: /transaction details|chi tiết giao dịch/i }),
+    ).toBeInTheDocument();
 
     // Read-only details shown, edit form inputs are NOT rendered
     expect(within(dialog).getAllByText("Cà phê sáng").length).toBeGreaterThan(0);
@@ -972,7 +959,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Click row to open review surface
-    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", {
+      name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i,
+    });
     await user.click(rowBtn);
 
     // In review surface, click Edit button
@@ -1031,7 +1020,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Click row to open review surface
-    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", {
+      name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i,
+    });
     await user.click(rowBtn);
 
     // In review surface, click Delete action button
@@ -1091,7 +1082,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     const user = userEvent.setup();
     renderTransactionsScreen();
 
-    await user.click(await screen.findByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i }));
+    await user.click(
+      await screen.findByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i }),
+    );
     const reviewDialog = await screen.findByRole("dialog");
     await user.click(within(reviewDialog).getByRole("button", { name: /edit|sửa/i }));
 
@@ -1101,7 +1094,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
 
     await waitFor(() => {
       const patchCall = fetchMock.mock.calls.find(([url, request]) => {
-        return String(url).includes("/api/bff/transactions/txn-1") && (request as RequestInit)?.method === "PATCH";
+        return (
+          String(url).includes("/api/bff/transactions/txn-1") && (request as RequestInit)?.method === "PATCH"
+        );
       });
       expect(patchCall).toBeDefined();
       expect(JSON.parse(String((patchCall?.[1] as RequestInit).body))).toMatchObject({
@@ -1133,13 +1128,17 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     await screen.findByText("Cà phê sáng");
 
     // Keyboard activation on transaction row
-    const rowBtn = screen.getByRole("button", { name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i });
+    const rowBtn = screen.getByRole("button", {
+      name: /open transaction.*cà phê sáng|mở giao dịch.*cà phê sáng/i,
+    });
     rowBtn.focus();
     await user.keyboard("{Enter}");
 
     // Review surface opens
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: /transaction details|chi tiết giao dịch/i })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("heading", { name: /transaction details|chi tiết giao dịch/i }),
+    ).toBeInTheDocument();
 
     // Close review surface
     const closeBtn = within(dialog).getByRole("button", { name: /close|đóng/i });
@@ -1403,12 +1402,8 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
   });
 
   it("renders transaction row with category, account, posting status, currency formatting and accessible label", async () => {
-    const customAccounts = [
-      { id: "acc-jpy", name: "SMBC Account", type: "bank", currency: "JPY" },
-    ];
-    const customCategories = [
-      { id: "cat-dining", name: "Dining Out", type: "expense" },
-    ];
+    const customAccounts = [{ id: "acc-jpy", name: "SMBC Account", type: "bank", currency: "JPY" }];
+    const customCategories = [{ id: "cat-dining", name: "Dining Out", type: "expense" }];
     const customTransactions = [
       {
         transactionId: "txn-pending-jpy",
@@ -1622,10 +1617,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
         if (url.includes("/api/bff/categories"))
           return new Response(JSON.stringify(mockCategories), { status: 200 });
         if (url.includes("/api/bff/transactions")) {
-          return new Response(
-            JSON.stringify({ items: [], page: 0, size: 10, total: 0 }),
-            { status: 200 },
-          );
+          return new Response(JSON.stringify({ items: [], page: 0, size: 10, total: 0 }), { status: 200 });
         }
         return new Response(JSON.stringify({}), { status: 200 });
       }),
@@ -1651,10 +1643,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
           return new Response(JSON.stringify(mockCategories), { status: 200 });
         }
         if (url.includes("/api/bff/transactions")) {
-          return new Response(
-            JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }),
-            { status: 200 },
-          );
+          return new Response(JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }), {
+            status: 200,
+          });
         }
         return new Response(JSON.stringify({}), { status: 200 });
       }),
@@ -1690,10 +1681,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       if (url.includes("/api/bff/categories"))
         return new Response(JSON.stringify(mockCategories), { status: 200 });
       if (url.includes("/api/bff/transactions")) {
-        return new Response(
-          JSON.stringify({ items: [], page: 0, size: 10, total: 0 }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: [], page: 0, size: 10, total: 0 }), { status: 200 });
       }
       return new Response(JSON.stringify({}), { status: 200 });
     });
@@ -1721,10 +1709,7 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       if (url.includes("/api/bff/categories"))
         return new Response(JSON.stringify(mockCategories), { status: 200 });
       if (url.includes("/api/bff/transactions")) {
-        return new Response(
-          JSON.stringify({ items: [], page: 0, size: 10, total: 0 }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: [], page: 0, size: 10, total: 0 }), { status: 200 });
       }
       return new Response(JSON.stringify({}), { status: 200 });
     });
@@ -1756,10 +1741,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       if (url.includes("/api/bff/categories"))
         return new Response(JSON.stringify(mockCategories), { status: 200 });
       if (url.includes("/api/bff/transactions")) {
-        return new Response(
-          JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }), {
+          status: 200,
+        });
       }
       return new Response(JSON.stringify({}), { status: 200 });
     });
@@ -1795,10 +1779,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       if (url.includes("/api/bff/categories"))
         return new Response(JSON.stringify(mockCategories), { status: 200 });
       if (url.includes("/api/bff/transactions")) {
-        return new Response(
-          JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }), {
+          status: 200,
+        });
       }
       return new Response(JSON.stringify({}), { status: 200 });
     });
@@ -1841,10 +1824,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       if (url.includes("/api/bff/categories"))
         return new Response(JSON.stringify(mockCategories), { status: 200 });
       if (url.includes("/api/bff/transactions")) {
-        return new Response(
-          JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: [mockTransactions[0]], page: 0, size: 10, total: 1 }), {
+          status: 200,
+        });
       }
       return new Response(JSON.stringify({}), { status: 200 });
     });
@@ -1915,5 +1897,122 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
 
     window.history.pushState({}, "", "/transactions");
   });
-});
 
+  it("links the Add transaction button to /transactions/new", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify([]), { status: 200 });
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        if (url.includes("/api/bff/transactions")) {
+          return new Response(JSON.stringify({ items: [], page: 0, size: 10, total: 0 }), { status: 200 });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderTransactionsScreen();
+
+    const addLink = await screen.findByRole("link", { name: /add transaction|thêm giao dịch/i });
+    expect(addLink).toHaveAttribute("href", "/transactions/new");
+  });
+
+  it("keeps no-accounts guidance hidden and Save disabled while accounts are loading on rapid-entry", async () => {
+    let resolveAccounts: (res: Response) => void = () => {};
+    const pendingAccounts = new Promise<Response>((resolve) => {
+      resolveAccounts = resolve;
+    });
+
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) return pendingAccounts;
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderNewTransactionScreen();
+
+    const saveBtn = screen.getByRole("button", { name: /save & next/i });
+    expect(saveBtn).toBeDisabled();
+    expect(screen.queryByRole("link", { name: /create account/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/no active accounts|don't have any active accounts/i)).not.toBeInTheDocument();
+
+    const amountInput = screen.getByPlaceholderText("0");
+    fireEvent.keyDown(amountInput, { key: "Enter" });
+    expect(fetchMock).not.toHaveBeenCalledWith("/api/bff/transactions", expect.anything());
+    expect(screen.queryByText(/account is required/i)).not.toBeInTheDocument();
+
+    resolveAccounts(new Response(JSON.stringify(mockAccounts), { status: 200 }));
+    await waitFor(() => {
+      expect(saveBtn).toBeEnabled();
+    });
+  });
+
+  it("shows load error inside the form and disables Save when accounts fail to load on rapid-entry", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/bff/accounts")) {
+        return new Response(JSON.stringify({ error: { code: "SERVICE_UNAVAILABLE" } }), { status: 503 });
+      }
+      if (url.includes("/api/bff/categories"))
+        return new Response(JSON.stringify(mockCategories), { status: 200 });
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderNewTransactionScreen();
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Unable to complete the request|Failed to load/i).length).toBeGreaterThan(0);
+    });
+    expect(screen.getByRole("button", { name: /save & next/i })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: /create account/i })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { label: "empty account list", payload: [] },
+    {
+      label: "only archived accounts",
+      payload: [
+        {
+          id: "acc-arch",
+          name: "Archived Wallet",
+          type: "cash",
+          currency: "VND",
+          archivedAt: "2026-01-01T00:00:00Z",
+        },
+      ],
+    },
+  ])(
+    "shows inline create-account guidance and disables Save on rapid-entry when $label",
+    async ({ payload }) => {
+      const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/bff/accounts")) return new Response(JSON.stringify(payload), { status: 200 });
+        if (url.includes("/api/bff/categories"))
+          return new Response(JSON.stringify(mockCategories), { status: 200 });
+        return new Response(JSON.stringify({}), { status: 200 });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      renderNewTransactionScreen();
+
+      const createAccountLink = await screen.findByRole("link", { name: /create account|tạo tài khoản/i });
+      expect(createAccountLink).toHaveAttribute("href", "/accounts?create=1");
+      expect(screen.getByRole("button", { name: /save & next/i })).toBeDisabled();
+      expect(screen.queryByText(/account is required/i)).not.toBeInTheDocument();
+
+      const amountInput = screen.getByPlaceholderText("0");
+      fireEvent.change(amountInput, { target: { value: "50000" } });
+      fireEvent.keyDown(amountInput, { key: "Enter" });
+
+      expect(fetchMock).not.toHaveBeenCalledWith("/api/bff/transactions", expect.anything());
+      expect(screen.queryByText(/account is required/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/please fix the highlighted fields/i)).not.toBeInTheDocument();
+    },
+  );
+});

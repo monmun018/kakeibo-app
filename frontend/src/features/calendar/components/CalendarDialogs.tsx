@@ -12,6 +12,7 @@ import {
   TransactionDetailView,
   TransactionEditorForm,
   type Transaction,
+  type TransactionAccountsState,
   type TransactionFormErrors,
   type TransactionFormModel,
 } from "../../transactions";
@@ -175,6 +176,8 @@ export type CalendarCreateDialogProps = {
   form: TransactionFormModel;
   setForm: Dispatch<SetStateAction<TransactionFormModel>>;
   accounts: Account[];
+  accountsState?: TransactionAccountsState;
+  accountsErrorMessage?: string | null;
   categories: Category[];
   submitting: boolean;
   errorMessage: string | null;
@@ -187,6 +190,8 @@ export function CalendarCreateDialog({
   form,
   setForm,
   accounts,
+  accountsState = "ready",
+  accountsErrorMessage,
   categories,
   submitting,
   errorMessage,
@@ -238,6 +243,8 @@ export function CalendarCreateDialog({
                   form={form}
                   setForm={setForm}
                   accounts={accounts}
+                  accountsState={accountsState}
+                  accountsErrorMessage={accountsErrorMessage}
                   categories={categories}
                   onSubmit={onSubmit}
                   onCancel={onClose}

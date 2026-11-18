@@ -17,6 +17,7 @@ import {
   updateTransaction,
   TransactionEditorForm,
   type Transaction,
+  type TransactionAccountsState,
   type TransactionFormErrors,
   type TransactionFormModel,
   updateTransactionWithSourceUnlock,
@@ -63,8 +64,18 @@ export function CalendarScreen() {
   const queryClient = useQueryClient();
   const locale = lang === "ja" ? "ja-JP" : lang === "vi" ? "vi-VN" : "en-US";
 
-  const { data: accounts = EMPTY_ACCOUNTS, error: accountsError } = useAccounts();
+  const { data: rawAccounts, isLoading: loadingAccounts, error: accountsError } = useAccounts();
   const { data: categories = EMPTY_CATEGORIES, error: categoriesError } = useCategories();
+  const accounts = rawAccounts ?? EMPTY_ACCOUNTS;
+  const activeAccounts = useMemo(() => accounts.filter((account) => !account.archivedAt), [accounts]);
+  const accountsState: TransactionAccountsState = accountsError
+    ? "error"
+    : loadingAccounts || rawAccounts === undefined
+      ? "loading"
+      : "ready";
+  const accountsErrorMessage = accountsError
+    ? extractErrorMessage(accountsError, t) || t("transactions.errors.loadRefs")
+    : null;
 
   const [currentMonth, setCurrentMonth] = useState<Date>(() => startOfMonth(new Date()));
   const [selectedDate, setSelectedDate] = useState<string>(todayKey());
@@ -194,7 +205,10 @@ export function CalendarScreen() {
   const addWithDate = (dateKey: string) => {
     setError(null);
     setCreateForm((prev) => {
-      const nextAccountId = prev.accountId || accounts[0]?.id || "";
+      const nextAccountId =
+        (prev.accountId && activeAccounts.some((account) => account.id === prev.accountId)
+          ? prev.accountId
+          : activeAccounts[0]?.id) || "";
       return {
         ...prev,
         txnDate: dateKey,
@@ -342,11 +356,6 @@ export function CalendarScreen() {
     setCategoryId("");
   }
 
-  const accountCurrency = useCallback(
-    (id?: string) => accounts.find((account) => account.id === id)?.currency || "",
-    [accounts],
-  );
-
   const transactionFormSchema = useMemo(
     () =>
       createTransactionFormSchema({
@@ -371,13 +380,14 @@ export function CalendarScreen() {
 
   const saveCreate = async (event: FormEvent) => {
     event.preventDefault();
-    if (creating) return;
+    if (creating || accountsState !== "ready" || activeAccounts.length === 0) return;
     setCreating(true);
     setError(null);
     try {
       const amount = Number(createForm.amount || 0);
-      const currency = accountCurrency(createForm.accountId).trim().toUpperCase();
-      if (!createForm.accountId) throw new Error(t("transactions.errors.accountRequired"));
+      const selectedAccount = activeAccounts.find((account) => account.id === createForm.accountId);
+      if (!selectedAccount) throw new Error(t("transactions.errors.accountRequired"));
+      const currency = selectedAccount.currency.trim().toUpperCase();
       if (!currency && createForm.type !== "transfer")
         throw new Error(t("transactions.errors.accountCurrencyMissing"));
       if (createForm.type === "transfer" && !createForm.toAccountId)
@@ -940,7 +950,9 @@ export function CalendarScreen() {
         onClose={closeCreateDialog}
         form={createForm}
         setForm={setCreateForm}
-        accounts={accounts}
+        accounts={activeAccounts}
+        accountsState={accountsState}
+        accountsErrorMessage={accountsErrorMessage}
         categories={categories}
         submitting={creating}
         errorMessage={error}

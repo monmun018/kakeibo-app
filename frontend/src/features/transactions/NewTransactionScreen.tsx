@@ -13,6 +13,7 @@ import { useAccounts, type AccountOption } from "../accounts";
 import { useCategories, type CategoryOption } from "../categories";
 import {
   TransactionFormFields,
+  type TransactionAccountsState,
   type TransactionFormErrors,
   type TransactionFormFieldKey,
   type TransactionFormModel,
@@ -104,11 +105,7 @@ export function NewTransactionScreen() {
   const { t, lang } = useI18n();
   const notification = useNotification();
 
-  const {
-    data: rawAccounts = EMPTY_ACCOUNTS,
-    isLoading: loadingAccounts,
-    error: accountsError,
-  } = useAccounts();
+  const { data: rawAccounts, isLoading: loadingAccounts, error: accountsError } = useAccounts();
   const {
     data: rawCategories = EMPTY_CATEGORIES,
     isLoading: loadingCategories,
@@ -116,9 +113,15 @@ export function NewTransactionScreen() {
   } = useCategories();
   const createMutation = useCreateTransactionMutation();
 
+  const accountsState: TransactionAccountsState = accountsError
+    ? "error"
+    : loadingAccounts || rawAccounts === undefined
+      ? "loading"
+      : "ready";
+
   const accounts: AccountOption[] = useMemo(
     () =>
-      rawAccounts
+      (rawAccounts ?? EMPTY_ACCOUNTS)
         .filter((a) => !a.archivedAt)
         .map((a) => ({
           id: a.id,
@@ -136,7 +139,9 @@ export function NewTransactionScreen() {
   );
 
   const loadingRefs = loadingAccounts || loadingCategories;
-  const refError = accountsError || categoriesError;
+  const accountsErrorMessage = accountsError
+    ? extractErrorMessage(accountsError, t) || t("transactions.errors.loadRefs")
+    : null;
 
   usePageHeader(
     {
@@ -287,9 +292,11 @@ export function NewTransactionScreen() {
     }
   };
 
+  const canSubmitRapid = !rapidSaving && !loadingRefs && accountsState === "ready" && accounts.length > 0;
+
   const handleRapidSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (rapidSaving || loadingRefs) return;
+    if (!canSubmitRapid) return;
 
     setRapidError(null);
     setRapidFieldErrors({});
@@ -371,9 +378,10 @@ export function NewTransactionScreen() {
   const summaryNet = summaryIncome - summaryExpense;
   const savedCount = recentCaptures.filter((item) => item.saveState === "saved").length;
   const errorCount = recentCaptures.filter((item) => item.saveState === "error").length;
-  const referenceErrorMessage = refError
-    ? extractErrorMessage(refError, t) || t("transactions.errors.loadRefs")
-    : null;
+  const referenceErrorMessage =
+    !accountsError && categoriesError
+      ? extractErrorMessage(categoriesError, t) || t("transactions.errors.loadRefs")
+      : null;
 
   const rapidStateBadge = (item: RapidCaptureItem) => {
     if (item.saveState === "processing") {
@@ -466,6 +474,8 @@ export function NewTransactionScreen() {
                 form={rapidForm}
                 setForm={updateRapidForm}
                 accounts={accounts}
+                accountsState={accountsState}
+                accountsErrorMessage={accountsErrorMessage}
                 categories={categories}
                 showManageCategories={false}
                 errors={rapidFieldErrors}
@@ -480,7 +490,7 @@ export function NewTransactionScreen() {
                   className="h-12 flex-1 rounded-xl text-sm font-bold"
                   loading={rapidSaving}
                   loadingLabel={t("transactions.rapid.state.processing")}
-                  disabled={rapidSaving || loadingRefs}
+                  disabled={!canSubmitRapid}
                   leftIcon={<Sparkles className="h-4 w-4" />}
                 >
                   {t("transactions.rapid.saveNext")}
@@ -620,13 +630,21 @@ export function NewTransactionScreen() {
                 <div>
                   <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.expense")}</p>
                   <p className="mt-1 text-[15px] font-bold text-[var(--color-error-700)]">
-                    -{formatMoney(summaryExpense, recentCaptures[0]?.currency || accounts[0]?.currency || "VND")}
+                    -
+                    {formatMoney(
+                      summaryExpense,
+                      recentCaptures[0]?.currency || accounts[0]?.currency || "VND",
+                    )}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.income")}</p>
                   <p className="mt-1 text-[15px] font-bold text-[var(--color-success-700)]">
-                    +{formatMoney(summaryIncome, recentCaptures[0]?.currency || accounts[0]?.currency || "VND")}
+                    +
+                    {formatMoney(
+                      summaryIncome,
+                      recentCaptures[0]?.currency || accounts[0]?.currency || "VND",
+                    )}
                   </p>
                 </div>
               </div>
@@ -636,7 +654,10 @@ export function NewTransactionScreen() {
                   className={`font-bold ${summaryNet >= 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-error-700)]"}`}
                 >
                   {summaryNet >= 0 ? "+" : "-"}
-                  {formatMoney(Math.abs(summaryNet), recentCaptures[0]?.currency || accounts[0]?.currency || "VND")}
+                  {formatMoney(
+                    Math.abs(summaryNet),
+                    recentCaptures[0]?.currency || accounts[0]?.currency || "VND",
+                  )}
                 </span>
               </div>
               <div className="mt-2 flex items-center justify-between text-xs text-[var(--color-text-muted)]">

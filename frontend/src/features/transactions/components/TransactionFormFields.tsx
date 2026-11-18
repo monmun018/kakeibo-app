@@ -1,8 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { Dispatch, KeyboardEvent, SetStateAction, useCallback, useMemo, useSyncExternalStore } from "react";
+import {
+  Dispatch,
+  KeyboardEvent,
+  SetStateAction,
+  useCallback,
+  useId,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { ArrowLeftRight } from "lucide-react";
+import { buttonClassName } from "../../../components/ui/button";
 import { useI18n } from "../../../components/i18n-provider";
 import { cn } from "../../../lib/cn";
 import { formatMoney, formatNumberAmount, getMoneyFractionDigits } from "../../../lib/money-format";
@@ -22,11 +31,14 @@ export type TransactionFormModel = {
 };
 export type TransactionFormFieldKey = "amount" | "accountId" | "toAccountId" | "categoryId";
 export type TransactionFormErrors = Partial<Record<TransactionFormFieldKey, string>>;
+export type TransactionAccountsState = "loading" | "error" | "ready";
 
 type Props = {
   form: TransactionFormModel;
   setForm: Dispatch<SetStateAction<TransactionFormModel>>;
   accounts: AccountOption[];
+  accountsState?: TransactionAccountsState;
+  accountsErrorMessage?: string | null;
   categories: CategoryOption[];
   className?: string;
   showManageCategories?: boolean;
@@ -56,6 +68,8 @@ export function TransactionFormFields({
   form,
   setForm,
   accounts,
+  accountsState = "ready",
+  accountsErrorMessage,
   categories,
   className,
   showManageCategories = true,
@@ -64,6 +78,9 @@ export function TransactionFormFields({
   variant = "default",
 }: Props) {
   const { t } = useI18n();
+  const accountNoticeId = useId();
+  const accountErrorId = useId();
+  const noActiveAccounts = accountsState === "ready" && accounts.length === 0;
   const typeOptions: TransactionType[] = ["expense", "income", "transfer"];
   const compactChoices = variant === "entry";
   const availableCategories = useMemo(() => {
@@ -121,7 +138,11 @@ export function TransactionFormFields({
     },
     [accounts, availableCategories, setForm],
   );
-  useSyncExternalStore(subscribeDefaults, () => null, () => null);
+  useSyncExternalStore(
+    subscribeDefaults,
+    () => null,
+    () => null,
+  );
 
   const openNativeDatePicker = (input: HTMLInputElement) => {
     const picker = input as HTMLInputElement & { showPicker?: () => void };
@@ -140,23 +161,65 @@ export function TransactionFormFields({
     }
   };
 
-  const renderError = (field: TransactionFormFieldKey) => {
+  const renderError = (field: TransactionFormFieldKey, id?: string) => {
     const message = errors[field];
     if (!message) return null;
     return (
-      <p className="mt-2 text-xs font-medium text-[var(--color-error-700)]" role="alert">
+      <p id={id} className="mt-2 text-xs font-medium text-[var(--color-error-700)]" role="alert">
         {message}
       </p>
     );
   };
 
+  const renderAccountStateNotice = () => {
+    if (accountsState === "error") {
+      return (
+        <p
+          id={accountNoticeId}
+          className="mt-2 text-xs font-medium text-[var(--color-error-700)]"
+          role="alert"
+        >
+          {accountsErrorMessage || t("transactions.errors.loadRefs")}
+        </p>
+      );
+    }
+    if (noActiveAccounts) {
+      return (
+        <div
+          id={accountNoticeId}
+          role="status"
+          className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2.5 text-xs text-[var(--color-text-base)]"
+        >
+          <span>{t("transactions.errors.noAccounts")}</span>
+          <Link href="/accounts?create=1" className={buttonClassName({ variant: "secondary", size: "sm" })}>
+            {t("transactions.modal.createAccount")}
+          </Link>
+        </div>
+      );
+    }
+    return null;
+  };
+
   const selectClass = (field: TransactionFormFieldKey) =>
     cn(
-      "h-11 w-full min-w-0 rounded-lg border bg-[var(--color-surface-default)] px-3 text-sm font-semibold text-[var(--color-text-base)] outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)]",
+      "h-11 w-full min-w-0 rounded-lg border bg-[var(--color-surface-default)] px-3 text-sm font-semibold text-[var(--color-text-base)] outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]",
       fieldBorder(errors[field]),
     );
 
   const renderAccountChoices = () => {
+    const hasAccountNotice = accountsState === "error" || noActiveAccounts;
+    const accountFieldError = !noActiveAccounts ? errors.accountId : undefined;
+    const accountDescribedBy =
+      [hasAccountNotice ? accountNoticeId : null, accountFieldError ? accountErrorId : null]
+        .filter(Boolean)
+        .join(" ") || undefined;
+    const emptyOptionLabel =
+      accountsState === "loading"
+        ? t("common.loading")
+        : noActiveAccounts
+          ? t("transactions.modal.noAccountsOption")
+          : t("transactions.modal.account");
+
     if (compactChoices) {
       return (
         <div className="grid gap-2 px-5 py-4 md:grid-cols-[112px_minmax(0,1fr)] md:items-start">
@@ -177,19 +240,24 @@ export function TransactionFormFields({
                   toAccountId: prev.toAccountId === event.target.value ? "" : prev.toAccountId,
                 }))
               }
-              disabled={accounts.length === 0}
-              aria-invalid={Boolean(errors.accountId) || undefined}
-              data-error-field={errors.accountId ? "accountId" : undefined}
+              disabled={accountsState !== "ready" || accounts.length === 0}
+              aria-busy={accountsState === "loading" || undefined}
+              aria-invalid={accountFieldError ? "true" : "false"}
+              aria-describedby={accountDescribedBy}
+              data-error-field={accountFieldError ? "accountId" : undefined}
               className={selectClass("accountId")}
             >
-              {accounts.length === 0 ? <option value="">{t("transactions.modal.account")}</option> : null}
+              {accountsState !== "ready" || accounts.length === 0 ? (
+                <option value="">{emptyOptionLabel}</option>
+              ) : null}
               {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name} {account.currency ? `(${account.currency.toUpperCase()})` : ""}
                 </option>
               ))}
             </select>
-            {renderError("accountId")}
+            {renderAccountStateNotice()}
+            {!noActiveAccounts ? renderError("accountId", accountErrorId) : null}
           </div>
         </div>
       );
@@ -201,6 +269,9 @@ export function TransactionFormFields({
           {t("transactions.modal.account")}
         </span>
         <div className="flex flex-1 flex-wrap gap-2 py-2">
+          {accountsState === "loading" ? (
+            <span className="text-xs text-[var(--color-text-muted)]">{t("common.loading")}</span>
+          ) : null}
           {accounts.map((account) => {
             const selected = form.accountId === account.id;
             return (
@@ -221,7 +292,8 @@ export function TransactionFormFields({
               </button>
             );
           })}
-          {renderError("accountId")}
+          {renderAccountStateNotice()}
+          {!noActiveAccounts ? renderError("accountId", accountErrorId) : null}
         </div>
       </div>
     );
@@ -416,7 +488,10 @@ export function TransactionFormFields({
       </div>
 
       <div className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-5 py-7 text-center sm:px-6">
-        <label htmlFor="transaction-amount" className="mb-3 block text-xs font-semibold text-[var(--color-text-muted)]">
+        <label
+          htmlFor="transaction-amount"
+          className="mb-3 block text-xs font-semibold text-[var(--color-text-muted)]"
+        >
           {`${t("transactions.modal.amount")}${accountCurrency(form.accountId) ? ` (${accountCurrency(form.accountId).toUpperCase()})` : ""}`}
         </label>
         <div className="flex items-center justify-center">
@@ -458,7 +533,10 @@ export function TransactionFormFields({
 
       <div className="grid border-b border-[var(--color-border-subtle)] md:grid-cols-2">
         <div className="border-b border-[var(--color-border-subtle)] px-5 py-4 md:border-b-0 md:border-r">
-          <label htmlFor="transaction-date" className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
+          <label
+            htmlFor="transaction-date"
+            className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]"
+          >
             {t("transactions.modal.date")}
           </label>
           <input
@@ -471,7 +549,10 @@ export function TransactionFormFields({
           />
         </div>
         <div className="px-5 py-4">
-          <label htmlFor="transaction-note" className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]">
+          <label
+            htmlFor="transaction-note"
+            className="mb-1.5 block text-xs font-semibold text-[var(--color-text-muted)]"
+          >
             {t("transactions.modal.note")}
           </label>
           <input

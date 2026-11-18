@@ -454,7 +454,8 @@ export const jaTranslations: Record<string, any> = {
       DOWNLOAD_EXPORT_FILE: "このファイルをダウンロードするには本人確認が必要です。",
       COMMIT_RESTORE: "このバックアップからデータを復元するには本人確認が必要です。",
       REVOKE_SESSION: "選択したブラウザーからログアウトするには本人確認が必要です。",
-      REVOKE_ALL_SESSIONS: "このブラウザーを含め、すべてのブラウザーからログアウトするには本人確認が必要です。",
+      REVOKE_ALL_SESSIONS:
+        "このブラウザーを含め、すべてのブラウザーからログアウトするには本人確認が必要です。",
     },
   },
   settingsPage: {
@@ -784,6 +785,7 @@ export const jaTranslations: Record<string, any> = {
     errors: {
       accountCurrencyMissing: "口座の通貨が取得できません。口座を選択してください。",
       accountRequired: "口座は必須です。",
+      noAccounts: "有効な口座がまだありません。取引を作成する前に口座を作成してください。",
       toAccountRequired: "振替の場合は振替先口座が必須です。",
       categoryRequired: "収入/支出の場合はカテゴリが必須です。",
       amountInvalid: "金額は 0 より大きい必要があります。",
@@ -882,6 +884,8 @@ export const jaTranslations: Record<string, any> = {
     modal: {
       type: "種別",
       account: "口座",
+      noAccountsOption: "口座がありません",
+      createAccount: "口座を作成",
       toAccount: "振替先口座",
       toAccountPlaceholder: "振替先を選択",
       category: "カテゴリ",
