@@ -298,7 +298,7 @@ Tài liệu này chỉ bổ sung định hướng; chưa sửa code ứng dụng
 
 [pr]: https://github.com/monmun018/kakeibo-app/pull/141
 [original-plan]: https://github.com/monmun018/kakeibo-app/blob/5479f7b32f6aa4ac946d45c478d51f0066e21e4c/docs/20_engineering/backend/receipt-ocr-end-to-end-redesign.md
-[implementation-plan]: https://github.com/monmun018/kakeibo-app/blob/0ae9edc6ba718772f0d9149a3bc002f270c857e8/docs/superpowers/plans/2026-09-07-receipt-ocr-ux-redesign.md
+[implementation-plan]: https://github.com/monmun018/kakeibo-app/blob/0ae9edc6ba718772f0d9149a3bc002f270c857e8/docs/90_archive/superpowers/plans/2026-09-07-receipt-ocr-ux-redesign.md
 [inbox]: https://github.com/monmun018/kakeibo-app/blob/0ae9edc6ba718772f0d9149a3bc002f270c857e8/frontend/src/features/receipts/ReceiptInboxScreen.tsx
 [list-card]: https://github.com/monmun018/kakeibo-app/blob/0ae9edc6ba718772f0d9149a3bc002f270c857e8/frontend/src/features/receipts/components/ReceiptListItemCard.tsx
 [frontend-api]: https://github.com/monmun018/kakeibo-app/blob/0ae9edc6ba718772f0d9149a3bc002f270c857e8/frontend/src/features/receipts/api.ts

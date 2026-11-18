@@ -30,7 +30,7 @@ Các điểm sau đã được kiểm tra trong checkout hiện tại:
 - Khi chưa sẵn sàng, onboarding hiển thị địa chỉ forwarding, hướng dẫn Gmail, kiểm tra xác minh và rotate alias. Khi đã sẵn sàng, onboarding chuyển thành status strip, command block và settings dialog.
 - `MailCandidateQueue` hiện có bốn trạng thái `PENDING_REVIEW`, `DEFERRED`, `CONFIRMED`, `DISCARDED`, phân trang bằng cursor, sort theo ngày và bulk confirm/defer/discard tối đa 50 candidate.
 - Desktop hiện dùng bảng năm cột; mobile dùng card tối giản chỉ có checkbox, merchant, ngày và số tiền. Row chưa có action confirm/defer trực tiếp.
-- `MailCandidateDetail` đã là nơi chỉnh amount, ngày, merchant, account, category và note trước khi confirm. Account phải phù hợp với currency JPY; category là category chi tiêu.
+- `MailCandidateReviewDialog` là nơi chỉnh amount, ngày, merchant, account, category và note trước khi confirm. Account phải phù hợp với currency JPY; category là category chi tiêu.
 - `MailImportSettingsDialog` đã tồn tại và phù hợp để chứa onboarding/configuration, nên không cần dựng lại một setup wizard mới trên trang chính.
 - `/tools` hiện dùng `EntryCard` chung. Card Mail Import đã có link vào trang chính và link history, nhưng checkout hiện tại chưa có route history tương ứng để chứng minh link đó hoạt động end-to-end.
 
@@ -450,6 +450,6 @@ Các work item 1–5 có thể nằm trong cùng PR nếu review size chấp nh�
 - [Trang Mail Import](<../../../frontend/src/app/(protected)/tools/mail-import/page.tsx>)
 - [Onboarding và command state](../../../frontend/src/features/mail-import/MailImportOnboarding.tsx)
 - [Candidate queue](../../../frontend/src/features/mail-import/MailCandidateQueue.tsx)
-- [Candidate detail](../../../frontend/src/features/mail-import/MailCandidateDetail.tsx)
+- [Candidate review dialog](../../../frontend/src/features/mail-import/MailCandidateReviewDialog.tsx)
 - [Mail Import API contract](../../../backend/src/main/java/kakeibo/api/contract/mailimport/MailImportDtos.java)
 - Prototype tham khảo: `/Users/quymao/antigravity/Kakeibo-Smart-Mail-Sync`

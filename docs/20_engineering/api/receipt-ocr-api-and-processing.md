@@ -136,4 +136,4 @@ Endpoint `/process` của `ocr-service` cung cấp contract Schema v2 phục v�
 ## Tài liệu liên quan
 - [receipt-ocr.md](../../10_product/workflows/receipt-ocr.md)
 - [receipt-and-imports-technical-debt.md](../backend/receipt-and-imports-technical-debt.md)
-- [2026-09-14-jp-receipt-local-training.md](../../superpowers/plans/2026-09-14-jp-receipt-local-training.md)
+- [2026-09-14-jp-receipt-local-training.md](../../90_archive/superpowers/plans/2026-09-14-jp-receipt-local-training.md)

@@ -3,7 +3,7 @@
 > [!NOTE]
 > **Tài liệu này đã được thay thế (superseded)** bởi:
 > - Thiết kế toàn diện: [receipt-ocr-end-to-end-redesign.md](receipt-ocr-end-to-end-redesign.md)
-> - Kế hoạch triển khai chi tiết: [2026-09-07-receipt-ocr-ux-redesign.md](../../superpowers/plans/2026-09-07-receipt-ocr-ux-redesign.md)
+> - Kế hoạch triển khai chi tiết: [2026-09-07-receipt-ocr-ux-redesign.md](../../90_archive/superpowers/plans/2026-09-07-receipt-ocr-ux-redesign.md)
 
 ## Mục đích
 - Chốt implementation contract cho Receipt OCR v2 dựa trên proposal và High-level Design hiện tại.
