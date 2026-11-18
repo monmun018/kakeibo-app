@@ -12,7 +12,7 @@ Repository and project instructions remain authoritative for project conventions
 
 1. Select or create an Issue that records the change's scope and acceptance criteria. Add it to the Kakeibo Project and set it to `In progress` when implementation starts.
 2. Record decisions, blockers, and material scope or risk changes on that Issue. Link to the PR or CI run when it already contains the evidence.
-3. Open a PR with `Closes #<issue-number>`. Include verification results and any relevant migration, configuration, and rollout impact. Set the Project item to `In review` when the PR is ready for review.
+3. Open a PR using [.github/pull_request_template.md](.github/pull_request_template.md) with `Closes #<issue-number>`, following [docs/40_standards/git/branch-naming-policy.md](docs/40_standards/git/branch-naming-policy.md) and [docs/40_standards/git/commit-message-policy.md](docs/40_standards/git/commit-message-policy.md). Include verification results and any relevant migration, configuration, and rollout impact. Set the Project item to `In review` when the PR is ready for review.
 4. After merge, verify that the linked Issue is closed and the Project item is `Done`. If automation misses either transition, synchronize it after confirming the merged result.
 
 [#106](https://github.com/monmun018/kakeibo-app/issues/106) records the introduction of this workflow. Track current changes on their corresponding Issues.
@@ -251,9 +251,9 @@ Do not: let Antigravity choose architecture from ambiguity; share the main workt
 ## 24. Minimal AGENTS.md integration
 
 ```md
-## Cross-agent orchestration
+## Git, Issue, Project & PR Workflow
 
 Follow the Issue and Project lifecycle in `AGENT-RULES.md` for implementation.
 Use its worker instructions when delegating to an external worker.
-Project-specific architecture, conventions, and verification remain in `AGENTS.md`.
+Project-specific architecture, conventions, and verification remain in `AGENTS.md` and `docs/40_standards/README.md`.
 ```

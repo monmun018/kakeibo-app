@@ -18,8 +18,10 @@
 
 ## Tài liệu liên quan
 
+- [Thành phần UI dùng chung và đa ngôn ngữ (i18n)](shared-ui-and-i18n-policy.md)
 - [Thông báo và phản hồi](notification-policy.md)
 - [Bảng dữ liệu](data-table-policy.md)
+- [Kiến trúc boundary, BFF và kiểm thử frontend](architecture-and-verification-policy.md)
 - [Hệ thống màu](../../20_engineering/frontend/color-system.md)
 
 ## Thuật ngữ chuẩn tắc
@@ -148,12 +150,12 @@ Màn hình consumer `MUST NOT` vay mượn ngôn ngữ operational nếu nhiệm
 ### 12. Copy phải khớp mental model
 
 - Màn hình người dùng `MUST NOT` trôi sang từ ngữ admin như `records`, `page size`, `prev / next` hoặc `edit row`.
-- Khi màn hình dùng tiếng Việt, copy `SHOULD` nhất quán bằng tiếng Việt.
+- Khi màn hình hiển thị theo một locale (`en`, `ja` hoặc `vi`), copy trên cùng bề mặt `SHOULD` nhất quán theo đúng ngôn ngữ đó và đi qua hệ thống i18n theo [Quy tắc thành phần UI dùng chung và đa ngôn ngữ](shared-ui-and-i18n-policy.md).
 - Dùng từ gần nhiệm vụ như `Lịch sử giao dịch`, `Tìm kiếm giao dịch`, `Hôm nay`, `Hôm qua`.
 
 ### 13. Component dùng chung không quyết định ngôn ngữ màn hình
 
-- `PageHeader`, `Surface`, `TextField`, `TxItem` và `Button` là công cụ, không phải policy.
+- `PageHeader`, `Surface`, `TextField`, `TransactionRow` và `Button` là công cụ, không phải policy.
 - `MUST NOT` dùng component mặc định nếu nó làm sai mental model của màn hình.
 - Khi cần, tạo variant nhẹ hơn, composition riêng hoặc layout chuyên biệt.
 
@@ -191,7 +193,7 @@ Màn hình consumer `MUST NOT` vay mượn ngôn ngữ operational nếu nhiệm
 - `PageHeader`: dùng khi cần title cấp trang, mô tả hỗ trợ và route framing; tránh ở list gọn nếu làm đầu trang giống hero/admin toolbar.
 - `Surface`: chỉ dùng để tách region có ý nghĩa; spacing và divider thường đủ cho section đơn giản.
 - `TextField`: dùng mặc định cho form/settings; quick search nên dùng composition nhẹ hơn nếu cần.
-- `TxItem`: dùng khi row cần card treatment hoặc contract tái sử dụng; không ép feed dày vào card rhythm.
+- `TransactionRow`: dùng khi row cần card treatment hoặc contract tái sử dụng; không ép feed dày vào card rhythm.
 - `Button`: một CTA chính mỗi region; secondary và destructive phải ở cấp thị giác phù hợp.
 
 ## Trạng thái giao diện

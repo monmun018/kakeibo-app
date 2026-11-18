@@ -64,7 +64,7 @@
 ### Vận hành và tiêu chuẩn
 
 - [Deployment, observability và security](../30_operations/deployment-observability-and-security.md)
-- [Tiêu chuẩn repository](../40_standards/README.md)
+- [Tiêu chuẩn repository (Single Source of Truth)](../40_standards/README.md) — mục lục đầy đủ mọi policy về Git, Backend, Frontend, OCR Service và Privacy/Security.
 - [Checklist thay đổi kiến trúc backend](../40_standards/backend/architecture-change-checklist.md)
 
 ## Quy tắc phân loại file mới

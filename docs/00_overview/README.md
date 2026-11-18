@@ -14,7 +14,7 @@
 - [Sản phẩm và nghiệp vụ](../10_product/README.md): domain, workflow, business rule và roadmap.
 - [Kỹ thuật và kiến trúc](../20_engineering/README.md): architecture, backend, frontend và API.
 - [Vận hành hệ thống](../30_operations/README.md): deployment, observability và security.
-- [Tiêu chuẩn repository](../40_standards/README.md): quy tắc Git và frontend.
+- [Tiêu chuẩn repository](../40_standards/README.md): quy tắc Git, backend, frontend, OCR service và bảo mật/privacy.
 - [Lưu trữ](../90_archive/README.md): tài liệu lịch sử còn giá trị truy vết.
 
 ## Thứ tự đọc

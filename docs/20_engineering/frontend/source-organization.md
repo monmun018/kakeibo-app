@@ -141,6 +141,9 @@ Chi tiết trách nhiệm từng nấc:
   rg -n "app.*FeatureScreen|bffRequest|public|allowlist|components/ui" docs/20_engineering/frontend/source-organization.md
   ```
 - Liên kết các policy tiêu chuẩn liên quan:
+  - [Tiêu chuẩn repository](../../40_standards/README.md)
+  - [Thành phần UI dùng chung và đa ngôn ngữ (i18n)](../../40_standards/frontend/shared-ui-and-i18n-policy.md)
+  - [Kiến trúc boundary, BFF và kiểm thử frontend](../../40_standards/frontend/architecture-and-verification-policy.md)
   - [Thông báo và phản hồi](../../40_standards/frontend/notification-policy.md)
   - [Bảng dữ liệu](../../40_standards/frontend/data-table-policy.md)
   - [Ngôn ngữ thiết kế UI/UX](../../40_standards/frontend/ui-ux-language-policy.md)
