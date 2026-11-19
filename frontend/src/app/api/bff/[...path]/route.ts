@@ -1,5 +1,5 @@
 import { NextResponse, after } from "next/server";
-import { receiptThumbnail } from "../receipt-thumbnail";
+import { receiptThumbnail, withReceiptThumbnailSlot } from "../receipt-thumbnail";
 import { backendFetch } from "../../../../backend/api-client";
 import { sessionService } from "../../../../auth/session-service";
 import { assertSameOriginMutation } from "../../security";
@@ -163,19 +163,26 @@ const handle: Handler = async (request, context) => {
     }
   }
   try {
-    const upstream = await backendFetch(sessionId, backendPath, {
-      method,
-      headers: upstreamHeaders,
-      body,
-    });
-
-    if (wantsThumbnail && upstream.ok) {
-      const thumbnail = await receiptThumbnail(upstream);
+    if (wantsThumbnail) {
+      const thumbnail = await withReceiptThumbnailSlot(request.signal, async () => {
+        const upstream = await backendFetch(sessionId, backendPath, {
+          method,
+          headers: upstreamHeaders,
+          signal: request.signal,
+        });
+        return upstream.ok ? receiptThumbnail(upstream) : privateResponse(upstream);
+      });
       after(() => {
         console.info(`[bff] ${method} /${path.join("/")} thumbnail → ${thumbnail.status}`);
       });
       return thumbnail;
     }
+
+    const upstream = await backendFetch(sessionId, backendPath, {
+      method,
+      headers: upstreamHeaders,
+      body,
+    });
 
     let responseBodyOverride: BodyInit | null | undefined;
     let currentSessionTerminated = false;

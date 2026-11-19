@@ -379,6 +379,26 @@ class ReceiptUploadIntentTest {
                 .hasMessageContaining("between 1 and 10");
     }
 
+    @Test
+    void promotionReplacesAnExistingTargetAndReplaysWithoutStaging() {
+        String key = "test-receipt-promotion/" + UUID.randomUUID();
+        byte[] first = jpeg(8);
+        byte[] replacement = jpeg(8);
+        replacement[7] = 42;
+        objectStorage.write(key + "/target", first);
+        objectStorage.write(key + "/staging", replacement);
+
+        String hash =
+                objectStorage.verifyAndPromoteStagingObject(
+                        key + "/staging", key + "/target", "image/jpeg", replacement.length);
+
+        assertThat(objectStorage.read(key + "/target")).isEqualTo(replacement);
+        assertThat(objectStorage.exists(key + "/staging")).isFalse();
+        assertThat(objectStorage.verifyAndPromoteStagingObject(
+                        key + "/staging", key + "/target", "image/jpeg", replacement.length))
+                .isEqualTo(hash);
+    }
+
     private void stageAll(String owner, ReceiptUploadManifest manifest, List<AssetDeclaration> items) {
         for (var intent : manifest.intents()) {
             var content = jpeg((int) items.get(intent.ordinal() - 1).sizeBytes());

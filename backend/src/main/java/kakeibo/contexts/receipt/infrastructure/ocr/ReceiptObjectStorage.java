@@ -2,6 +2,8 @@ package kakeibo.contexts.receipt.infrastructure.ocr;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -109,7 +111,12 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
         Path target = resolve(targetKey);
         try {
             Files.createDirectories(target.getParent());
-            Files.move(resolve(stagingKey), target, StandardCopyOption.ATOMIC_MOVE);
+            Path source = resolve(stagingKey);
+            try {
+                Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException ex) {
+                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException ex) {
             throw new IllegalStateException("Failed to promote receipt staging file", ex);
         }

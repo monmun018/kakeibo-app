@@ -513,7 +513,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         <div className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 @min-[28rem]:grid-cols-2">
           {/* Merchant Name */}
           <div className="@min-[28rem]:col-span-2">
-            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
+            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-start gap-2 lg:min-h-9">
               <label
                 htmlFor="field-merchantName"
                 className="text-sm font-medium text-[var(--color-text-primary)]"
@@ -549,7 +549,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
 
           {/* Total Amount */}
           <div>
-            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
+            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-start gap-2 lg:min-h-9">
               <label
                 htmlFor="field-totalAmount"
                 className="text-sm font-medium text-[var(--color-text-primary)]"
@@ -618,7 +618,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
 
           {/* Transaction Date */}
           <div>
-            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
+            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-start gap-2 lg:min-h-9">
               <label
                 htmlFor="field-transactionDate"
                 className="text-sm font-medium text-[var(--color-text-primary)]"
