@@ -19,7 +19,7 @@ Tài liệu này là nguồn chuẩn cho việc bảo vệ dữ liệu cá nhân
 - Tên biến môi trường dùng định dạng `UPPER_SNAKE_CASE`.
 - **Không** hardcode hoặc commit secret, password, token, private key, `JWT_SECRET`, `AUTH_TOKEN_ENCRYPTION_KEY`, `BFF_SHARED_SECRET`, SMTP/Gmail/AWS credential vào source code, test fixture, Docker build argument, image `ENV`, biến `NEXT_PUBLIC_*`, log hoặc báo cáo.
 - Cấu hình cục bộ lưu ở file đã gitignored (`.env`, `frontend/.env.local`, `ocr-service/deploy/ocr.env`). Cấu hình mẫu chỉ đặt placeholder không nhạy cảm trong `.env.example` / `.env.prod.example`.
-- Trên production, toàn bộ secret do secret store / Jenkins runtime quản lý theo [Deployment, observability và security](../../30_operations/deployment-observability-and-security.md).
+- Trên production, toàn bộ secret do secret store / Jenkins runtime quản lý theo [Deployment, observability và security](../../../knowledge/operations/deployment-and-security.md).
 
 ## 4. Ranh giới Phiên và Auth BFF
 

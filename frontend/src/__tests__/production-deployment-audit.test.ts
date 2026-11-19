@@ -8,11 +8,11 @@ const composePath = path.join(repositoryRoot, "docker-compose.prod.yml");
 const developmentComposePath = path.join(repositoryRoot, "docker-compose.yml");
 const envExamplePath = path.join(repositoryRoot, ".env.example");
 const nginxPath = path.join(repositoryRoot, "deploy/nginx/default.conf.template");
-const operationsPath = path.join(
+const operationsPath = path.join(repositoryRoot, "knowledge/operations/deployment-and-security.md");
+const infrastructureWorkflowPath = path.join(
   repositoryRoot,
-  "docs/30_operations/deployment-observability-and-security.md",
+  ".github/workflows/production-infrastructure-check.yml",
 );
-const infrastructureWorkflowPath = path.join(repositoryRoot, ".github/workflows/production-infrastructure-check.yml");
 const observabilityComposePath = path.join(repositoryRoot, "deploy/observability/docker-compose.yml");
 const observabilityEnvExamplePath = path.join(repositoryRoot, "deploy/observability/.env.example");
 

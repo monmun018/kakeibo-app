@@ -34,14 +34,13 @@
 ## Quy tắc Bảo mật, Dữ liệu cá nhân & Vận hành
 
 - [Quy tắc bảo mật, secret và dữ liệu kiểm thử](security/privacy-and-test-data-policy.md) — cấm commit PII/dữ liệu tài chính thật, bắt buộc dùng synthetic fixtures, quản lý secret và ranh giới auth BFF.
-- [Deployment, observability và security](../30_operations/deployment-observability-and-security.md) — runbook triển khai, TLS/Nginx, Redis/PostgreSQL, secret runtime và Prometheus/Loki.
+- [Deployment, observability và security](../../knowledge/operations/deployment-and-security.md) — runbook triển khai, TLS/Nginx, Redis/PostgreSQL, secret runtime và Prometheus/Loki.
 
-## Tài liệu kỹ thuật tham chiếu
+## Tài liệu kỹ thuật tham chiếu (Knowledge Base)
 
-- [Tổ chức source frontend](../20_engineering/frontend/source-organization.md)
-- [Hệ thống màu](../20_engineering/frontend/color-system.md)
-- [Frontend và điều hướng](../20_engineering/frontend/frontend-and-navigation.md)
-- [Sinh client Orval & OpenAPI](../20_engineering/api/orval-generation.md)
+- [Kakeibo Knowledge Base](../../knowledge/README.md) — cổng vào tri thức theo chức năng.
+- [Frontend & BFF](../../knowledge/architecture/frontend-and-bff.md) — tổ chức source frontend, hệ thống màu, điều hướng và sinh client Orval/OpenAPI.
+- [Kiến trúc Backend](../../knowledge/architecture/backend-architecture.md) — ranh giới 7 bounded contexts và giao thức ghi tài chính.
 
 ## Kiểm tra tự động và CI tương ứng
 

@@ -4,7 +4,8 @@
 - `backend/`: Single-module Spring Boot 4 / Java 25 app under `src/main/java/kakeibo` (`api`, `bootstrap`, `contexts`, `platform`, `sharedkernel`); Flyway migrations live in `src/main/resources/db/migration`.
 - `frontend/`: Next.js App Router + TypeScript + Tailwind under `src/` (`app`, `features`, `components/ui`, `i18n`, `auth`, `backend`, `lib`, `__tests__`).
 - `ocr-service/`: FastAPI + PaddleOCR + JP KIE Python service (`app/`, `training/`, `tests/`).
-- `docs/`: Vietnamese canonical documentation (`00_overview`, `10_product`, `20_engineering`, `30_operations`, `40_standards`, `90_archive`).
+- `knowledge/`: Feature-driven Vietnamese Knowledge Base (`architecture/`, `features/`, `operations/`, `glossary.md`, `_Sidebar.md`) — single source of truth for system architecture, product/feature workflows, and production runbooks.
+- `docs/`: Repository standards (`40_standards/`) and historical archive (`90_archive/`).
 - `tools/`: Repo automation scripts (`agy-worker`, `check_pr_issue_link.py`, `review_java_style.py`) and their tests (`tools/tests/`).
 
 ## Build, Test, and Development Commands
@@ -30,11 +31,11 @@ All detailed coding, UI/UX, architecture, Git, and privacy rules live in [docs/4
 - **OCR Service (`ocr-service/`)**:
   - [ocr-service-policy.md](docs/40_standards/ocr-service/ocr-service-policy.md) — PEP 8, typed functions/schemas, training/eval anti-leakage protocol, artifact hygiene, and `pytest`.
 - **Security, Privacy & Test Fixtures**:
-  - [privacy-and-test-data-policy.md](docs/40_standards/security/privacy-and-test-data-policy.md) — never commit real personal financial data, receipts, emails, or secrets; use synthetic fixtures only and follow server-only BFF auth boundaries. See [deployment-observability-and-security.md](docs/30_operations/deployment-observability-and-security.md) for production runbooks.
+  - [privacy-and-test-data-policy.md](docs/40_standards/security/privacy-and-test-data-policy.md) — never commit real personal financial data, receipts, emails, or secrets; use synthetic fixtures only and follow server-only BFF auth boundaries. See [deployment-and-security.md](knowledge/operations/deployment-and-security.md) for production runbooks.
 
 ## Testing Priorities
 - Prioritize regression coverage around auth, ledger/transaction/account/budget mutations, receipt/import workflows, and error handling; add regression tests before fixes.
-- Run `python3 -m unittest tools/tests/test_standards_docs.py` when editing standards documentation or adding new policy files.
+- Run `python3 -m unittest tools/tests/test_standards_docs.py tools/tests/test_knowledge_docs.py` when editing standards or knowledge documentation.
 
 ## Git, Issue, Project & PR Workflow
 - Branch naming: [branch-naming-policy.md](docs/40_standards/git/branch-naming-policy.md) (`<type>/<scope>-<short-description>` in lowercase kebab-case).

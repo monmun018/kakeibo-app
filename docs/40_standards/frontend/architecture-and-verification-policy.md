@@ -11,8 +11,8 @@
 - **Feature barrel (`index.ts`)**: Mọi feature dưới `frontend/src/features/<feature>/` phải khai báo hợp đồng công khai tại `features/<feature>/index.ts`. Toàn bộ code bên ngoài feature đó (gồm `app/`, `components/`, `providers/` và các feature khác) chỉ được import qua `features/<feature>`, **cấm** deep import vào file nội bộ (`api.ts`, `components/*`, `hooks/*`, `*-helpers.ts`).
 - **Thin App Router routes (`app/`)**: `page.tsx` và `layout.tsx` chỉ đọc params/searchParams, khai báo metadata, làm server composition khi cần và render `*Screen`.
 - **Luồng dữ liệu BFF duy nhất**: `page -> screen -> controller/local state -> feature API -> bffRequest -> bffFetch`. Không gọi trực tiếp `bffRequest`, `bffFetch` hoặc `/api/bff/*` từ component/screen ngoài module API của feature.
-- **Tài liệu thiết kế & ranh giới chi tiết**: xem [Tổ chức source frontend](../../20_engineering/frontend/source-organization.md).
-- **Orval OpenAPI client**: Khi contract OpenAPI backend thay đổi, chạy `npm run api:generate` (kiểm tra diff bằng `npm run api:generate:check`); không gọi trực tiếp generated client từ server component hoặc bỏ qua `bffRequest` (xem [Sinh client Orval & OpenAPI](../../20_engineering/api/orval-generation.md)).
+- **Tài liệu thiết kế & ranh giới chi tiết**: xem [Frontend & BFF](../../../knowledge/architecture/frontend-and-bff.md).
+- **Orval OpenAPI client**: Khi contract OpenAPI backend thay đổi, chạy `npm run api:generate` (kiểm tra diff bằng `npm run api:generate:check`); không gọi trực tiếp generated client từ server component hoặc bỏ qua `bffRequest` (xem [Frontend & BFF — OpenAPI & Orval](../../../knowledge/architecture/frontend-and-bff.md)).
 - **Shared UI & i18n**: Tuân thủ [Thành phần UI dùng chung và đa ngôn ngữ (i18n)](shared-ui-and-i18n-policy.md).
 
 ## Quy tắc Kiểm Thử & Static Analysis
