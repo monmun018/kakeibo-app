@@ -22,7 +22,7 @@
 - [Thông báo và phản hồi](notification-policy.md)
 - [Bảng dữ liệu](data-table-policy.md)
 - [Kiến trúc boundary, BFF và kiểm thử frontend](architecture-and-verification-policy.md)
-- [Hệ thống màu](../../20_engineering/frontend/color-system.md)
+- [Frontend & BFF — Hệ thống màu](../../../knowledge/architecture/frontend-and-bff.md)
 
 ## Thuật ngữ chuẩn tắc
 

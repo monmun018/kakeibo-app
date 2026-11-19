@@ -36,5 +36,5 @@ Xem cùng [Ngôn ngữ thiết kế UI/UX](ui-ux-language-policy.md) và [Kiến
 ### Quy tắc bắt buộc
 - **Không hardcode UI text**: Mọi tiêu đề, nhãn form, placeholder, nút bấm, thông báo toast, trạng thái rỗng, label điều hướng và mô tả lỗi hướng người dùng cuối `MUST` đi qua `t(...)`.
 - **Đồng bộ cả 3 ngôn ngữ**: Khi thêm mới, đổi tên hoặc xóa bất kỳ key dịch nào, bắt buộc cập nhật đồng thời cả `en.ts`, `ja.ts` và `vi.ts` với cấu trúc key lồng nhau giống hệt nhau và giá trị chuỗi không rỗng.
-- **Tách transport khỏi localization**: Tầng `bffRequest` không nhận `t` và không tự dịch thông điệp; việc chuyển mã lỗi ổn định từ server sang text hiển thị phải thực hiện tại controller/presentation bằng `presentApiError(error, t)` (xem [Tổ chức source frontend §8](../../20_engineering/frontend/source-organization.md#8-quy-tắc-lỗi-và-thông-báo-error--notification-rules)).
+- **Tách transport khỏi localization**: Tầng `bffRequest` không nhận `t` và không tự dịch thông điệp; việc chuyển mã lỗi ổn định từ server sang text hiển thị phải thực hiện tại controller/presentation bằng `presentApiError(error, t)` (xem [Frontend & BFF](../../../knowledge/architecture/frontend-and-bff.md)).
 - **Kiểm tra tự động**: `frontend/src/__tests__/i18n-translations.test.ts` đối soát toàn bộ cây key lồng nhau và đảm bảo không có key bị thiếu, dư hoặc chuỗi rỗng trên cả 3 locale `en`, `ja`, `vi`.
