@@ -168,8 +168,10 @@ public class JpLocalOcrProcessor implements OcrProcessor {
                 file.contentType() == null ? "" : file.contentType().toLowerCase(Locale.ROOT);
         String fileName = file.fileName() == null ? "" : file.fileName().toLowerCase(Locale.ROOT);
 
+        boolean unknownType = contentType.isBlank() || contentType.equals("application/octet-stream");
+
         // Step 3: Handle unsupported non-image text media
-        if (contentType.startsWith("text/") || fileName.endsWith(".txt")) {
+        if (contentType.startsWith("text/") || (unknownType && fileName.endsWith(".txt"))) {
             log.warn("Text file upload '{}' is unsupported by jp-receipt-v1 profile", file.fileName());
             return buildUnsupportedResult(
                     "UNSUPPORTED_CONTENT_TYPE",
@@ -180,7 +182,7 @@ public class JpLocalOcrProcessor implements OcrProcessor {
 
         // Step 4: Normalize media to image bytes (render page 1 if PDF)
         byte[] imageBytes;
-        if (contentType.contains("pdf") || fileName.endsWith(".pdf")) {
+        if (contentType.equals("application/pdf") || (unknownType && fileName.endsWith(".pdf"))) {
             try (PDDocument document = Loader.loadPDF(fileBytes)) {
                 int pageCount = document.getNumberOfPages();
                 if (pageCount > 1) {

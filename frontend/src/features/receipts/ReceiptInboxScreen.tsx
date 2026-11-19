@@ -109,16 +109,10 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     [initialReceipts],
   );
 
-  const subscribeInitialLoad = useCallback(
-    (onStoreChange: () => void) => {
-      void onStoreChange;
-      if (!initialReceipts) {
-        void loadData(activeTab);
-      }
-      return () => {};
-    },
-    [activeTab, loadData, initialReceipts],
-  );
+  const subscribeInitialLoad = useCallback(() => {
+    void loadData(activeTab);
+    return () => {};
+  }, [activeTab, loadData]);
   useSyncExternalStore(
     subscribeInitialLoad,
     () => null,
@@ -127,34 +121,75 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
 
   const streamSource = useReceiptRealtime();
   const isConnected = streamSource?.isConnected ?? false;
+  const subscribe = streamSource?.subscribe;
+  const refreshState = useRef({
+    running: false,
+    pending: false,
+    timer: null as ReturnType<typeof setTimeout> | null,
+  });
 
-  const subscribeStreamEvents = useCallback(
-    (onStoreChange: () => void) => {
-      void onStoreChange;
-      if (!streamSource) return () => {};
-      const unsubscribe = streamSource.subscribe((event) => {
-        const eventState: Partial<Record<string, TabKey>> = {
-          "receipt.processing": "PROCESSING",
-          "receipt.review-ready": "REVIEW_READY",
-          "receipt.posted": "POSTED",
-          "receipt.failed": "FAILED",
-        };
-        const nextState = eventState[event.type];
-        if (!nextState && event.type !== "receipt.cancelled" && event.type !== "stream.reset") return;
-        if (
-          event.receiptId &&
-          (event.type === "receipt.cancelled" || (activeTab !== "ALL" && activeTab !== nextState))
-        ) {
-          setReceipts((previous) => previous.filter((receipt) => receipt.id !== event.receiptId));
+  const scheduleRefresh = useCallback(() => {
+    if (initialReceipts) return;
+    const state = refreshState.current;
+    state.pending = true;
+    if (state.running || state.timer !== null) return;
+    state.timer = setTimeout(async () => {
+      state.timer = null;
+      state.running = true;
+      try {
+        while (state.pending) {
+          state.pending = false;
+          await loadData(activeTabRef.current, true);
         }
-        void loadData(activeTab, true);
-      });
-      return unsubscribe;
-    },
-    [streamSource, activeTab, loadData],
-  );
+      } finally {
+        state.running = false;
+      }
+    }, 200);
+  }, [initialReceipts, loadData]);
+
+  const subscribeRefreshLifecycle = useCallback(() => {
+    return () => {
+      const state = refreshState.current;
+      state.pending = false;
+      if (state.timer !== null) clearTimeout(state.timer);
+      state.timer = null;
+      requestGenRef.current++;
+    };
+  }, []);
   useSyncExternalStore(
-    subscribeStreamEvents,
+    subscribeRefreshLifecycle,
+    () => null,
+    () => null,
+  );
+
+  const subscribeReceiptEvents = useCallback(() => {
+    return (
+      subscribe?.((event) => {
+        if (
+          event.type === "receipt.processing" ||
+          event.type === "receipt.review-ready" ||
+          event.type === "receipt.posted" ||
+          event.type === "receipt.failed" ||
+          event.type === "receipt.cancelled" ||
+          event.type === "stream.reset"
+        ) {
+          scheduleRefresh();
+        }
+      }) ?? (() => {})
+    );
+  }, [scheduleRefresh, subscribe]);
+  useSyncExternalStore(
+    subscribeReceiptEvents,
+    () => null,
+    () => null,
+  );
+
+  const subscribeConnectionRecovery = useCallback(() => {
+    if (isConnected) scheduleRefresh();
+    return () => {};
+  }, [isConnected, scheduleRefresh]);
+  useSyncExternalStore(
+    subscribeConnectionRecovery,
     () => null,
     () => null,
   );
@@ -225,6 +260,7 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
       await uploadSession.executeSessionUpload(items, sameReceipt, updateProgress, () => {
         successes++;
       });
+      setUploadOpen(false);
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) {
         notification.showError(t("receiptOcr.upload.errors.upload"));
@@ -232,7 +268,7 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
       throw error;
     } finally {
       if (successes > 0) notification.showSuccess(t("receiptOcr.staging.uploaded", { count: successes }));
-      void loadData(activeTabRef.current, true);
+      scheduleRefresh();
     }
   };
 
@@ -267,25 +303,15 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     () => null,
   );
 
-  const subscribeFallbackPolling = useCallback(
-    (onStoreChange: () => void) => {
-      void onStoreChange;
-      if (initialReceipts) return () => {};
-      const hasProcessing = receipts.some((r) => r.status === "PROCESSING");
-      // When SSE is connected, real-time events push updates instantly.
-      // When SSE is disconnected, use a fallback 10s polling interval if any receipts are PROCESSING.
-      if (!isConnected && (activeTab === "PROCESSING" || hasProcessing)) {
-        const interval = setInterval(() => {
-          void loadData(activeTab, true);
-        }, 10000);
-        return () => clearInterval(interval);
-      }
-      return () => {};
-    },
-    [activeTab, receipts, loadData, initialReceipts, isConnected],
-  );
+  const processingCount =
+    statusCounts?.PROCESSING ?? receipts.filter((receipt) => receipt.status === "PROCESSING").length;
+  const subscribeFallback = useCallback(() => {
+    if (initialReceipts || processingCount === 0) return () => {};
+    const timer = setInterval(scheduleRefresh, 10000);
+    return () => clearInterval(timer);
+  }, [initialReceipts, processingCount, scheduleRefresh]);
   useSyncExternalStore(
-    subscribeFallbackPolling,
+    subscribeFallback,
     () => null,
     () => null,
   );
@@ -316,14 +342,28 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     return counts;
   }, [receipts, statusCounts]);
 
+  const selectTab = useCallback(
+    (key: TabKey) => {
+      if (activeTabRef.current === key) return;
+      activeTabRef.current = key;
+      requestGenRef.current++;
+      setNextCursor(null);
+      setError(false);
+      setLoading(!initialReceipts);
+      setActiveTab(key);
+    },
+    [initialReceipts],
+  );
+
   const title = t("nav.receiptOcr");
   const uploadLabel = t("receiptOcr.staging.title");
   usePageHeader(
     {
       title,
+      stackControlsOnMobile: true,
       controls: (
         <nav
-          className="no-scrollbar flex min-w-0 scroll-px-1 items-center gap-1 overflow-x-auto rounded-xl bg-[var(--color-bg-subtle)] p-1"
+          className="flex min-w-0 scroll-px-1 items-center gap-1 overflow-x-auto rounded-xl bg-[var(--color-bg-subtle)] p-1"
           aria-label={t("receiptOcr.list.filters")}
         >
           {FILTER_TABS.map(({ key, label }) => {
@@ -336,16 +376,8 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
                 size="sm"
                 aria-pressed={selected}
                 variant={selected ? "secondary" : "ghost"}
-                className="gap-1 rounded-[9px] px-2 text-xs sm:px-3 sm:text-sm"
-                onClick={() => {
-                  if (selected) return;
-                  activeTabRef.current = key;
-                  requestGenRef.current++;
-                  setNextCursor(null);
-                  setError(false);
-                  setLoading(!initialReceipts);
-                  setActiveTab(key);
-                }}
+                className="h-11 gap-1 rounded-[9px] px-2 text-xs sm:px-3 sm:text-sm lg:h-9"
+                onClick={() => selectTab(key)}
               >
                 {t(label)}
                 {count > 0 && (
@@ -371,7 +403,7 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         </Button>
       ),
     },
-    [activeTab, initialReceipts, t, tabCounts, title, uploadLabel, uploadOpen, uploadPanelId],
+    [activeTab, selectTab, t, tabCounts, title, uploadLabel, uploadOpen, uploadPanelId],
   );
 
   return (
@@ -411,6 +443,14 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
         )}
 
         <section className="min-w-0 space-y-3">
+          {processingCount > 0 && activeTab !== "PROCESSING" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--color-surface-muted)] px-3 text-sm">
+              <span role="status">{t("receiptOcr.list.processingCount", { count: processingCount })}</span>
+              <Button type="button" variant="ghost" onClick={() => selectTab("PROCESSING")}>
+                {t("receiptOcr.list.processing")}
+              </Button>
+            </div>
+          )}
           {streamSource?.isExhausted && (
             <div
               role="status"
@@ -439,6 +479,13 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
             <Surface className="p-4 sm:p-8">
               <EmptyState
                 title={t("receiptOcr.list.emptyTitle")}
+                action={
+                  (activeTab === "ALL" || activeTab === "REVIEW_READY") && !uploadOpen ? (
+                    <Button type="button" onClick={() => setUploadOpen(true)}>
+                      {uploadLabel}
+                    </Button>
+                  ) : undefined
+                }
                 description={t(
                   activeTab === "REVIEW_READY"
                     ? "receiptOcr.list.emptyReview"

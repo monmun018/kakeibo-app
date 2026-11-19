@@ -18,12 +18,15 @@ import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
 import kakeibo.contexts.receipt.domain.Receipt;
 import kakeibo.contexts.receipt.domain.ReceiptRepository;
 import kakeibo.contexts.receipt.domain.ReceiptState;
+import kakeibo.contexts.receipt.infrastructure.ocr.PropertiesReceiptProcessingPolicy;
 import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptObjectStorage;
 import kakeibo.contexts.receipt.infrastructure.ocr.ReceiptOcrProperties;
 import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptAssetRepository;
+import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptCommandRepository;
 import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRepository;
 import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptRunRepository;
 import kakeibo.contexts.receipt.infrastructure.persistence.JpaReceiptUploadIntentRepository;
+import kakeibo.sharedkernel.application.ConflictException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -80,8 +83,11 @@ class ReceiptUploadIntentTest {
     @EnableJpaRepositories(basePackages = "kakeibo.contexts.receipt.infrastructure.persistence")
     @Import({
         ReceiptUploadIntentService.class,
+        ReceiptJsonCodec.class,
+        JpaReceiptCommandRepository.class,
         ReceiptObjectStorage.class,
         ReceiptOcrProperties.class,
+        PropertiesReceiptProcessingPolicy.class,
         JpaReceiptRepository.class,
         JpaReceiptUploadIntentRepository.class,
         JpaReceiptAssetRepository.class,
@@ -130,7 +136,7 @@ class ReceiptUploadIntentTest {
         UUID receiptId = manifest.receiptId();
         UUID intentId = manifest.intents().get(0).intentId();
 
-        byte[] content = "test-image-binary-content".getBytes(StandardCharsets.UTF_8);
+        byte[] content = jpeg(1024);
         intentService.storeStagingAsset(ownerId, receiptId, intentId, content);
 
         // Complete upload
@@ -148,7 +154,7 @@ class ReceiptUploadIntentTest {
                 List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", twelveMegabytes));
         assertThatThrownBy(() -> intentService.registerReceiptUploadManifest("owner-1", items))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("File size exceeds maximum limit of 10 MiB");
+                .hasMessageContaining("File size must be between 1 and 10485760 bytes");
     }
 
     @Test
@@ -161,6 +167,8 @@ class ReceiptUploadIntentTest {
                         new AssetDeclaration("back.jpg", "image/jpeg", 2048L));
         ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
         UUID receiptId = manifest.receiptId();
+
+        stageAll(ownerId, manifest, items);
 
         // Complete asset 2 first (out of order completion)
         UUID intent2 = manifest.intents().get(1).intentId();
@@ -191,6 +199,8 @@ class ReceiptUploadIntentTest {
         UUID receiptId = manifest.receiptId();
         UUID intent1 = manifest.intents().get(0).intentId();
         UUID intent2 = manifest.intents().get(1).intentId();
+
+        stageAll(ownerId, manifest, items);
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch startLatch = new CountDownLatch(1);
@@ -231,6 +241,8 @@ class ReceiptUploadIntentTest {
         ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
         UUID receiptId = manifest.receiptId();
 
+        stageAll(ownerId, manifest, items);
+
         // Complete only page 1, never complete page 2
         intentService.completeAssetUpload(ownerId, receiptId, manifest.intents().get(0).intentId());
 
@@ -250,6 +262,7 @@ class ReceiptUploadIntentTest {
         UUID receiptId = manifest.receiptId();
         UUID intentId = manifest.intents().get(0).intentId();
 
+        stageAll(ownerId, manifest, items);
         intentService.completeAssetUpload(ownerId, receiptId, intentId);
 
         Receipt receipt = receiptRepo.findById(receiptId).orElseThrow();
@@ -272,6 +285,8 @@ class ReceiptUploadIntentTest {
         ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
         UUID receiptId = manifest.receiptId();
         UUID intentId = manifest.intents().get(0).intentId();
+
+        stageAll(ownerId, manifest, items);
 
         // First completion
         intentService.completeAssetUpload(ownerId, receiptId, intentId);
@@ -306,5 +321,76 @@ class ReceiptUploadIntentTest {
         assertThatThrownBy(() -> intentService.completeAssetUpload(ownerId, receiptId1, intentId2))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("does not belong to receipt");
+    }
+    @Test
+    void rejectsCompletionWithoutStagedBinary() {
+        String owner = seedOwner();
+        var manifest = intentService.registerReceiptUploadManifest(
+                owner, List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024)));
+        var intent = manifest.intents().getFirst();
+        assertThatThrownBy(() -> intentService.completeAssetUpload(owner, manifest.receiptId(), intent.intentId()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("staging file is missing");
+        assertThat(receiptRepo.findById(manifest.receiptId()).orElseThrow().getState())
+                .isEqualTo(ReceiptState.UPLOADING);
+        assertThat(outboxPort.queuedJobs).isEmpty();
+    }
+
+    @Test
+    void replaysManifestAndRejectsKeyReuseForDifferentContent() {
+        String owner = seedOwner();
+        String key = UUID.randomUUID().toString();
+        var declarations = List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024, "first-hash"));
+        var initial = intentService.registerReceiptUploadManifest(owner, declarations, key);
+        assertThat(intentService.registerReceiptUploadManifest(owner, declarations, key))
+                .isEqualTo(initial);
+        var different = List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024, "second-hash"));
+        assertThatThrownBy(() -> intentService.registerReceiptUploadManifest(owner, different, key))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void rejectsWrongSignatureAndExpiredIntentBeforeWriting() {
+        String owner = seedOwner();
+        var manifest = intentService.registerReceiptUploadManifest(
+                owner, List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024)));
+        var intent = manifest.intents().getFirst();
+        assertThatThrownBy(() -> intentService.storeStagingAsset(
+                        owner, manifest.receiptId(), intent.intentId(), new byte[1024]))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("declared file type");
+        jdbcTemplate.update("UPDATE receipt_upload_intents SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = ?", intent.intentId());
+        assertThatThrownBy(() -> intentService.storeStagingAsset(
+                        owner, manifest.receiptId(), intent.intentId(), jpeg(1024)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("no longer pending");
+        assertThat(objectStorage.exists(intent.stagingKey())).isFalse();
+    }
+
+    @Test
+    void rejectsEmptyAndOversizedManifestsBeforeAllocatingIntents() {
+        assertThatThrownBy(() -> intentService.registerReceiptUploadManifest("owner-1", List.of()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("between 1 and 10");
+        var assets = java.util.Collections.nCopies(
+                11, new AssetDeclaration("receipt.jpg", "image/jpeg", 1024));
+        assertThatThrownBy(() -> intentService.registerReceiptUploadManifest("owner-1", assets))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("between 1 and 10");
+    }
+
+    private void stageAll(String owner, ReceiptUploadManifest manifest, List<AssetDeclaration> items) {
+        for (var intent : manifest.intents()) {
+            var content = jpeg((int) items.get(intent.ordinal() - 1).sizeBytes());
+            intentService.storeStagingAsset(owner, manifest.receiptId(), intent.intentId(), content);
+        }
+    }
+
+    private static byte[] jpeg(int size) {
+        byte[] content = new byte[size];
+        content[0] = (byte) 0xff;
+        content[1] = (byte) 0xd8;
+        content[2] = (byte) 0xff;
+        return content;
     }
 }

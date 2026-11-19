@@ -16,6 +16,13 @@ type UploadSession = {
   completed: Set<string>;
 };
 
+function hasExpiredIntents(session: UploadSession): boolean {
+  return session.manifest.intents.some((intent) => {
+    const itemId = session.itemIds[intent.ordinal - 1];
+    return !session.completed.has(itemId) && Date.parse(intent.expiresAt) <= Date.now();
+  });
+}
+
 async function computeSha256(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
   // The backend verifies the uploaded bytes. LAN HTTP browsers can omit the client hint.
@@ -27,6 +34,7 @@ async function computeSha256(file: File): Promise<string> {
 /** Keeps upload intents stable across network retries and fences user cancellation after completion. */
 export function useReceiptUploadSession() {
   const { t } = useOptionalI18n();
+  const manifestKeys = useRef(new Map<string, string>());
   const sessions = useRef(new Map<string, UploadSession>());
   const request = useRef<AbortController | null>(null);
 
@@ -54,12 +62,19 @@ export function useReceiptUploadSession() {
         for (const [previousKey, previous] of sessions.current) {
           if (previousKey !== key && previous.itemIds.some((id) => itemIds.includes(id))) {
             sessions.current.delete(previousKey);
+            manifestKeys.current.delete(previousKey);
             await cancelReceipt(previous.manifest.receiptId, generateIdempotencyKey());
           }
         }
 
         let session = sessions.current.get(key);
         try {
+          if (session && hasExpiredIntents(session)) {
+            await cancelReceipt(session.manifest.receiptId, generateIdempotencyKey());
+            sessions.current.delete(key);
+            manifestKeys.current.delete(key);
+            session = undefined;
+          }
           if (!session) {
             const declarations = await Promise.all(
               group.map(async (item) => ({
@@ -70,8 +85,17 @@ export function useReceiptUploadSession() {
               })),
             );
             controller.signal.throwIfAborted();
-            const manifest = await createUploadManifest(declarations, generateIdempotencyKey());
+            const manifestKey = manifestKeys.current.get(key) ?? generateIdempotencyKey();
+            manifestKeys.current.set(key, manifestKey);
+            const manifest = await createUploadManifest(declarations, manifestKey);
             session = { itemIds, manifest, completed: new Set() };
+            if (hasExpiredIntents(session)) {
+              await cancelReceipt(manifest.receiptId, generateIdempotencyKey());
+              const renewedKey = generateIdempotencyKey();
+              manifestKeys.current.set(key, renewedKey);
+              const renewed = await createUploadManifest(declarations, renewedKey);
+              session = { itemIds, manifest: renewed, completed: new Set() };
+            }
             sessions.current.set(key, session);
           }
           controller.signal.throwIfAborted();
@@ -102,11 +126,13 @@ export function useReceiptUploadSession() {
             updateProgress(item.id, { status: "completed", progressPercent: 100 });
           }
           sessions.current.delete(key);
+          manifestKeys.current.delete(key);
           onSessionSuccess?.(session.manifest.receiptId);
         } catch (error) {
           if (controller.signal.aborted) {
             if (session) {
               sessions.current.delete(key);
+              manifestKeys.current.delete(key);
               await cancelReceipt(session.manifest.receiptId, generateIdempotencyKey());
             }
             throw new DOMException(t("receiptOcr.staging.cancelled"), "AbortError");

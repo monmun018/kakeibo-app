@@ -93,12 +93,21 @@ public class ReceiptEventStreamService implements RealtimeSessionCustomizer {
             RealtimeSubscriptionHandle handle, String userId, String lastEventId) {
         Long parsedCursor = parseReceiptCursor(lastEventId);
         ReceiptSubscriberSession session = new ReceiptSubscriberSession(userId, parsedCursor, handle);
-        activeSessions.computeIfAbsent(userId, k -> new CopyOnWriteArrayList<>()).add(session);
-
         boolean emittedInitialControl;
         synchronized (session) {
-            emittedInitialControl = initializeSessionReplay(session, userId, parsedCursor);
-            session.drainBuffered();
+            activeSessions.compute(userId, (owner, current) -> {
+                List<ReceiptSubscriberSession> subscribers =
+                        current == null ? new CopyOnWriteArrayList<>() : current;
+                subscribers.add(session);
+                return subscribers;
+            });
+            try {
+                emittedInitialControl = initializeSessionReplay(session, userId, parsedCursor);
+                session.drainBuffered();
+            } catch (RuntimeException ex) {
+                removeSubscriber(userId, session);
+                throw ex;
+            }
         }
 
         boolean finalEmittedInitial = emittedInitialControl;
@@ -199,7 +208,8 @@ public class ReceiptEventStreamService implements RealtimeSessionCustomizer {
      * Delivers an incoming live receipt event received from RabbitMQ fanout broadcast into
      * per-subscriber contiguous sequencers.
      */
-    public void simulateLiveBroadcastDelivery(String ownerId, ReceiptEventRecord event) {
+    public void deliverLiveEvent(String ownerId, ReceiptEventRecord event) {
+        updateHighWaterSequence(ownerId, event.sequence());
         broadcastToLocalSubscribers(ownerId, event);
     }
 
@@ -284,13 +294,10 @@ public class ReceiptEventStreamService implements RealtimeSessionCustomizer {
     }
 
     private void removeSubscriber(String ownerId, ReceiptSubscriberSession session) {
-        List<ReceiptSubscriberSession> list = activeSessions.get(ownerId);
-        if (list != null) {
-            list.remove(session);
-            if (list.isEmpty()) {
-                activeSessions.remove(ownerId, list);
-            }
-        }
+        activeSessions.computeIfPresent(ownerId, (owner, subscribers) -> {
+            subscribers.remove(session);
+            return subscribers.isEmpty() ? null : subscribers;
+        });
     }
 
     /**
@@ -299,17 +306,13 @@ public class ReceiptEventStreamService implements RealtimeSessionCustomizer {
      * stores are unavailable or uninitialized so new streams remain attachable.
      */
     private long getHighWaterSequence(String ownerId) {
-        Long cached = highWaterSequences.get(ownerId);
-        if (cached != null) {
-            return cached;
-        }
         UUID ownerUuid = resolveOwnerUuid(ownerId);
         // Step 1: Prefer the explicit persisted cursor table when present for O(1) lookup.
         try {
             var dbSeq = eventRepo.findLastCursorSequence(ownerUuid);
             if (dbSeq.isPresent()) {
-                highWaterSequences.put(ownerId, dbSeq.get());
-                return dbSeq.get();
+                updateHighWaterSequence(ownerId, dbSeq.get());
+                return highWaterSequences.get(ownerId);
             }
         } catch (Exception ignored) {
             // Fall through to aggregate max sequence lookup when cursor table is unavailable
@@ -318,13 +321,13 @@ public class ReceiptEventStreamService implements RealtimeSessionCustomizer {
         // Step 2: Recover highest sequence from durable event log before falling back to zero.
         try {
             long resolved = eventRepo.findMaxSequenceByOwnerId(ownerUuid);
-            highWaterSequences.put(ownerId, resolved);
-            return resolved;
+            updateHighWaterSequence(ownerId, resolved);
+            return highWaterSequences.get(ownerId);
         } catch (Exception ignored) {
             // Tolerate empty/uninitialized store and start safely at sequence baseline 0L
         }
 
-        return 0L;
+        return highWaterSequences.getOrDefault(ownerId, 0L);
     }
 
     private void updateHighWaterSequence(String ownerId, long sequence) {

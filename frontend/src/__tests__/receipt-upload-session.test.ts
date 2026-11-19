@@ -61,6 +61,39 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("receipt upload session recovery", () => {
+  it("reuses the command key when the manifest response is lost", async () => {
+    vi.mocked(createUploadManifest).mockRejectedValueOnce(new Error("offline"));
+    const { result } = renderHook(() => useReceiptUploadSession());
+    await act(async () => {
+      await expect(result.current.executeSessionUpload(files, true, vi.fn())).rejects.toThrow();
+      await result.current.executeSessionUpload(files, true, vi.fn());
+    });
+    const calls = vi.mocked(createUploadManifest).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[1][1]).toBe(calls[0][1]);
+  });
+
+  it("renews an expired manifest returned after retry", async () => {
+    const randomUUID = vi
+      .fn()
+      .mockReturnValueOnce("old-key")
+      .mockReturnValueOnce("cancel-key")
+      .mockReturnValue("new-key");
+    vi.stubGlobal("crypto", { randomUUID, subtle: { digest: async () => new ArrayBuffer(32) } });
+    vi.mocked(createUploadManifest).mockResolvedValueOnce({
+      receiptId: "expired-receipt",
+      duplicateReceiptId: null,
+      intents: [{ intentId: "old", ordinal: 1, url: "", headers: {}, expiresAt: "2000-01-01" }],
+    });
+    const { result } = renderHook(() => useReceiptUploadSession());
+    await act(async () => {
+      await result.current.executeSessionUpload(files, true, vi.fn());
+    });
+    expect(cancelReceipt).toHaveBeenCalledWith("expired-receipt", "cancel-key");
+    expect(vi.mocked(createUploadManifest).mock.calls.map((call) => call[1])).toEqual(["old-key", "new-key"]);
+    expect(vi.mocked(uploadAssetBinary).mock.calls.every(([id]) => id !== "expired-receipt")).toBe(true);
+  });
+
   it("uploads on LAN HTTP browsers that lack Web Crypto", async () => {
     vi.stubGlobal("crypto", { randomUUID: () => "test-id" });
     const { result } = renderHook(() => useReceiptUploadSession());

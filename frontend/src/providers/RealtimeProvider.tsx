@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLayoutEffect } from "react";
 import { useOptionalI18n } from "../components/i18n-provider";
 import { useNotification } from "../components/notification-provider";
 import { notificationsRealtimeAdapter } from "../features/notifications";
@@ -209,130 +208,117 @@ export function RealtimeProvider({
     setReconnectTrigger((prev) => prev + 1);
   }, []);
 
-  const subscribeEventStream = useCallback(
-    (onStoreChange: () => void) => {
-      void onStoreChange;
-      if (!enabled || typeof window === "undefined" || typeof EventSource === "undefined") {
-        return () => {
-          invalidatorRef.current?.dispose();
-          invalidatorRef.current = null;
-        };
-      }
-
-      ensureInvalidator();
-      const streamUrl = lastEventIdRef.current
-        ? `/api/bff/events?lastEventId=${encodeURIComponent(lastEventIdRef.current)}`
-        : "/api/bff/events";
-      const es = new EventSource(streamUrl);
-      eventSourceRef.current = es;
-
-      const onSseMessage = (event: MessageEvent) => {
-        // Only update cursor when SSE frame explicitly included a non-empty id: header
-        if (event.lastEventId) {
-          lastEventIdRef.current = event.lastEventId;
-        }
-        handleIncomingEvent(event.data);
-      };
-
-      es.onopen = () => {
-        const isReconnect = hasConnectedOnceRef.current;
-        hasConnectedOnceRef.current = true;
-        retryCountRef.current = 0;
-        setStatus("connected");
-        // Reconcile active queries once subscriber is attached to close initial-GET/reconnect gaps
-        registry.dispatchRecovery(isReconnect ? "reconnect" : "connect", buildAdapterContext());
-      };
-
-      es.onerror = () => {
-        es.close();
-        eventSourceRef.current = null;
-        if (retryCountRef.current < MAX_RETRY_ATTEMPTS) {
-          setStatus("reconnecting");
-          const delay = Math.min(
-            BASE_RETRY_DELAY_MS * Math.pow(2, retryCountRef.current),
-            MAX_RETRY_DELAY_MS,
-          );
-          retryCountRef.current += 1;
-          reconnectTimeoutRef.current = setTimeout(() => {
-            setReconnectTrigger((prev) => prev + 1);
-          }, delay);
-        } else {
-          setStatus("exhausted");
-        }
-      };
-
-      es.onmessage = onSseMessage;
-      const eventTypesToListen = new Set<string>([
-        "stream.init",
-        "stream.reset",
-        ...registry.getRegisteredEventTypes(),
-      ]);
-      for (const eventType of eventTypesToListen) {
-        if (eventType === "stream.reset") {
-          es.addEventListener("stream.reset", (event) => {
-            const msg = event as MessageEvent;
-            const parsed = typeof msg.data === "string" ? parseRealtimeSignal(msg.data) : null;
-            handleIncomingEvent(
-              parsed ?? {
-                type: "stream.reset",
-                schemaVersion: 1,
-                occurredAt: new Date().toISOString(),
-                eventId: `reset-${Date.now()}`,
-                receiptId: null,
-                aggregateVersion: 0,
-                payload: {},
-              },
-            );
-          });
-        } else {
-          es.addEventListener(eventType, onSseMessage);
-        }
-      }
-
-      const recoverAndReconnectNow = () => {
-        registry.dispatchRecovery("visibility", buildAdapterContext());
-        if (!eventSourceRef.current && enabled) {
-          retryCountRef.current = 0;
-          if (reconnectTimeoutRef.current) {
-            clearTimeout(reconnectTimeoutRef.current);
-            reconnectTimeoutRef.current = null;
-          }
-          setStatus("connecting");
-          setReconnectTrigger((prev) => prev + 1);
-        }
-      };
-
-      const handleVisibilityChange = () => {
-        if (document.visibilityState === "visible") {
-          recoverAndReconnectNow();
-        }
-      };
-
-      document.addEventListener("visibilitychange", handleVisibilityChange);
-      window.addEventListener("online", recoverAndReconnectNow);
-
+  useLayoutEffect(() => {
+    if (!enabled || typeof window === "undefined" || typeof EventSource === "undefined") {
       return () => {
-        document.removeEventListener("visibilitychange", handleVisibilityChange);
-        window.removeEventListener("online", recoverAndReconnectNow);
+        invalidatorRef.current?.dispose();
+        invalidatorRef.current = null;
+      };
+    }
+
+    ensureInvalidator();
+    const streamUrl = lastEventIdRef.current
+      ? `/api/bff/events?lastEventId=${encodeURIComponent(lastEventIdRef.current)}`
+      : "/api/bff/events";
+    const es = new EventSource(streamUrl);
+    eventSourceRef.current = es;
+
+    const onSseMessage = (event: MessageEvent) => {
+      // Only update cursor when SSE frame explicitly included a non-empty id: header
+      if (event.lastEventId) {
+        lastEventIdRef.current = event.lastEventId;
+      }
+      handleIncomingEvent(event.data);
+    };
+
+    es.onopen = () => {
+      const isReconnect = hasConnectedOnceRef.current;
+      hasConnectedOnceRef.current = true;
+      retryCountRef.current = 0;
+      setStatus("connected");
+      // Reconcile active queries once subscriber is attached to close initial-GET/reconnect gaps
+      registry.dispatchRecovery(isReconnect ? "reconnect" : "connect", buildAdapterContext());
+    };
+
+    es.onerror = () => {
+      es.close();
+      eventSourceRef.current = null;
+      if (retryCountRef.current < MAX_RETRY_ATTEMPTS) {
+        setStatus("reconnecting");
+        const delay = Math.min(BASE_RETRY_DELAY_MS * Math.pow(2, retryCountRef.current), MAX_RETRY_DELAY_MS);
+        retryCountRef.current += 1;
+        reconnectTimeoutRef.current = setTimeout(() => {
+          setReconnectTrigger((prev) => prev + 1);
+        }, delay);
+      } else {
+        setStatus("exhausted");
+      }
+    };
+
+    es.onmessage = onSseMessage;
+    const eventTypesToListen = new Set<string>([
+      "stream.init",
+      "stream.reset",
+      ...registry.getRegisteredEventTypes(),
+    ]);
+    for (const eventType of eventTypesToListen) {
+      if (eventType === "stream.reset") {
+        es.addEventListener("stream.reset", (event) => {
+          const msg = event as MessageEvent;
+          const parsed = typeof msg.data === "string" ? parseRealtimeSignal(msg.data) : null;
+          handleIncomingEvent(
+            parsed ?? {
+              type: "stream.reset",
+              schemaVersion: 1,
+              occurredAt: new Date().toISOString(),
+              eventId: `reset-${Date.now()}`,
+              receiptId: null,
+              aggregateVersion: 0,
+              payload: {},
+            },
+          );
+        });
+      } else {
+        es.addEventListener(eventType, onSseMessage);
+      }
+    }
+
+    const recoverAndReconnectNow = () => {
+      registry.dispatchRecovery("visibility", buildAdapterContext());
+      if (!eventSourceRef.current && enabled) {
+        retryCountRef.current = 0;
         if (reconnectTimeoutRef.current) {
           clearTimeout(reconnectTimeoutRef.current);
           reconnectTimeoutRef.current = null;
         }
-        es.close();
-        eventSourceRef.current = null;
-        setStatus("idle");
-        invalidatorRef.current?.dispose();
-        invalidatorRef.current = null;
-      };
-    },
-    [enabled, ensureInvalidator, handleIncomingEvent, buildAdapterContext, registry, reconnectTrigger],
-  );
+        setStatus("connecting");
+        setReconnectTrigger((prev) => prev + 1);
+      }
+    };
 
-  useSyncExternalStore(
-    subscribeEventStream,
-    () => null,
-    () => null,
-  );
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        recoverAndReconnectNow();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("online", recoverAndReconnectNow);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("online", recoverAndReconnectNow);
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
+      }
+      es.close();
+      eventSourceRef.current = null;
+      setStatus("idle");
+      invalidatorRef.current?.dispose();
+      invalidatorRef.current = null;
+    };
+  }, [enabled, ensureInvalidator, handleIncomingEvent, buildAdapterContext, registry, reconnectTrigger]);
 
   const contextValue = useMemo(
     () => ({

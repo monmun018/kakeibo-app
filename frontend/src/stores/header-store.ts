@@ -5,6 +5,7 @@ export type HeaderSlotConfig = {
   title?: ReactNode;
   controls?: ReactNode;
   actions?: ReactNode;
+  stackControlsOnMobile?: boolean;
   hidden?: boolean;
   ownerPath?: string | null;
 };
@@ -18,6 +19,7 @@ export const useHeaderStore = create<HeaderStore>((set) => ({
   title: null,
   controls: null,
   actions: null,
+  stackControlsOnMobile: false,
   hidden: false,
   ownerPath: null,
   setHeader: (config) =>
@@ -25,6 +27,7 @@ export const useHeaderStore = create<HeaderStore>((set) => ({
       title: config.title ?? null,
       controls: config.controls ?? null,
       actions: config.actions ?? null,
+      stackControlsOnMobile: config.stackControlsOnMobile ?? false,
       hidden: config.hidden ?? false,
       ownerPath: config.ownerPath ?? null,
     }),
@@ -38,6 +41,7 @@ export const useHeaderStore = create<HeaderStore>((set) => ({
         title: null,
         controls: null,
         actions: null,
+        stackControlsOnMobile: false,
         hidden: false,
         ownerPath: null,
       };

@@ -12,7 +12,7 @@ public class ReceiptOcrProperties {
     private int maxFilesPerReceipt = 5;
     private long maxFileSizeBytes = 10 * 1024 * 1024L;
     private List<String> allowedContentTypes =
-            new ArrayList<>(List.of("image/jpeg", "image/png", "application/pdf"));
+            new ArrayList<>(List.of("image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"));
     private String storageRoot = "/tmp/kakeibo-receipts";
     private int maxParseRetries = 2;
     private int retentionDays = 90;

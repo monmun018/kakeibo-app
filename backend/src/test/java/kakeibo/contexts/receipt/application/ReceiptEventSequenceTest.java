@@ -1,6 +1,7 @@
 package kakeibo.contexts.receipt.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -52,6 +53,7 @@ class ReceiptEventSequenceTest {
     @EnableJpaRepositories(basePackages = "kakeibo.contexts.receipt.infrastructure.persistence")
     @Import({
         ReceiptUserEventCursorService.class,
+        ReceiptJsonCodec.class,
         ReceiptEventOutboxPublisher.class,
         JpaReceiptEventRepository.class
     })
@@ -124,7 +126,8 @@ class ReceiptEventSequenceTest {
                 .convertAndSend(
                         eq(ReceiptOcrRabbitConfig.RECEIPT_EVENTS_FANOUT),
                         eq(""),
-                        eq("{\"status\":\"REVIEW_READY\"}"));
+                        argThat((String message) -> message.contains(ownerId.toString())
+                                && message.contains("receipt.review-ready")));
 
         ReceiptEvent updated = eventRepo.findById(event.getId()).orElseThrow();
         assertThat(updated.getPublishedAt()).isNotNull();

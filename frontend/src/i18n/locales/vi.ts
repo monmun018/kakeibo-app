@@ -715,6 +715,7 @@ export const viTranslations: Record<string, any> = {
       },
     },
     list: {
+      processingCount: "Đang đọc hóa đơn ({count})",
       open: "Xem hóa đơn",
       review: "Cần kiểm tra",
       processing: "Đang xử lý",
@@ -775,6 +776,7 @@ export const viTranslations: Record<string, any> = {
       reset: "Đặt lại kích thước",
       fullscreen: "Toàn màn hình",
       close: "Đóng ảnh",
+      errorCode: "Mã lỗi",
       technical: "Chi tiết xử lý",
       id: "ID hóa đơn",
       openPdf: "Mở tệp PDF",

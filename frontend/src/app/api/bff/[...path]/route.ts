@@ -169,7 +169,13 @@ const handle: Handler = async (request, context) => {
       body,
     });
 
-    if (wantsThumbnail && upstream.ok) return receiptThumbnail(upstream);
+    if (wantsThumbnail && upstream.ok) {
+      const thumbnail = await receiptThumbnail(upstream);
+      after(() => {
+        console.info(`[bff] ${method} /${path.join("/")} thumbnail → ${thumbnail.status}`);
+      });
+      return thumbnail;
+    }
 
     let responseBodyOverride: BodyInit | null | undefined;
     let currentSessionTerminated = false;

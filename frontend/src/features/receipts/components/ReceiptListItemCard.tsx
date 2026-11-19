@@ -3,7 +3,7 @@
 import { ChevronRight, FileText, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "../../../components/i18n-provider";
-import { Button } from "../../../components/ui/button";
+import { Button, buttonClassName } from "../../../components/ui/button";
 import type { ReceiptSummary } from "../model";
 import { formatReceiptStatus, statusBadgeClass } from "../status";
 
@@ -44,38 +44,56 @@ export function ReceiptListItemCard({
   return (
     <li
       data-testid={`receipt-card-${id}`}
-      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:px-4"
+      className="grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-0.5 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)_auto] sm:px-4"
     >
-      <div className="row-span-2 flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--color-surface-muted)] sm:row-span-1 sm:size-14">
-        {thumbnailUrl && thumbnailUrl !== invalidImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={thumbnailUrl}
-            alt=""
-            width={56}
-            height={56}
-            loading="lazy"
-            decoding="async"
-            onError={() => setInvalidImage(thumbnailUrl)}
-            className="size-full object-cover object-top"
-          />
-        ) : (
-          <FileText aria-hidden="true" className="size-5 text-[var(--color-text-muted)]" />
-        )}
-      </div>
-      <div className="min-w-0 self-center">
-        <p className="truncate text-[15px] font-semibold text-[var(--color-text-strong)]" title={title}>
-          {title}
-        </p>
-        {dateLabel && (
-          <time dateTime={transactionDate ?? undefined} className="text-xs text-[var(--color-text-muted)]">
-            {dateLabel}
-          </time>
-        )}
-      </div>
+      <button
+        type="button"
+        onClick={() => onOpen(id)}
+        className={buttonClassName({
+          variant: "ghost",
+          className: "h-auto min-w-0 justify-start gap-2.5 px-1 py-1 text-left",
+        })}
+      >
+        <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--color-surface-muted)] sm:size-14">
+          {thumbnailUrl && thumbnailUrl !== invalidImage ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={thumbnailUrl}
+              alt=""
+              width={56}
+              height={56}
+              loading="lazy"
+              decoding="async"
+              onError={() => setInvalidImage(thumbnailUrl)}
+              className="size-full object-cover object-top"
+            />
+          ) : (
+            <FileText aria-hidden="true" className="size-5 text-[var(--color-text-muted)]" />
+          )}
+        </span>
+        <span className="block min-w-0">
+          <span
+            className="block truncate text-[15px] font-semibold text-[var(--color-text-strong)]"
+            title={title}
+          >
+            {title}
+          </span>
+          {dateLabel && (
+            <time
+              dateTime={transactionDate ?? undefined}
+              className="block truncate text-xs font-normal text-[var(--color-text-muted)]"
+            >
+              {dateLabel}
+            </time>
+          )}
+        </span>
+      </button>
       <div className="min-w-0 text-right">
         {amount && (
-          <p className="break-all text-sm font-semibold tabular-nums text-[var(--color-text-strong)]">
+          <p
+            title={amount}
+            className="truncate text-sm font-semibold tabular-nums text-[var(--color-text-strong)]"
+          >
             {amount}
           </p>
         )}
@@ -85,7 +103,7 @@ export function ReceiptListItemCard({
           {formatReceiptStatus(status, t)}
         </span>
       </div>
-      <div className="col-span-2 col-start-2 flex min-w-0 items-center justify-end gap-1 sm:col-span-1 sm:col-start-auto">
+      <div className="col-span-2 col-start-1 flex min-w-0 items-center justify-end gap-1 sm:col-span-1 sm:col-start-auto">
         <Button
           type="button"
           variant="ghost"

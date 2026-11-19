@@ -724,6 +724,7 @@ export const jaTranslations: Record<string, any> = {
       },
     },
     list: {
+      processingCount: "レシートを読み取り中（{count}件）",
       open: "レシートを見る",
       review: "要確認",
       processing: "処理中",
@@ -784,6 +785,7 @@ export const jaTranslations: Record<string, any> = {
       reset: "倍率をリセット",
       fullscreen: "全画面",
       close: "画像を閉じる",
+      errorCode: "エラーコード",
       technical: "処理の詳細",
       id: "レシートID",
       openPdf: "PDFを開く",

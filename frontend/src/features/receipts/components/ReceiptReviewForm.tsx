@@ -420,7 +420,10 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         )}
 
         {confirmError && (
-          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-600 space-y-2">
+          <div
+            role="alert"
+            className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-600 space-y-2"
+          >
             <p>{confirmError}</p>
             {showDiscardConfirm && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -507,9 +510,9 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             );
           })()}
 
-        <div className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 @min-[24rem]:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 @min-[28rem]:grid-cols-2">
           {/* Merchant Name */}
-          <div className="@min-[24rem]:col-span-2">
+          <div className="@min-[28rem]:col-span-2">
             <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
               <label
                 htmlFor="field-merchantName"
@@ -570,6 +573,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </div>
             <TextField
               id="field-totalAmount"
+              aria-required="true"
               inputMode="decimal"
               type="text"
               value={totalAmount}
@@ -593,6 +597,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </div>
             <SelectField
               id="field-currency"
+              aria-required="true"
               value={currency}
               disabled={isSubmitting}
               onChange={(e) => handleFieldChange("currency", e.target.value)}
@@ -637,6 +642,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </div>
             <TextField
               id="field-transactionDate"
+              aria-required="true"
               type="date"
               value={transactionDate}
               disabled={isSubmitting}
@@ -663,6 +669,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </div>
             <SelectField
               id="field-accountId"
+              aria-required="true"
               value={accountId}
               disabled={isSubmitting}
               onChange={(e) => handleFieldChange("accountId", e.target.value)}
@@ -678,7 +685,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           </div>
 
           {/* Category Selection */}
-          <div className="@min-[24rem]:col-span-2">
+          <div className="@min-[28rem]:col-span-2">
             <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
               <label
                 htmlFor="field-categoryId"
@@ -704,7 +711,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           </div>
 
           {/* Note */}
-          <div className="@min-[24rem]:col-span-2">
+          <div className="@min-[28rem]:col-span-2">
             <label
               htmlFor="field-note"
               className="block text-sm font-medium text-[var(--color-text-primary)] mb-1"
@@ -770,7 +777,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           <Button
             type="button"
             onClick={handleConfirmClick}
-            disabled={isSubmitting || !totalAmount || !transactionDate || !accountId || !currency}
+            disabled={isSubmitting}
             size="lg"
             loading={isSubmitting}
             loadingLabel={t("receiptOcr.review.posting")}

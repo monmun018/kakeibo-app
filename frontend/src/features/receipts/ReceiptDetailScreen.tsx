@@ -39,7 +39,6 @@ export function ReceiptDetailScreen() {
   const { t } = useI18n();
   const notification = useNotification();
   const title = t("receiptOcr.detail.title");
-  usePageHeader({ title }, [title]);
   const receiptId = typeof params?.receiptId === "string" ? params.receiptId : "";
 
   const [receipt, setReceipt] = useState<ReceiptDetailResponse | null>(null);
@@ -388,6 +387,50 @@ export function ReceiptDetailScreen() {
     }
   };
 
+  const imageLabel = t("receiptOcr.viewer.image");
+  usePageHeader(
+    {
+      title,
+      actions:
+        previewUrl && isImagePreview ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-10 !px-0 lg:hidden"
+            aria-label={imageLabel}
+            title={imageLabel}
+            onClick={() => setPreviewOpen(true)}
+          >
+            <ImageIcon aria-hidden="true" className="size-5" />
+          </Button>
+        ) : null,
+    },
+    [title, imageLabel, previewUrl, isImagePreview],
+  );
+
+  const processing = receipt?.receiptStatus === "PROCESSING";
+  const subscribeProcessing = useCallback(() => {
+    if (!processing) return () => {};
+    let inFlight = false;
+    const timer = setInterval(async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        await loadReceipt();
+      } catch {
+        // SSE and subsequent reconciliation attempts can still recover the current receipt.
+      } finally {
+        inFlight = false;
+      }
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [loadReceipt, processing]);
+  useSyncExternalStore(
+    subscribeProcessing,
+    () => null,
+    () => null,
+  );
+
   return (
     <ProtectedShell title={title} hideContentHeader>
       <div className="mx-auto w-full max-w-6xl min-w-0 space-y-4">
@@ -455,22 +498,8 @@ export function ReceiptDetailScreen() {
                   </p>
                 )}
 
-                {(previewUrl || canRetry) && (
-                  <div
-                    className={`flex flex-wrap items-center gap-2 ${isImagePreview && !canRetry ? "lg:hidden" : ""}`}
-                  >
-                    {previewUrl && isImagePreview && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="lg"
-                        className="lg:hidden"
-                        leftIcon={<ImageIcon aria-hidden="true" className="size-4" />}
-                        onClick={() => setPreviewOpen(true)}
-                      >
-                        {t("receiptOcr.viewer.image")}
-                      </Button>
-                    )}
+                {((previewUrl && !isImagePreview) || canRetry) && (
+                  <div className="flex flex-wrap items-center gap-2">
                     {previewUrl && !isImagePreview && (
                       <a
                         href={previewUrl}
@@ -566,7 +595,12 @@ export function ReceiptDetailScreen() {
                         : "—"}
                     </dd>
                   </div>
-                  {receipt.error?.code && <dd className="break-all font-mono">{receipt.error.code}</dd>}
+                  {receipt.error?.code && (
+                    <div>
+                      <dt>{t("receiptOcr.viewer.errorCode")}</dt>
+                      <dd className="break-all font-mono">{receipt.error.code}</dd>
+                    </div>
+                  )}
                 </dl>
               </details>
             )}

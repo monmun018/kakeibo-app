@@ -718,6 +718,7 @@ export const enTranslations: Record<string, any> = {
       },
     },
     list: {
+      processingCount: "Scanning receipts ({count})",
       open: "View receipts",
       review: "Needs review",
       processing: "Processing",
@@ -778,6 +779,7 @@ export const enTranslations: Record<string, any> = {
       reset: "Reset zoom",
       fullscreen: "Full screen",
       close: "Close preview",
+      errorCode: "Error code",
       technical: "Processing details",
       id: "Receipt ID",
       openPdf: "Open PDF",

@@ -106,18 +106,21 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
       currency: null as any,
     };
 
+    const onConfirm = vi.fn();
     render(
       <ReceiptReviewForm
         draft={draftWithoutCurrency}
         accounts={mockAccounts}
         categories={mockCategories}
         onSaveDraft={vi.fn()}
-        onConfirm={vi.fn()}
+        onConfirm={onConfirm}
       />,
     );
 
     const submitBtn = screen.getByRole("button", { name: "Record expense" });
-    expect(submitBtn).toBeDisabled();
+    fireEvent.click(submitBtn);
+    expect(screen.getByRole("alert")).toHaveTextContent("Select currency");
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 
   it("clean form synchronizes both fields and version when receiving new draft from server (H01)", async () => {
