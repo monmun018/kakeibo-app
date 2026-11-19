@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../components/i18n-provider";
+import { ShellHeader } from "../components/shell/ShellHeader";
 import { cancelReceipt } from "../features/receipts/api";
 import { ReceiptInboxScreen } from "../features/receipts/ReceiptInboxScreen";
 import type { ReceiptSummary } from "../features/receipts/model";
@@ -30,6 +31,7 @@ const receipt: ReceiptSummary = {
 function renderReceipts(receipts = [receipt]) {
   return render(
     <I18nProvider>
+      <ShellHeader variant="desktop" />
       <ReceiptInboxScreen initialReceipts={receipts} onOpenReceipt={vi.fn()} />
     </I18nProvider>,
   );

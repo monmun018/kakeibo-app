@@ -2,6 +2,7 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import React from "react";
 import { I18nProvider } from "../components/i18n-provider";
+import { ShellHeader } from "../components/shell/ShellHeader";
 import type { ReceiptSummary } from "../features/receipts/model";
 import { UploadStagingQueue } from "../features/receipts/components/UploadStagingQueue";
 import { ReceiptInboxScreen } from "../features/receipts/ReceiptInboxScreen";
@@ -111,7 +112,12 @@ describe("ReceiptInboxScreen H06 navigation and pagination", () => {
       createdAt: "2026-09-10T10:00:00Z",
     };
 
-    renderLocalized(<ReceiptInboxScreen initialReceipts={[postedReceipt]} />);
+    renderLocalized(
+      <>
+        <ShellHeader variant="desktop" />
+        <ReceiptInboxScreen initialReceipts={[postedReceipt]} />
+      </>,
+    );
 
     const postedTab = screen.getByRole("button", { name: /Đã ghi/i });
     fireEvent.click(postedTab);
@@ -141,7 +147,7 @@ describe("ReceiptInboxScreen H06 navigation and pagination", () => {
 
     renderLocalized(<ReceiptInboxScreen initialReceipts={[reviewReceipt]} />);
 
-    const openBtn = screen.getByRole("button", { name: "Kiểm tra ngay" });
+    const openBtn = screen.getByRole("button", { name: "Kiểm tra" });
     fireEvent.click(openBtn);
 
     expect(mockPush).toHaveBeenCalledWith("/tools/receipt-ocr/rcpt-review-1");

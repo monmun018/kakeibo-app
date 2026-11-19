@@ -1,5 +1,7 @@
 "use client";
 
+import { ScanLine } from "lucide-react";
+
 import React, {
   useState,
   useRef,
@@ -373,7 +375,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     };
 
     return (
-      <div className="receipt-review-form space-y-5">
+      <div className="receipt-review-form @container min-w-0 space-y-5">
         <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border-subtle)]">
           <div>
             <h2 className="text-lg font-bold text-[var(--color-text-primary)]">
@@ -505,10 +507,10 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             );
           })()}
 
-        <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 @min-[24rem]:grid-cols-2">
           {/* Merchant Name */}
-          <div className="sm:col-span-2">
-            <div className="flex items-center justify-between mb-1">
+          <div className="@min-[24rem]:col-span-2">
+            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
               <label
                 htmlFor="field-merchantName"
                 className="text-sm font-medium text-[var(--color-text-primary)]"
@@ -521,10 +523,12 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                   size="sm"
                   variant="ghost"
                   disabled={isSubmitting}
-                  className="min-h-11 lg:min-h-9"
+                  className="h-11 w-11 !px-0 !text-[var(--color-primary-800)] lg:h-9 lg:w-9"
+                  aria-label={t("receiptOcr.review.evidence")}
+                  title={t("receiptOcr.review.evidence")}
                   onClick={() => onShowEvidence("merchantName")}
                 >
-                  {t("receiptOcr.review.evidence")}
+                  <ScanLine aria-hidden="true" className="size-4" />
                 </Button>
               )}
             </div>
@@ -536,13 +540,13 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               onChange={(e) => handleFieldChange("merchantName", e.target.value)}
               onFocus={() => onFocusField?.("merchantName")}
               placeholder={t("receiptOcr.review.merchant")}
-              controlClassName="min-w-0 text-base"
+              controlClassName="h-[50px] min-w-0 text-base"
             />
           </div>
 
           {/* Total Amount */}
           <div>
-            <div className="flex items-center justify-between mb-1">
+            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
               <label
                 htmlFor="field-totalAmount"
                 className="text-sm font-medium text-[var(--color-text-primary)]"
@@ -555,10 +559,12 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                   size="sm"
                   variant="ghost"
                   disabled={isSubmitting}
-                  className="min-h-11 lg:min-h-9"
+                  className="h-11 w-11 !px-0 !text-[var(--color-primary-800)] lg:h-9 lg:w-9"
+                  aria-label={t("receiptOcr.review.evidence")}
+                  title={t("receiptOcr.review.evidence")}
                   onClick={() => onShowEvidence("totalAmount")}
                 >
-                  {t("receiptOcr.review.evidence")}
+                  <ScanLine aria-hidden="true" className="size-4" />
                 </Button>
               )}
             </div>
@@ -571,13 +577,13 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               onChange={(e) => handleFieldChange("totalAmount", e.target.value)}
               onFocus={() => onFocusField?.("totalAmount")}
               placeholder="0"
-              controlClassName="min-w-0 text-base"
+              controlClassName="h-[50px] min-w-0 text-base"
             />
           </div>
 
           {/* Currency */}
           <div>
-            <div className="flex items-center justify-between mb-1">
+            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
               <label
                 htmlFor="field-currency"
                 className="text-sm font-medium text-[var(--color-text-primary)]"
@@ -591,24 +597,23 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               disabled={isSubmitting}
               onChange={(e) => handleFieldChange("currency", e.target.value)}
               onFocus={() => onFocusField?.("currency")}
-              controlClassName="min-w-0 text-base"
+              controlClassName="h-[50px] min-w-0 text-base"
+              helperText={
+                currency === "JPY" && !draft.evidence?.some((ev) => ev.fieldPath === "currency")
+                  ? t("receiptOcr.warnings.currencyDefaulted")
+                  : undefined
+              }
             >
               <option value="">{t("receiptOcr.review.selectCurrency")}</option>
               <option value="JPY">JPY (¥)</option>
               <option value="VND">VND (₫)</option>
               <option value="USD">USD ($)</option>
             </SelectField>
-            {/* Currency provenance note: shown when JPY is set but no evidence item covers the currency field */}
-            {currency === "JPY" && !draft.evidence?.some((ev) => ev.fieldPath === "currency") && (
-              <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                {t("receiptOcr.warnings.currencyDefaulted")}
-              </p>
-            )}
           </div>
 
           {/* Transaction Date */}
           <div>
-            <div className="flex items-center justify-between mb-1">
+            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
               <label
                 htmlFor="field-transactionDate"
                 className="text-sm font-medium text-[var(--color-text-primary)]"
@@ -621,10 +626,12 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                   size="sm"
                   variant="ghost"
                   disabled={isSubmitting}
-                  className="min-h-11 lg:min-h-9"
+                  className="h-11 w-11 !px-0 !text-[var(--color-primary-800)] lg:h-9 lg:w-9"
+                  aria-label={t("receiptOcr.review.evidence")}
+                  title={t("receiptOcr.review.evidence")}
                   onClick={() => onShowEvidence("transactionDate")}
                 >
-                  {t("receiptOcr.review.evidence")}
+                  <ScanLine aria-hidden="true" className="size-4" />
                 </Button>
               )}
             </div>
@@ -635,13 +642,13 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               disabled={isSubmitting}
               onChange={(e) => handleFieldChange("transactionDate", e.target.value)}
               onFocus={() => onFocusField?.("transactionDate")}
-              controlClassName="min-w-0 text-base"
+              controlClassName="h-[50px] min-w-0 text-base"
             />
           </div>
 
           {/* Account Selection */}
           <div>
-            <div className="flex items-center justify-between mb-1">
+            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
               <label
                 htmlFor="field-accountId"
                 className="text-sm font-medium text-[var(--color-text-primary)]"
@@ -649,7 +656,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                 {t("receiptOcr.detail.confirm.account")}
               </label>
               {recentAccount?.id === accountId && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)] border border-[var(--color-border-subtle)]">
+                <span className="text-right text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)] border border-[var(--color-border-subtle)]">
                   {t("receiptOcr.review.recent")}
                 </span>
               )}
@@ -659,7 +666,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               value={accountId}
               disabled={isSubmitting}
               onChange={(e) => handleFieldChange("accountId", e.target.value)}
-              controlClassName="min-w-0 text-base"
+              controlClassName="h-[50px] min-w-0 text-base"
             >
               <option value="">{t("receiptOcr.detail.confirm.selectAccount")}</option>
               {accounts.map((acc) => (
@@ -671,8 +678,8 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           </div>
 
           {/* Category Selection */}
-          <div className="sm:col-span-2">
-            <div className="flex items-center justify-between mb-1">
+          <div className="@min-[24rem]:col-span-2">
+            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
               <label
                 htmlFor="field-categoryId"
                 className="text-sm font-medium text-[var(--color-text-primary)]"
@@ -685,7 +692,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               value={categoryId}
               disabled={isSubmitting}
               onChange={(e) => handleFieldChange("categoryId", e.target.value)}
-              controlClassName="min-w-0 text-base"
+              controlClassName="h-[50px] min-w-0 text-base"
             >
               <option value="">{t("receiptOcr.review.selectCategory")}</option>
               {categories.map((cat) => (
@@ -697,7 +704,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           </div>
 
           {/* Note */}
-          <div className="sm:col-span-2">
+          <div className="@min-[24rem]:col-span-2">
             <label
               htmlFor="field-note"
               className="block text-sm font-medium text-[var(--color-text-primary)] mb-1"
@@ -711,7 +718,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               disabled={isSubmitting}
               onChange={(e) => handleFieldChange("note", e.target.value)}
               placeholder={t("receiptOcr.review.noteHint")}
-              controlClassName="min-w-0 text-base"
+              controlClassName="h-[50px] min-w-0 text-base"
             />
           </div>
         </div>

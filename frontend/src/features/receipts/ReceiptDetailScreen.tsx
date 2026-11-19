@@ -36,7 +36,7 @@ import { useReceiptRealtime } from "../../providers/ReceiptRealtimeProvider";
 export function ReceiptDetailScreen() {
   const router = useRouter();
   const params = useParams<{ receiptId: string }>();
-  const { lang, t } = useI18n();
+  const { t } = useI18n();
   const notification = useNotification();
   const title = t("receiptOcr.detail.title");
   usePageHeader({ title }, [title]);
@@ -346,6 +346,7 @@ export function ReceiptDetailScreen() {
     [receipt?.preview?.url],
   );
   const isImagePreview = receipt?.preview?.contentType?.startsWith("image/");
+  const canRetry = canRetryReceipt(receipt?.receiptStatus, receipt?.retryable);
   const isPdfPreview = receipt?.preview?.contentType === "application/pdf";
   const viewerEvidence = useMemo(
     () =>
@@ -390,7 +391,7 @@ export function ReceiptDetailScreen() {
   return (
     <ProtectedShell title={title} hideContentHeader>
       <div className="mx-auto w-full max-w-6xl min-w-0 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
           <div className="hidden lg:block">
             <Breadcrumb
               items={receiptOcrBreadcrumb("detail", {
@@ -411,11 +412,19 @@ export function ReceiptDetailScreen() {
           >
             {t("receiptOcr.detail.backToInbox")}
           </Button>
-          <Button type="button" variant="ghost" size="lg" onClick={refresh}>
-            {t("common.refresh")}
-          </Button>
         </div>
 
+        {streamSource?.isExhausted && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--color-surface-muted)] px-3 text-sm"
+          >
+            <span>{t("receiptOcr.list.disconnected")}</span>
+            <Button type="button" variant="ghost" size="lg" onClick={streamSource.reconnect}>
+              {t("receiptOcr.list.reconnect")}
+            </Button>
+          </div>
+        )}
         {error && (
           <ErrorState
             title={error}
@@ -430,111 +439,62 @@ export function ReceiptDetailScreen() {
 
         {!loading && receipt && (
           <>
-            <Surface className="space-y-3 p-3 sm:p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="break-words text-base font-semibold text-[var(--color-text-strong)] lg:text-lg">
-                    {reviewDraft?.merchantName || receipt.file.fileName}
-                  </h2>
-                  {receipt.uploadedAt && (
-                    <time dateTime={receipt.uploadedAt} className="text-xs text-[var(--color-text-muted)]">
-                      {new Date(receipt.uploadedAt).toLocaleString(lang)}
-                    </time>
-                  )}
-                </div>
-                <span
-                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusBadgeClass(receipt.receiptStatus, receipt.retryable)}`}
-                >
-                  {formatReceiptStatus(receipt.receiptStatus, t)}
-                </span>
-              </div>
-
-              {receipt.error && (
-                <p role="status" className="text-sm text-[var(--color-error-700)]">
-                  {t("receiptOcr.list.failedNotice")}
-                </p>
-              )}
-
-              {(previewUrl || canRetryReceipt(receipt.receiptStatus, receipt.retryable)) && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {previewUrl && isImagePreview && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="lg"
-                      className="lg:hidden"
-                      leftIcon={<ImageIcon aria-hidden="true" className="size-4" />}
-                      onClick={() => setPreviewOpen(true)}
-                    >
-                      {t("receiptOcr.viewer.image")}
-                    </Button>
-                  )}
-                  {previewUrl && !isImagePreview && (
-                    <a
-                      href={previewUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={buttonClassName({ variant: "secondary", size: "lg" })}
-                    >
-                      {t(isPdfPreview ? "receiptOcr.viewer.openPdf" : "receiptOcr.detail.preview.open")}
-                    </a>
-                  )}
-                  {canRetryReceipt(receipt.receiptStatus, receipt.retryable) && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="lg"
-                      loading={retrying}
-                      onClick={handleRetry}
-                    >
-                      {t("receiptOcr.detail.retry.submit")}
-                    </Button>
-                  )}
-                </div>
-              )}
-
-              <details className="text-xs text-[var(--color-text-muted)]">
-                <summary className="w-fit cursor-pointer py-2">{t("receiptOcr.viewer.technical")}</summary>
-                <dl className="grid gap-3 sm:grid-cols-3">
-                  <div className="min-w-0">
-                    <dt>{t("receiptOcr.viewer.id")}</dt>
-                    <dd className="break-all font-mono">{receipt.receiptId}</dd>
-                  </div>
-                  <div>
-                    <dt>{t("receiptOcr.detail.meta.processingStage")}</dt>
-                    <dd>{formatProcessingStage(receipt.processingStage, t)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t("receiptOcr.detail.meta.latestJob")}</dt>
-                    <dd>
-                      {receipt.latestJob
-                        ? `${formatProcessingStage(receipt.latestJob.jobStatus, t)} / #${receipt.latestJob.attemptNo}`
-                        : "—"}
-                    </dd>
-                  </div>
-                  {receipt.error?.code && <dd className="break-all font-mono">{receipt.error.code}</dd>}
-                </dl>
-              </details>
-            </Surface>
-
             <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
-              <div className="hidden min-w-0 lg:sticky lg:top-4 lg:block">
-                {previewUrl && isImagePreview ? (
-                  <ReceiptImageViewer {...viewerProps} onExpand={() => setPreviewOpen(true)} />
-                ) : previewUrl && isPdfPreview ? (
-                  <iframe
-                    src={previewUrl}
-                    title={receipt.file.fileName}
-                    loading="lazy"
-                    className="h-[min(70dvh,44rem)] w-full rounded-xl border border-[var(--color-border-subtle)]"
-                  />
-                ) : (
-                  <Surface className="p-4 text-sm text-[var(--color-text-muted)]">
-                    {t("receiptOcr.detail.preview.unavailable")}
-                  </Surface>
+              <Surface className="min-w-0 space-y-3 p-3 sm:p-5">
+                {receipt.receiptStatus !== "REVIEW_READY" && (
+                  <span
+                    role="status"
+                    className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${statusBadgeClass(receipt.receiptStatus, receipt.retryable)}`}
+                  >
+                    {formatReceiptStatus(receipt.receiptStatus, t)}
+                  </span>
                 )}
-              </div>
-              <Surface className="min-w-0 p-3 sm:p-5">
+                {receipt.error && (
+                  <p role="status" className="text-sm text-[var(--color-error-700)]">
+                    {t("receiptOcr.list.failedNotice")}
+                  </p>
+                )}
+
+                {(previewUrl || canRetry) && (
+                  <div
+                    className={`flex flex-wrap items-center gap-2 ${isImagePreview && !canRetry ? "lg:hidden" : ""}`}
+                  >
+                    {previewUrl && isImagePreview && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="lg"
+                        className="lg:hidden"
+                        leftIcon={<ImageIcon aria-hidden="true" className="size-4" />}
+                        onClick={() => setPreviewOpen(true)}
+                      >
+                        {t("receiptOcr.viewer.image")}
+                      </Button>
+                    )}
+                    {previewUrl && !isImagePreview && (
+                      <a
+                        href={previewUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={buttonClassName({ variant: "secondary", size: "lg" })}
+                      >
+                        {t(isPdfPreview ? "receiptOcr.viewer.openPdf" : "receiptOcr.detail.preview.open")}
+                      </a>
+                    )}
+                    {canRetry && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="lg"
+                        loading={retrying}
+                        onClick={handleRetry}
+                      >
+                        {t("receiptOcr.detail.retry.submit")}
+                      </Button>
+                    )}
+                  </div>
+                )}
+
                 {receipt.confirmedTransactionId ? (
                   <div className="space-y-3">
                     <p className="font-semibold">{t("receiptOcr.detail.confirm.receiptConfirmed")}</p>
@@ -568,7 +528,48 @@ export function ReceiptDetailScreen() {
                   </p>
                 )}
               </Surface>
+              <div className="hidden min-w-0 lg:sticky lg:top-4 lg:block">
+                {previewUrl && isImagePreview ? (
+                  <ReceiptImageViewer {...viewerProps} onExpand={() => setPreviewOpen(true)} />
+                ) : previewUrl && isPdfPreview ? (
+                  <iframe
+                    src={previewUrl}
+                    title={receipt.file.fileName}
+                    loading="lazy"
+                    className="h-[min(70dvh,44rem)] w-full rounded-xl border border-[var(--color-border-subtle)]"
+                  />
+                ) : (
+                  <Surface className="p-4 text-sm text-[var(--color-text-muted)]">
+                    {t("receiptOcr.detail.preview.unavailable")}
+                  </Surface>
+                )}
+              </div>
             </div>
+
+            {(receipt.error || receipt.receiptStatus === "PROCESSING") && (
+              <details className="text-xs text-[var(--color-text-muted)]">
+                <summary className="w-fit cursor-pointer py-2">{t("receiptOcr.viewer.technical")}</summary>
+                <dl className="grid gap-3 sm:grid-cols-3">
+                  <div className="min-w-0">
+                    <dt>{t("receiptOcr.viewer.id")}</dt>
+                    <dd className="break-all font-mono">{receipt.receiptId}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("receiptOcr.detail.meta.processingStage")}</dt>
+                    <dd>{formatProcessingStage(receipt.processingStage, t)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("receiptOcr.detail.meta.latestJob")}</dt>
+                    <dd>
+                      {receipt.latestJob
+                        ? `${formatProcessingStage(receipt.latestJob.jobStatus, t)} / #${receipt.latestJob.attemptNo}`
+                        : "—"}
+                    </dd>
+                  </div>
+                  {receipt.error?.code && <dd className="break-all font-mono">{receipt.error.code}</dd>}
+                </dl>
+              </details>
+            )}
 
             {previewOpen && previewUrl && isImagePreview && (
               <Dialog open onClose={() => setPreviewOpen(false)} className="fixed inset-0 z-50">

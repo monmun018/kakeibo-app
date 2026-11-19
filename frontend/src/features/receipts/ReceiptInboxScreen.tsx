@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { X } from "lucide-react";
+import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { useI18n } from "../../components/i18n-provider";
@@ -58,6 +58,8 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
   const visibleCount = useRef(20);
   const [removing, setRemoving] = useState<ReceiptSummary | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const uploadPanelId = useId();
 
   const [activeTab, setActiveTab] = useState<TabKey>("REVIEW_READY");
   const activeTabRef = useRef<TabKey>(activeTab);
@@ -315,12 +317,67 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
   }, [receipts, statusCounts]);
 
   const title = t("nav.receiptOcr");
-  usePageHeader({ title }, [title]);
+  const uploadLabel = t("receiptOcr.staging.title");
+  usePageHeader(
+    {
+      title,
+      controls: (
+        <nav
+          className="no-scrollbar flex min-w-0 scroll-px-1 items-center gap-1 overflow-x-auto rounded-xl bg-[var(--color-bg-subtle)] p-1"
+          aria-label={t("receiptOcr.list.filters")}
+        >
+          {FILTER_TABS.map(({ key, label }) => {
+            const count = tabCounts[key];
+            const selected = key === activeTab;
+            return (
+              <Button
+                key={key}
+                type="button"
+                size="sm"
+                aria-pressed={selected}
+                variant={selected ? "secondary" : "ghost"}
+                className="gap-1 rounded-[9px] px-2 text-xs sm:px-3 sm:text-sm"
+                onClick={() => {
+                  if (selected) return;
+                  activeTabRef.current = key;
+                  requestGenRef.current++;
+                  setNextCursor(null);
+                  setError(false);
+                  setLoading(!initialReceipts);
+                  setActiveTab(key);
+                }}
+              >
+                {t(label)}
+                {count > 0 && (
+                  <span className="ml-1 text-xs tabular-nums text-[var(--color-text-muted)]">{count}</span>
+                )}
+              </Button>
+            );
+          })}
+        </nav>
+      ),
+      actions: (
+        <Button
+          type="button"
+          variant="secondary"
+          aria-label={uploadLabel}
+          aria-expanded={uploadOpen}
+          aria-controls={uploadPanelId}
+          className="w-10 !border-[var(--color-primary-200)] !px-0 !text-[var(--color-primary-800)] hover:!bg-[var(--color-primary-50)] lg:w-auto lg:!px-4"
+          leftIcon={<Plus aria-hidden="true" className="size-4" />}
+          onClick={() => setUploadOpen((open) => !open)}
+        >
+          <span className="hidden lg:inline">{uploadLabel}</span>
+        </Button>
+      ),
+    },
+    [activeTab, initialReceipts, t, tabCounts, title, uploadLabel, uploadOpen, uploadPanelId],
+  );
 
   return (
     <ProtectedShell title={title} hideContentHeader>
-      <div className="mx-auto grid w-full max-w-6xl min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-6">
-        <div className="hidden lg:col-span-2 lg:block">
+      <div className="mx-auto w-full max-w-6xl min-w-0 space-y-4">
+        <div className="hidden lg:block">
           <Breadcrumb
             items={receiptOcrBreadcrumb("list", {
               tools: t("navGroups.tools"),
@@ -330,30 +387,30 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
           />
         </div>
 
-        <aside className="min-w-0 space-y-3 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-2 lg:self-start">
+        <div id={uploadPanelId} hidden={!uploadOpen}>
           <UploadStagingQueue
             onUploadStart={handleUploadStart}
             onCancelUpload={uploadSession.cancelUpload}
             capabilities={capabilities}
           />
-          {isJpMode && !jpBannerDismissed && (
-            <div className="flex items-center gap-2 rounded-xl bg-[var(--color-surface-muted)] pl-3 text-xs text-[var(--color-text-muted)]">
-              <span className="grow py-2">{t("receiptOcr.capabilities.jpOnlyBanner")}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="lg"
-                className="w-11 !px-0"
-                onClick={handleDismissJpBanner}
-                aria-label={t("receiptOcr.capabilities.dismissBanner")}
-              >
-                <X aria-hidden="true" className="size-4" />
-              </Button>
-            </div>
-          )}
-        </aside>
+        </div>
+        {isJpMode && !jpBannerDismissed && (
+          <div className="flex items-center gap-2 rounded-xl bg-[var(--color-surface-muted)] pl-3 text-xs text-[var(--color-text-muted)]">
+            <span className="grow py-2">{t("receiptOcr.capabilities.jpOnlyBanner")}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="lg"
+              className="w-11 !px-0"
+              onClick={handleDismissJpBanner}
+              aria-label={t("receiptOcr.capabilities.dismissBanner")}
+            >
+              <X aria-hidden="true" className="size-4" />
+            </Button>
+          </div>
+        )}
 
-        <section className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-2">
+        <section className="min-w-0 space-y-3">
           {streamSource?.isExhausted && (
             <div
               role="status"
@@ -365,36 +422,6 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
               </Button>
             </div>
           )}
-          <nav className="flex flex-wrap items-center gap-1" aria-label={t("receiptOcr.list.filters")}>
-            {FILTER_TABS.map(({ key, label }) => {
-              const count = tabCounts[key];
-              const selected = key === activeTab;
-              return (
-                <Button
-                  key={key}
-                  type="button"
-                  size="lg"
-                  aria-pressed={selected}
-                  variant={selected ? "secondary" : "ghost"}
-                  className="gap-1 px-2.5 sm:px-3"
-                  onClick={() => {
-                    if (selected) return;
-                    activeTabRef.current = key;
-                    requestGenRef.current++;
-                    setNextCursor(null);
-                    setError(false);
-                    setLoading(!initialReceipts);
-                    setActiveTab(key);
-                  }}
-                >
-                  {t(label)}
-                  {count > 0 && (
-                    <span className="ml-1 text-xs tabular-nums text-[var(--color-text-muted)]">{count}</span>
-                  )}
-                </Button>
-              );
-            })}
-          </nav>
           {loading ? (
             <Surface className="p-6">
               <LoadingState label={t("receiptOcr.inbox.loading")} />

@@ -722,7 +722,7 @@ export const viTranslations: Record<string, any> = {
       failed: "Có lỗi",
       all: "Tất cả",
       filters: "Trạng thái hóa đơn",
-      reviewAction: "Kiểm tra ngay",
+      reviewAction: "Kiểm tra",
       transactionAction: "Xem giao dịch",
       unnamed: "Hóa đơn chưa có tên",
       emptyTitle: "Chưa có hóa đơn",

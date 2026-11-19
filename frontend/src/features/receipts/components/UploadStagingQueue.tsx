@@ -215,7 +215,7 @@ export function UploadStagingQueue({
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
-        className={`lg:rounded-xl lg:border lg:border-dashed lg:p-3 ${
+        className={`rounded-xl border border-dashed p-3 sm:p-4 ${
           dragging
             ? "border-[var(--color-primary)] bg-[var(--color-surface-muted)]"
             : "border-[var(--color-border-subtle)]"
@@ -229,11 +229,11 @@ export function UploadStagingQueue({
             {t("receiptOcr.staging.limits", { types: formats, size })}
           </p>
         )}
-        <div className="mt-3 flex flex-wrap gap-2 lg:grid">
+        <div className="mt-3 flex flex-wrap gap-2">
           <Button
             type="button"
             size="lg"
-            className="flex-1 lg:hidden"
+            className="lg:hidden"
             disabled={blocked}
             leftIcon={<Camera aria-hidden="true" className="size-4" />}
             onClick={() => cameraInput.current?.click()}
@@ -243,8 +243,7 @@ export function UploadStagingQueue({
           <Button
             type="button"
             size="lg"
-            variant="secondary"
-            className="flex-1"
+            variant="primary"
             disabled={blocked}
             leftIcon={<Upload aria-hidden="true" className="size-4" />}
             onClick={() => fileInput.current?.click()}
