@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useState, useRef, useCallback, useSyncExternalStore } from "react";
+import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
+import { useRef, useState, type PointerEvent } from "react";
+import { useOptionalI18n } from "../../../components/i18n-provider";
+import { Button } from "../../../components/ui/button";
 import type { ReceiptEvidenceItem } from "../model";
 import { ReceiptEvidenceOverlay } from "./ReceiptEvidenceOverlay";
 
-export interface ReceiptImageViewerProps {
+interface ReceiptImageViewerProps {
   imageUrl: string;
   evidence: ReceiptEvidenceItem[];
   activeField?: string | null;
@@ -13,6 +16,7 @@ export interface ReceiptImageViewerProps {
   currentPageId?: string;
   totalPages?: number;
   onPageChange?: (pageNumber: number) => void;
+  onExpand?: () => void;
   className?: string;
 }
 
@@ -25,170 +29,141 @@ export function ReceiptImageViewer({
   currentPageId,
   totalPages = 1,
   onPageChange,
+  onExpand,
   className = "",
 }: ReceiptImageViewerProps) {
+  const { t, lang } = useOptionalI18n();
   const [scale, setScale] = useState(1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const imageArea = useRef<HTMLDivElement>(null);
 
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  const handleZoomIn = () => setScale((s) => Math.min(s + 0.25, 3));
-  const handleZoomOut = () => setScale((s) => Math.max(s - 0.25, 0.75));
-  const handleReset = () => {
-    setScale(1);
+  const zoom = (next: number) => {
+    setScale(next);
     setPosition({ x: 0, y: 0 });
   };
 
-  const handleExitFullscreen = () => {
-    setIsFullscreen(false);
-    if (activeField) {
-      setTimeout(() => {
-        const el = document.getElementById(`field-${activeField}`);
-        el?.focus();
-      }, 50);
-    }
+  const startPan = (event: PointerEvent<HTMLDivElement>) => {
+    if (scale <= 1 || !event.isPrimary || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { x: event.clientX - position.x, y: event.clientY - position.y };
   };
 
-  const subscribeEscapeKey = useCallback(
-    (onStoreChange: () => void) => {
-      void onStoreChange;
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === "Escape" && isFullscreen) {
-          handleExitFullscreen();
-        }
-      };
-      window.addEventListener("keydown", handleKeyDown);
-      return () => window.removeEventListener("keydown", handleKeyDown);
-    },
-    [isFullscreen, activeField],
-  );
-  useSyncExternalStore(subscribeEscapeKey, () => null, () => null);
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (scale <= 1) return;
-    setIsDragging(true);
-    setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });
-  };
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging) return;
+  const pan = (event: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current || !imageArea.current) return;
+    const viewport = event.currentTarget;
+    const maxX = Math.max(0, (imageArea.current.offsetWidth * scale - viewport.clientWidth) / 2);
+    const maxY = Math.max(0, (imageArea.current.offsetHeight * scale - viewport.clientHeight) / 2);
     setPosition({
-      x: e.clientX - dragStart.x,
-      y: e.clientY - dragStart.y,
+      x: Math.min(maxX, Math.max(-maxX, event.clientX - drag.current.x)),
+      y: Math.min(maxY, Math.max(-maxY, event.clientY - drag.current.y)),
     });
   };
 
-  const handleMouseUp = () => setIsDragging(false);
-
+  const iconButton = "h-11 w-11 !px-0";
   return (
     <div
-      className={`relative flex flex-col h-full bg-[var(--color-surface-subtle)] overflow-hidden select-none ${
-        isFullscreen
-          ? "fixed inset-0 z-50 rounded-none bg-slate-900/95"
-          : `rounded-xl border border-[var(--color-border-subtle)] ${className}`
-      }`}
+      className={`min-w-0 overflow-hidden rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] ${className}`}
     >
-      {/* Top toolbar */}
-      <div className="flex items-center justify-between px-4 py-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface)] z-10">
-        <div className="flex items-center gap-2">
-          {totalPages > 1 && (
-            <div className="flex items-center gap-1.5 text-xs text-[var(--color-text-secondary)]">
-              <button
-                type="button"
-                onClick={() => onPageChange?.(Math.max(currentPageNumber - 1, 1))}
-                disabled={currentPageNumber <= 1}
-                className="p-1 rounded hover:bg-[var(--color-surface-hover)] disabled:opacity-30 min-w-[44px] min-h-[44px]"
-                aria-label="Trang trước"
-              >
-                ◀
-              </button>
-              <span>
-                Trang {currentPageNumber}/{totalPages}
-              </span>
-              <button
-                type="button"
-                onClick={() => onPageChange?.(Math.min(currentPageNumber + 1, totalPages))}
-                disabled={currentPageNumber >= totalPages}
-                className="p-1 rounded hover:bg-[var(--color-surface-hover)] disabled:opacity-30 min-w-[32px] min-h-[32px]"
-                aria-label="Trang sau"
-              >
-                ▶
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
+      <div className="flex flex-wrap items-center justify-center gap-1 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-1">
+        {totalPages > 1 && (
+          <div className="flex items-center">
+            <Button
+              type="button"
+              variant="ghost"
+              className={iconButton}
+              aria-label={t("receiptOcr.viewer.previous")}
+              disabled={currentPageNumber <= 1}
+              onClick={() => onPageChange?.(currentPageNumber - 1)}
+            >
+              <ChevronLeft aria-hidden="true" className="size-4" />
+            </Button>
+            <span className="text-xs tabular-nums">
+              {currentPageNumber} / {totalPages}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              className={iconButton}
+              aria-label={t("receiptOcr.viewer.next")}
+              disabled={currentPageNumber >= totalPages}
+              onClick={() => onPageChange?.(currentPageNumber + 1)}
+            >
+              <ChevronRight aria-hidden="true" className="size-4" />
+            </Button>
+          </div>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          className={iconButton}
+          aria-label={t("receiptOcr.viewer.zoomOut")}
+          disabled={scale <= 1}
+          onClick={() => zoom(Math.max(scale - 0.25, 1))}
+        >
+          <Minus aria-hidden="true" className="size-4" />
+        </Button>
+        <span className="min-w-10 text-center text-xs tabular-nums">
+          {new Intl.NumberFormat(lang, { style: "percent" }).format(scale)}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          className={iconButton}
+          aria-label={t("receiptOcr.viewer.zoomIn")}
+          disabled={scale >= 3}
+          onClick={() => zoom(Math.min(scale + 0.25, 3))}
+        >
+          <Plus aria-hidden="true" className="size-4" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          className={iconButton}
+          aria-label={t("receiptOcr.viewer.reset")}
+          disabled={scale === 1}
+          onClick={() => zoom(1)}
+        >
+          <RotateCcw aria-hidden="true" className="size-4" />
+        </Button>
+        {onExpand && (
+          <Button
             type="button"
-            onClick={handleZoomOut}
-            className="p-1.5 rounded-lg text-xs hover:bg-[var(--color-surface-hover)] text-[var(--color-text-primary)] border border-[var(--color-border-subtle)] min-w-[44px] min-h-[44px] flex items-center justify-center"
-            title="Thu nhỏ"
+            variant="ghost"
+            className={iconButton}
+            aria-label={t("receiptOcr.viewer.fullscreen")}
+            onClick={onExpand}
           >
-            -
-          </button>
-          <span className="text-xs font-mono text-[var(--color-text-muted)] w-12 text-center">
-            {Math.round(scale * 100)}%
-          </span>
-          <button
-            type="button"
-            onClick={handleZoomIn}
-            className="p-1.5 rounded-lg text-xs hover:bg-[var(--color-surface-hover)] text-[var(--color-text-primary)] border border-[var(--color-border-subtle)] min-w-[44px] min-h-[44px] flex items-center justify-center"
-            title="Phóng to"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="p-1.5 ml-1 rounded-lg text-xs hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)] border border-[var(--color-border-subtle)] min-w-[44px] min-h-[36px] flex items-center justify-center"
-            title="Đặt lại kích thước"
-          >
-            Reset
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (isFullscreen) {
-                handleExitFullscreen();
-              } else {
-                setIsFullscreen(true);
-              }
-            }}
-            className="p-1.5 ml-1 rounded-lg text-xs hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)] border border-[var(--color-border-subtle)] min-w-[44px] min-h-[36px] flex items-center justify-center gap-1 font-medium"
-            title={isFullscreen ? "Thoát toàn màn hình (Esc)" : "Xem toàn màn hình"}
-          >
-            {isFullscreen ? "✕ Đóng" : "⛶ Toàn màn hình"}
-          </button>
-        </div>
+            <Maximize2 aria-hidden="true" className="size-4" />
+          </Button>
+        )}
       </div>
 
-      {/* Viewport */}
       <div
-        ref={containerRef}
-        className="relative flex-1 overflow-hidden flex items-center justify-center p-4 cursor-grab active:cursor-grabbing"
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
+        className={`relative flex min-h-36 select-none items-center justify-center overflow-hidden p-3 ${scale > 1 ? "touch-none cursor-grab active:cursor-grabbing" : ""}`}
+        onPointerDown={startPan}
+        onPointerMove={pan}
+        onPointerUp={() => {
+          drag.current = null;
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null;
+        }}
       >
         <div
-          className="relative inline-block transition-transform duration-75 ease-out max-w-full max-h-full"
-          style={{
-            transform: `translate(${position.x}px, ${position.y}px) scale(${scale})`,
-            transformOrigin: "center center",
-          }}
+          ref={imageArea}
+          className="relative max-w-full"
+          style={{ transform: `translate(${position.x}px, ${position.y}px) scale(${scale})` }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={imageUrl}
-            alt={`Trang ${currentPageNumber}`}
-            className={`max-w-full object-contain rounded shadow-sm block ${
-              isFullscreen ? "max-h-[85vh]" : "max-h-[70vh]"
-            }`}
+            alt={t("receiptOcr.viewer.image")}
+            loading="lazy"
+            className="block max-h-[min(66dvh,52rem)] max-w-full rounded object-contain shadow-sm"
             draggable={false}
           />
           <ReceiptEvidenceOverlay

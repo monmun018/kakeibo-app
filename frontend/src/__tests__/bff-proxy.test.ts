@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { backendFetch, upstreamSession } = vi.hoisted(() => ({ backendFetch: vi.fn(), upstreamSession: vi.fn() }));
+const { backendFetch, upstreamSession } = vi.hoisted(() => ({
+  backendFetch: vi.fn(),
+  upstreamSession: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>();
@@ -467,6 +470,31 @@ describe("business BFF route", () => {
     },
   );
 
+  it("returns a small private thumbnail without changing the original preview request", async () => {
+    const { default: sharp } = await import("sharp");
+    const original = await sharp({
+      create: { width: 1200, height: 1800, channels: 3, background: "#cccccc" },
+    })
+      .png()
+      .toBuffer();
+    const preview = "receipts/id/preview/content";
+    backendFetch.mockResolvedValueOnce(
+      new Response(Uint8Array.from(original), {
+        headers: { "Content-Type": "image/png", "Content-Disposition": "inline" },
+      }),
+    );
+
+    const thumbnail = await GET(request(`${preview}?token=scoped&thumbnail=1`), context(preview.split("/")));
+    expect(thumbnail.status).toBe(200);
+    expect(thumbnail.headers.get("content-type")).toBe("image/webp");
+    expect(thumbnail.headers.get("cache-control")).toBe("private, no-store");
+    expect(thumbnail.headers.get("content-disposition")).toBeNull();
+    expect(backendFetch).toHaveBeenCalledWith(sessionId, `/${preview}?token=scoped`, expect.anything());
+    const bytes = Buffer.from(await thumbnail.arrayBuffer());
+    expect(bytes.length).toBeLessThan(original.length);
+    expect(await sharp(bytes).metadata()).toMatchObject({ width: 128, height: 192 });
+  });
+
   it("returns private 401 for an invalid session and 503 for infrastructure failure", async () => {
     const invalid = await GET(new Request("https://app.example/api/bff/accounts"), context(["accounts"]));
     expect(invalid.status).toBe(401);
@@ -482,7 +510,10 @@ describe("business BFF route", () => {
     backendFetch.mockResolvedValue(new Response(null, { status: 200 }));
     upstreamSession.mockReturnValue({ trusted: true, absoluteExpiresAt: Date.now() + 90 * 86_400_000 });
 
-    const response = await GET(request("notifications/unread-count"), context(["notifications", "unread-count"]));
+    const response = await GET(
+      request("notifications/unread-count"),
+      context(["notifications", "unread-count"]),
+    );
 
     expect(response.headers.get("set-cookie")).toBeNull();
   });

@@ -75,10 +75,10 @@ export default function ToolsLandingPage() {
           icon={<FileStack className="h-5 w-5" aria-hidden="true" />}
         />
         <EntryCard
-          title={t("nav.scanReceipt")}
+          title={t("nav.receiptOcr")}
           description={t("toolsPage.scanDescription")}
           href="/tools/receipt-ocr"
-          label={t("toolsPage.openScanner")}
+          label={t("receiptOcr.list.open")}
           icon={<ScanSearch className="h-5 w-5" aria-hidden="true" />}
         />
         <EntryCard

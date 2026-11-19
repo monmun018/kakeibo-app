@@ -43,8 +43,8 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
       />,
     );
 
-    const submitBtn = screen.getByRole("button", { name: "Ghi chi tiêu và tiếp" });
-    const merchantInput = screen.getByPlaceholderText("Tên cửa hàng hoặc nhà cung cấp");
+    const submitBtn = screen.getByRole("button", { name: "Record expense" });
+    const merchantInput = screen.getByPlaceholderText("Merchant or supplier");
     const totalInput = screen.getByPlaceholderText("0");
 
     expect(merchantInput).not.toBeDisabled();
@@ -80,20 +80,20 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
       />,
     );
 
-    const merchantInput = screen.getByPlaceholderText("Tên cửa hàng hoặc nhà cung cấp");
+    const merchantInput = screen.getByPlaceholderText("Merchant or supplier");
     fireEvent.change(merchantInput, { target: { value: "FamilyMart Shibuya" } });
 
-    const deferBtn = screen.getByRole("button", { name: "Để sau" });
+    const deferBtn = screen.getByRole("button", { name: "Review later" });
     fireEvent.click(deferBtn);
 
     // On failed flush, onDefer MUST NOT be called silently
     await waitFor(() => {
-      expect(screen.getByText(/Không thể lưu bản nháp trước khi rời đi/i)).toBeInTheDocument();
+      expect(screen.getByText(/Could not save your changes/i)).toBeInTheDocument();
     });
     expect(onDeferMock).not.toHaveBeenCalled();
 
     // Explicit discard button should be rendered
-    const discardBtn = screen.getByRole("button", { name: "Bỏ thay đổi và rời đi" });
+    const discardBtn = screen.getByRole("button", { name: "Discard changes and leave" });
     expect(discardBtn).toBeInTheDocument();
 
     fireEvent.click(discardBtn);
@@ -116,7 +116,7 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
       />,
     );
 
-    const submitBtn = screen.getByRole("button", { name: "Ghi chi tiêu và tiếp" });
+    const submitBtn = screen.getByRole("button", { name: "Record expense" });
     expect(submitBtn).toBeDisabled();
   });
 
@@ -154,7 +154,7 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
     expect(screen.getByDisplayValue("Lawson Station")).toBeInTheDocument();
     expect(screen.getByDisplayValue("3000")).toBeInTheDocument();
 
-    const submitBtn = screen.getByRole("button", { name: "Ghi chi tiêu và tiếp" });
+    const submitBtn = screen.getByRole("button", { name: "Record expense" });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
@@ -181,7 +181,7 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
     );
 
     // User edits merchant name
-    const merchantInput = screen.getByPlaceholderText("Tên cửa hàng hoặc nhà cung cấp");
+    const merchantInput = screen.getByPlaceholderText("Merchant or supplier");
     fireEvent.change(merchantInput, { target: { value: "My Custom Store" } });
 
     // While dirty, server sends updated draft v2
@@ -205,7 +205,7 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
     // Local edit MUST NOT be silently overwritten
     expect(screen.getByDisplayValue("My Custom Store")).toBeInTheDocument();
     // Conflict banner and reload button must appear
-    expect(screen.getByRole("button", { name: "Tải lại dữ liệu mới" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload latest draft" })).toBeInTheDocument();
   });
 
   it("prevents scheduling invalid decimal strings like '-' to backend (H03)", async () => {

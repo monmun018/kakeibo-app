@@ -41,34 +41,35 @@ export async function fetchReceipts(
     params.set("limit", String(limit));
   }
   const query = params.toString() ? `?${params.toString()}` : "";
-  const res = await bffRequest<any>(`/receipts${query}`);
+  const res = await bffRequest<
+    ReceiptListResponse | Array<ReceiptListResponse["items"][number] | ReceiptSummary>
+  >(`/receipts${query}`);
   const list = Array.isArray(res) ? res : res && Array.isArray(res.items) ? res.items : [];
-  const mapped: any = list.map((item: any) => {
-    const rawPreview = item.previewUrl || item.thumbnailUrl || null;
+  const mapped: ReceiptListResult = list.map((item) => {
+    if ("id" in item) return item;
+    const preview =
+      item.previewUrl && !item.fileName?.toLowerCase().endsWith(".pdf")
+        ? new URL(toReceiptBffUrl(item.previewUrl), "http://bff.local")
+        : null;
+    preview?.searchParams.set("thumbnail", "1");
     return {
-      id: item.receiptId || item.id,
-      status: item.receiptStatus || item.status,
-      version: item.version ?? 1,
-      fileName: item.fileName || "Hóa đơn",
-      merchantName: item.merchantPreview || item.merchantName || null,
-      totalAmount:
-        item.totalPreview != null
-          ? String(item.totalPreview)
-          : item.totalAmount != null
-            ? String(item.totalAmount)
-            : null,
-      currency: item.currencyPreview || item.currency || null,
-      transactionDate: item.transactionDate || null,
-      thumbnailUrl: rawPreview ? toReceiptBffUrl(rawPreview) : null,
-      transactionId: item.confirmedTransactionId || item.transactionId || null,
-      createdAt: item.uploadedAt || item.createdAt || new Date().toISOString(),
-      updatedAt: item.uploadedAt || item.updatedAt || new Date().toISOString(),
+      id: item.receiptId,
+      status: item.receiptStatus as ReceiptSummary["status"],
+      version: 1,
+      fileName: item.fileName ?? "",
+      merchantName: item.merchantPreview ?? null,
+      totalAmount: item.totalPreview == null ? null : String(item.totalPreview),
+      currency: item.currencyPreview ?? null,
+      transactionDate: item.transactionDate ?? null,
+      thumbnailUrl: preview ? preview.pathname + preview.search : null,
+      transactionId: item.confirmedTransactionId ?? null,
+      availableActions: [],
+      createdAt: item.uploadedAt ?? "",
+      updatedAt: item.uploadedAt ?? "",
     };
   });
-  if (res && res.statusCounts) {
+  if (!Array.isArray(res)) {
     mapped.statusCounts = res.statusCounts;
-  }
-  if (res && res.nextCursor) {
     mapped.nextCursor = res.nextCursor;
   }
   return mapped;

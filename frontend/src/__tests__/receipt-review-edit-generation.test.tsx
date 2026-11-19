@@ -1,7 +1,10 @@
 import React from "react";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { ReceiptReviewForm, ReceiptReviewFormHandle } from "../features/receipts/components/ReceiptReviewForm";
+import {
+  ReceiptReviewForm,
+  ReceiptReviewFormHandle,
+} from "../features/receipts/components/ReceiptReviewForm";
 import type { ReceiptDraft } from "../features/receipts/model";
 
 describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
@@ -41,7 +44,7 @@ describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
         categories={categories}
         onSaveDraft={onSaveDraft}
         onConfirm={onConfirm}
-      />
+      />,
     );
 
     // 1. Clear merchantName
@@ -49,10 +52,7 @@ describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
     fireEvent.change(merchantInput, { target: { value: "" } });
 
     await waitFor(() => {
-      expect(onSaveDraft).toHaveBeenCalledWith(
-        expect.objectContaining({ merchantName: null }),
-        1
-      );
+      expect(onSaveDraft).toHaveBeenCalledWith(expect.objectContaining({ merchantName: null }), 1);
     });
 
     // 2. Clear note
@@ -60,10 +60,7 @@ describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
     fireEvent.change(noteInput, { target: { value: "" } });
 
     await waitFor(() => {
-      expect(onSaveDraft).toHaveBeenCalledWith(
-        expect.objectContaining({ note: null }),
-        expect.any(Number)
-      );
+      expect(onSaveDraft).toHaveBeenCalledWith(expect.objectContaining({ note: null }), expect.any(Number));
     });
 
     // 3. Clear totalAmount
@@ -73,7 +70,7 @@ describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
     await waitFor(() => {
       expect(onSaveDraft).toHaveBeenCalledWith(
         expect.objectContaining({ totalAmount: null }),
-        expect.any(Number)
+        expect.any(Number),
       );
     });
   });
@@ -90,7 +87,7 @@ describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
         onSaveDraft={onSaveDraft}
         onConfirm={onConfirm}
         onDefer={onDefer}
-      />
+      />,
     );
 
     const totalInput = screen.getByDisplayValue("1343");
@@ -103,12 +100,12 @@ describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
     const canLeave = await ref.current?.safeLeave();
     expect(canLeave).toBe(false);
     await waitFor(() => {
-      expect(screen.getByText(/Dữ liệu nhập chưa hợp lệ/)).toBeInTheDocument();
+      expect(screen.getByText(/Check the amount/)).toBeInTheDocument();
     });
     expect(onSaveDraft).not.toHaveBeenCalled();
 
     // User can choose to discard and leave explicitly
-    const discardBtn = await screen.findByRole("button", { name: /Bỏ thay đổi và rời đi/ });
+    const discardBtn = await screen.findByRole("button", { name: /Discard changes and leave/ });
     fireEvent.click(discardBtn);
     expect(onDefer).toHaveBeenCalled();
     expect(ref.current?.isDirty()).toBe(false);
@@ -122,7 +119,7 @@ describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
       () =>
         new Promise((resolve) => {
           resolveSave = resolve;
-        })
+        }),
     );
 
     render(
@@ -133,7 +130,7 @@ describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
         categories={categories}
         onSaveDraft={onSaveDraft}
         onConfirm={onConfirm}
-      />
+      />,
     );
 
     // Revision 1: Type in merchantName -> triggers autosave
@@ -169,7 +166,7 @@ describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
         categories={categories}
         onSaveDraft={onSaveDraft}
         onConfirm={onConfirm}
-      />
+      />,
     );
 
     // Enter invalid amount
@@ -177,10 +174,10 @@ describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
     fireEvent.change(totalInput, { target: { value: "-" } });
 
     // Attempt to confirm
-    const confirmBtn = screen.getByRole("button", { name: /Ghi chi tiêu/ });
+    const confirmBtn = screen.getByRole("button", { name: /Record expense/ });
     fireEvent.click(confirmBtn);
 
     expect(onConfirm).not.toHaveBeenCalled();
-    expect(screen.getByText(/Dữ liệu không hợp lệ/)).toBeInTheDocument();
+    expect(screen.getByText(/Check the amount/)).toBeInTheDocument();
   });
 });

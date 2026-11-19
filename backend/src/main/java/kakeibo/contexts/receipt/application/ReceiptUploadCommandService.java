@@ -172,7 +172,7 @@ public class ReceiptUploadCommandService {
     @Transactional
     public RetryReceiptResult retryReceipt(RetryReceiptCommand command) {
         // Step 1: Query redesigned Receipt aggregate first
-        Optional<Receipt> receiptOpt = receiptRepo.findById(command.receiptId());
+        Optional<Receipt> receiptOpt = receiptRepo.findByIdForUpdate(command.receiptId());
         if (receiptOpt.isPresent()) {
             Receipt receipt = receiptOpt.get();
             if (!receipt.getOwnerId().equals(command.userId())) {
@@ -257,10 +257,10 @@ public class ReceiptUploadCommandService {
         // Step 1: Load and verify owned unconfirmed receipt
         Receipt receipt =
                 receiptRepo
-                        .findById(receiptId)
+                        .findByIdAndOwnerIdForUpdate(receiptId, ownerId)
                         .orElseThrow(() -> new NotFoundException("Receipt not found: " + receiptId));
-        if (!receipt.getOwnerId().equals(ownerId)) {
-            throw new NotFoundException("Receipt not found: " + receiptId);
+        if (receipt.getState() == ReceiptState.CANCELLED) {
+            return receipt;
         }
         if (receipt.getState() == ReceiptState.POSTED) {
             throw new ReceiptConflictException("Cannot cancel a receipt that is already posted");

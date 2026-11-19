@@ -22,7 +22,7 @@ export const RECEIPT_STATUS_KEYS: Record<string, string> = {
   CONFIRMED: "receiptOcr.status.receiptStatus.CONFIRMED",
   POSTED: "receiptOcr.status.receiptStatus.CONFIRMED",
   FAILED: "receiptOcr.status.receiptStatus.FAILED",
-  CANCELLED: "receiptOcr.status.receiptStatus.FAILED",
+  CANCELLED: "receiptOcr.list.cancelled",
 };
 
 export function formatProcessingStage(stage: string | null | undefined, t: Translator): string {

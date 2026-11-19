@@ -1,13 +1,9 @@
 "use client";
 
-import React, {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import React, { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useLayoutEffect } from "react";
+import { useOptionalI18n } from "../components/i18n-provider";
 import { useNotification } from "../components/notification-provider";
 import { notificationsRealtimeAdapter } from "../features/notifications";
 import { receiptsRealtimeAdapter } from "../features/receipts";
@@ -76,6 +72,11 @@ export function RealtimeProvider({
   void userId;
   const queryClient = useSafeQueryClient();
   const notification = useSafeNotification();
+  const { t } = useOptionalI18n();
+  const translateRef = useRef(t);
+  useLayoutEffect(() => {
+    translateRef.current = t;
+  }, [t]);
   const runtimeConfig = useMemo(() => resolveRealtimeRuntimeConfig(), []);
 
   const registry = useMemo(() => new RealtimeAdapterRegistry(adapters), [adapters]);
@@ -120,6 +121,7 @@ export function RealtimeProvider({
     (): RealtimeAdapterContext => ({
       queryClient,
       notify: showToast,
+      translate: (key) => translateRef.current(key),
       invalidateQuery: (queryKey) => ensureInvalidator().schedule(queryKey),
     }),
     [ensureInvalidator, queryClient, showToast],
@@ -165,8 +167,7 @@ export function RealtimeProvider({
 
   const handleIncomingEvent = useCallback(
     (rawOrSignal: string | RealtimeSignalEnvelope) => {
-      const signal =
-        typeof rawOrSignal === "string" ? parseRealtimeSignal(rawOrSignal) : rawOrSignal;
+      const signal = typeof rawOrSignal === "string" ? parseRealtimeSignal(rawOrSignal) : rawOrSignal;
       if (!signal) {
         return;
       }

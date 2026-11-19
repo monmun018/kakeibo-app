@@ -1,3 +1,4 @@
+import { useOptionalI18n } from "../../../components/i18n-provider";
 import { useState, useRef, useCallback, useSyncExternalStore } from "react";
 import type { ReceiptDraftPatch } from "../model";
 
@@ -13,6 +14,7 @@ export interface UseReceiptAutosaveOptions {
 
 export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
   const { receiptId, initialVersion, onSave, debounceMs = 800 } = options;
+  const { t } = useOptionalI18n();
   const [status, setStatus] = useState<AutosaveStatus>("SAVED");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -23,7 +25,7 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
   const inFlightPromiseRef = useRef<Promise<{ version: number }> | null>(null);
   const queuedChangesRef = useRef<ReceiptDraftPatch>({});
   const activePatchRef = useRef<ReceiptDraftPatch>({});
-  
+
   const onAutosaveAckRef = useRef(options.onAutosaveAck);
   onAutosaveAckRef.current = options.onAutosaveAck;
 
@@ -40,7 +42,7 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
       if (hasUnsavedChanges) {
         if (initialVersion > versionRef.current) {
           setStatus("CONFLICT");
-          setErrorMessage("Xung đột phiên bản: Hóa đơn đã được cập nhật ở nơi khác.");
+          setErrorMessage(t("receiptOcr.review.conflict"));
         }
         return () => {};
       }
@@ -50,9 +52,13 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
       }
       return () => {};
     },
-    [initialVersion, status],
+    [initialVersion, status, t],
   );
-  useSyncExternalStore(subscribeVersionSync, () => null, () => null);
+  useSyncExternalStore(
+    subscribeVersionSync,
+    () => null,
+    () => null,
+  );
 
   const executeSave = useCallback(async (): Promise<{ version: number }> => {
     // If a save is already in progress, await it first, then save any remaining queued changes
@@ -109,10 +115,10 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
 
         if (err?.status === 409 || err?.conflictData) {
           setStatus("CONFLICT");
-          setErrorMessage("Xung đột phiên bản: Hóa đơn đã được chỉnh sửa ở tab khác.");
+          setErrorMessage(t("receiptOcr.review.conflict"));
         } else {
           setStatus("ERROR");
-          setErrorMessage(err?.message || "Không thể tự động lưu");
+          setErrorMessage(t("receiptOcr.review.saveFailed"));
         }
         throw err;
       }
@@ -120,7 +126,7 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
 
     inFlightPromiseRef.current = savePromise;
     return savePromise;
-  }, [onSave]);
+  }, [onSave, t]);
 
   const scheduleSave = useCallback(
     (patch: ReceiptDraftPatch) => {
@@ -160,7 +166,11 @@ export function useReceiptAutosave(options: UseReceiptAutosaveOptions) {
       }
     };
   }, []);
-  useSyncExternalStore(subscribeTimerCleanup, () => null, () => null);
+  useSyncExternalStore(
+    subscribeTimerCleanup,
+    () => null,
+    () => null,
+  );
 
   const resetVersion = useCallback((newVersion: number) => {
     versionRef.current = newVersion;

@@ -10,10 +10,9 @@ describe("useReceiptEventStream", () => {
     queryClient.setQueryData(["receipts", "list"], [{ id: "rcpt-1", status: "PROCESSING" }]);
     const notifyMock = vi.fn();
 
-    const { result } = renderHook(
-      () => useReceiptEventStream({ enabled: false, onNotify: notifyMock }),
-      { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> },
-    );
+    const { result } = renderHook(() => useReceiptEventStream({ enabled: false, onNotify: notifyMock }), {
+      wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    });
 
     act(() => {
       result.current.handleIncomingEvent({
@@ -28,17 +27,16 @@ describe("useReceiptEventStream", () => {
 
     const cachedList = queryClient.getQueryData<any[]>(["receipts", "list"]);
     expect(cachedList?.[0].status).toBe("REVIEW_READY");
-    expect(notifyMock).toHaveBeenCalledWith("Hóa đơn đã sẵn sàng để kiểm tra", "success");
+    expect(notifyMock).toHaveBeenCalledWith("A receipt is ready to review.", "success");
   });
 
   it("deduplicates identical events arriving consecutively", () => {
     const queryClient = new QueryClient();
     const notifyMock = vi.fn();
 
-    const { result } = renderHook(
-      () => useReceiptEventStream({ enabled: false, onNotify: notifyMock }),
-      { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> },
-    );
+    const { result } = renderHook(() => useReceiptEventStream({ enabled: false, onNotify: notifyMock }), {
+      wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    });
 
     const event = {
       eventId: "duplicate-id-1",
@@ -57,14 +55,13 @@ describe("useReceiptEventStream", () => {
     expect(notifyMock).toHaveBeenCalledTimes(1);
   });
 
-  it("notifies with error variant and reason on receipt.failed event", () => {
+  it("notifies with a localized error on receipt.failed event", () => {
     const queryClient = new QueryClient();
     const notifyMock = vi.fn();
 
-    const { result } = renderHook(
-      () => useReceiptEventStream({ enabled: false, onNotify: notifyMock }),
-      { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> },
-    );
+    const { result } = renderHook(() => useReceiptEventStream({ enabled: false, onNotify: notifyMock }), {
+      wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    });
 
     act(() => {
       result.current.handleIncomingEvent({
@@ -77,17 +74,16 @@ describe("useReceiptEventStream", () => {
       });
     });
 
-    expect(notifyMock).toHaveBeenCalledWith("Xử lý hóa đơn thất bại: Ảnh mờ không đọc được", "error");
+    expect(notifyMock).toHaveBeenCalledWith("Could not process the receipt.", "error");
   });
 
   it("dispatches events to registered subscribers and allows unsubscription", () => {
     const queryClient = new QueryClient();
     const subscriber = vi.fn();
 
-    const { result } = renderHook(
-      () => useReceiptEventStream({ enabled: false }),
-      { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> },
-    );
+    const { result } = renderHook(() => useReceiptEventStream({ enabled: false }), {
+      wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    });
 
     const unsubscribe = result.current.subscribe(subscriber);
 
@@ -174,4 +170,3 @@ describe("useReceiptEventStream", () => {
     vi.unstubAllGlobals();
   });
 });
-

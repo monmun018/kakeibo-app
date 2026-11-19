@@ -1,6 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import React from "react";
+import { I18nProvider } from "../components/i18n-provider";
+import type { ReceiptSummary } from "../features/receipts/model";
 import { UploadStagingQueue } from "../features/receipts/components/UploadStagingQueue";
 import { ReceiptInboxScreen } from "../features/receipts/ReceiptInboxScreen";
 
@@ -30,22 +32,26 @@ vi.mock("../features/receipts/api", () => ({
   completeUpload: vi.fn(),
 }));
 
-describe("UploadStagingQueue H03 and H10 behaviors", () => {
-  it("renders compact upload strip when compact is true and queue is empty (H10)", () => {
-    render(<UploadStagingQueue compact={true} />);
+beforeEach(() => localStorage.setItem("lang", "vi"));
 
-    expect(screen.getByText("Tải lên hóa đơn mới")).toBeInTheDocument();
-    expect(screen.getByText("Chọn tệp")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Hỗ trợ JPG, PNG, WEBP, PDF (tối đa 10 MiB/file)"),
-    ).not.toBeInTheDocument();
-  });
+const renderLocalized = (children: React.ReactElement) => render(children, { wrapper: I18nProvider });
 
-  it("renders full dropzone when compact is false (H10)", () => {
-    render(<UploadStagingQueue compact={false} />);
-
-    expect(screen.getByText("Kéo thả hoặc chọn ảnh/PDF hóa đơn")).toBeInTheDocument();
-    expect(screen.getByText("Hỗ trợ JPG, PNG, WEBP, PDF (tối đa 10 MiB/file)")).toBeInTheDocument();
+describe("Receipt upload queue", () => {
+  it("offers a separate rear-camera input and uses the supported file types", () => {
+    const { container } = renderLocalized(
+      <UploadStagingQueue
+        capabilities={{
+          maxFileBytes: 10 * 1024 * 1024,
+          maxPagesPerReceipt: 1,
+          maxReceiptsPerBatch: 10,
+          supportedMimeTypes: ["image/jpeg", "image/png"],
+        }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Chụp ảnh" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Chọn tệp" })).toBeInTheDocument();
+    expect(container.querySelector("input[multiple]")).toHaveAttribute("accept", "image/jpeg,image/png");
+    expect(container.querySelector("input[capture]")).toHaveAttribute("capture", "environment");
   });
 
   it("preserves failed items in queue on upload error and allows retry (H03)", async () => {
@@ -58,7 +64,7 @@ describe("UploadStagingQueue H03 and H10 behaviors", () => {
       throw new Error("Tải lên thất bại");
     });
 
-    render(<UploadStagingQueue onUploadStart={onUploadStartMock} compact={false} />);
+    renderLocalized(<UploadStagingQueue onUploadStart={onUploadStartMock} />);
 
     // Add a file
     const file = new File(["dummy content"], "receipt-test.jpg", { type: "image/jpeg" });
@@ -89,17 +95,23 @@ describe("UploadStagingQueue H03 and H10 behaviors", () => {
 
 describe("ReceiptInboxScreen H06 navigation and pagination", () => {
   it("navigates to /transactions when opening a POSTED receipt (H06)", () => {
-    const postedReceipt = {
+    const postedReceipt: ReceiptSummary = {
       id: "rcpt-posted-1",
       status: "POSTED",
-      receiptStatus: "POSTED",
+      version: 1,
+      totalAmount: null,
+      currency: null,
+      transactionDate: null,
+      thumbnailUrl: null,
+      availableActions: [],
+      updatedAt: "2026-09-10T10:00:00Z",
       fileName: "posted-receipt.jpg",
       merchantName: "Coffee House",
       transactionId: "tx-coffee-999",
       createdAt: "2026-09-10T10:00:00Z",
     };
 
-    render(<ReceiptInboxScreen initialReceipts={[postedReceipt]} />);
+    renderLocalized(<ReceiptInboxScreen initialReceipts={[postedReceipt]} />);
 
     const postedTab = screen.getByRole("button", { name: /Đã ghi/i });
     fireEvent.click(postedTab);
@@ -111,16 +123,23 @@ describe("ReceiptInboxScreen H06 navigation and pagination", () => {
   });
 
   it("navigates to /tools/receipt-ocr/[id] when opening a REVIEW_READY receipt", () => {
-    const reviewReceipt = {
+    const reviewReceipt: ReceiptSummary = {
       id: "rcpt-review-1",
       status: "REVIEW_READY",
-      receiptStatus: "REVIEW_READY",
+      version: 1,
+      totalAmount: null,
+      currency: null,
+      transactionDate: null,
+      thumbnailUrl: null,
+      availableActions: [],
+      updatedAt: "2026-09-10T10:00:00Z",
       fileName: "review-receipt.jpg",
       merchantName: "Supermarket",
+      transactionId: null,
       createdAt: "2026-09-10T10:00:00Z",
     };
 
-    render(<ReceiptInboxScreen initialReceipts={[reviewReceipt]} />);
+    renderLocalized(<ReceiptInboxScreen initialReceipts={[reviewReceipt]} />);
 
     const openBtn = screen.getByRole("button", { name: "Kiểm tra ngay" });
     fireEvent.click(openBtn);

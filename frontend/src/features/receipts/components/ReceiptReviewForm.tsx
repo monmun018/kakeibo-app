@@ -1,8 +1,18 @@
 "use client";
 
-import React, { useState, useRef, useImperativeHandle, forwardRef, useCallback, useSyncExternalStore } from "react";
+import React, {
+  useState,
+  useRef,
+  useImperativeHandle,
+  forwardRef,
+  useCallback,
+  useSyncExternalStore,
+} from "react";
 import type { ReceiptDraft, ReceiptSnapshot, ReceiptDraftItem } from "../model";
 import { useReceiptAutosave, AutosaveStatus } from "../hooks/useReceiptAutosave";
+import { Button } from "../../../components/ui/button";
+import { TextField, SelectField } from "../../../components/ui/field";
+import { presentApiError } from "../../../lib/api-error";
 import { useOptionalI18n } from "../../../components/i18n-provider";
 
 export interface AccountOption {
@@ -26,6 +36,7 @@ export interface ReceiptReviewFormProps {
   onConfirm: (snapshot: ReceiptSnapshot, version: number) => Promise<void>;
   onDefer?: () => void;
   onFocusField?: (fieldPath: string) => void;
+  onShowEvidence?: (fieldPath: string) => void;
   activeField?: string | null;
 }
 
@@ -36,16 +47,7 @@ export interface ReceiptReviewFormHandle {
 
 export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptReviewFormProps>(
   function ReceiptReviewForm(
-    {
-      draft,
-      accounts,
-      categories,
-      onSaveDraft,
-      onConfirm,
-      onDefer,
-      onFocusField,
-      activeField,
-    },
+    { draft, accounts, categories, onSaveDraft, onConfirm, onDefer, onFocusField, onShowEvidence },
     ref,
   ) {
     const { t } = useOptionalI18n();
@@ -124,7 +126,11 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
       },
       [draft, status, resetVersion],
     );
-    useSyncExternalStore(subscribeDraftSync, () => null, () => null);
+    useSyncExternalStore(
+      subscribeDraftSync,
+      () => null,
+      () => null,
+    );
 
     // Protect against accidental window closing/reload when unsaved edits exist (H02)
     const subscribeBeforeUnload = useCallback(
@@ -141,7 +147,11 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
       },
       [status],
     );
-    useSyncExternalStore(subscribeBeforeUnload, () => null, () => null);
+    useSyncExternalStore(
+      subscribeBeforeUnload,
+      () => null,
+      () => null,
+    );
 
     const handleAcceptRemote = () => {
       if (!remoteConflictDraft) return;
@@ -220,42 +230,42 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         setShowDiscardConfirm(false);
 
         if (status === "SAVING") {
-          setConfirmError("Đang lưu thay đổi, vui lòng đợi trong giây lát...");
+          setConfirmError(t("receiptOcr.review.saving"));
           return;
         }
 
         if (status === "ERROR") {
-          setConfirmError("Không thể ghi sổ khi chưa lưu được dữ liệu nháp mới nhất. Vui lòng thử lại.");
+          setConfirmError(t("receiptOcr.review.saveBeforePost"));
           return;
         }
 
         if (hasInvalidInputRef.current) {
-          setConfirmError("Dữ liệu không hợp lệ. Vui lòng kiểm tra lại số tiền.");
+          setConfirmError(t("receiptOcr.review.invalid"));
           return;
         }
 
         if (status === "CONFLICT" || remoteConflictDraft) {
-          setConfirmError("Có xung đột dữ liệu. Vui lòng giải quyết trước khi ghi sổ.");
+          setConfirmError(t("receiptOcr.review.resolveConflict"));
           return;
         }
 
         if (!currency || !currency.trim()) {
-          setConfirmError("Vui lòng chọn loại tiền tệ");
+          setConfirmError(t("receiptOcr.review.selectCurrency"));
           return;
         }
 
         if (!accountId || !accountId.trim()) {
-          setConfirmError("Vui lòng chọn tài khoản chi trả");
+          setConfirmError(t("receiptOcr.detail.errors.selectAccount"));
           return;
         }
 
         if (!transactionDate || !transactionDate.trim()) {
-          setConfirmError("Vui lòng chọn ngày mua");
+          setConfirmError(t("receiptOcr.review.selectDate"));
           return;
         }
 
         if (!totalAmount || !totalAmount.trim() || isNaN(Number(totalAmount)) || Number(totalAmount) <= 0) {
-          setConfirmError("Vui lòng nhập tổng số tiền hợp lệ (> 0)");
+          setConfirmError(t("receiptOcr.review.selectTotal"));
           return;
         }
 
@@ -275,8 +285,9 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
 
         await onConfirm(snapshot, latestVersion ?? version);
         isDirtyRef.current = false;
-      } catch (err: any) {
-        setConfirmError(err?.message || "Không thể xác nhận giao dịch");
+      } catch (err: unknown) {
+        const failure = presentApiError(err, t);
+        setConfirmError(failure.code ? failure.description : t("receiptOcr.detail.errors.confirmDraft"));
       } finally {
         setIsSubmitting(false);
       }
@@ -291,10 +302,8 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
         await flush();
         isDirtyRef.current = false;
         onDefer?.();
-      } catch (err: any) {
-        setConfirmError(
-          `Không thể lưu bản nháp trước khi rời đi: ${err?.message || "Lỗi lưu"}. Bạn có thể thử lại hoặc chọn bỏ thay đổi.`,
-        );
+      } catch {
+        setConfirmError(t("receiptOcr.review.saveBeforeLeave"));
         setShowDiscardConfirm(true);
       } finally {
         setIsSubmitting(false);
@@ -313,7 +322,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           return true;
         }
         if (hasInvalidInputRef.current) {
-          setConfirmError("Dữ liệu nhập chưa hợp lệ, vui lòng kiểm tra lại trước khi rời đi.");
+          setConfirmError(t("receiptOcr.review.invalid"));
           setShowDiscardConfirm(true);
           return false;
         }
@@ -324,389 +333,445 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           await flush();
           isDirtyRef.current = false;
           return true;
-        } catch (err: any) {
-          setConfirmError(
-            `Không thể lưu bản nháp trước khi rời đi: ${err?.message || "Lỗi lưu"}. Bạn có thể thử lại hoặc chọn bỏ thay đổi.`,
-          );
+        } catch {
+          setConfirmError(t("receiptOcr.review.saveBeforeLeave"));
           setShowDiscardConfirm(true);
           return false;
         } finally {
           setIsSubmitting(false);
         }
       },
-      isDirty: () => isDirtyRef.current || status === "DIRTY" || status === "SAVING" || hasInvalidInputRef.current,
+      isDirty: () =>
+        isDirtyRef.current || status === "DIRTY" || status === "SAVING" || hasInvalidInputRef.current,
     }));
 
     const getStatusBadge = (s: AutosaveStatus) => {
-    switch (s) {
-      case "SAVING":
-        return <span className="text-xs text-[var(--color-text-muted)] animate-pulse">Đang lưu...</span>;
-      case "SAVED":
-        return <span className="text-xs text-[var(--color-text-secondary)]">Đã lưu</span>;
-      case "DIRTY":
-        return <span className="text-xs text-[var(--color-text-muted)]">Chưa lưu</span>;
-      case "CONFLICT":
-        return <span className="text-xs text-amber-600 font-medium">Xung đột dữ liệu</span>;
-      case "ERROR":
-        return <span className="text-xs text-red-600 font-medium">Lỗi lưu</span>;
-    }
-  };
+      switch (s) {
+        case "SAVING":
+          return (
+            <span className="text-xs text-[var(--color-text-muted)] animate-pulse">
+              {t("receiptOcr.review.saving")}
+            </span>
+          );
+        case "SAVED":
+          return (
+            <span className="text-xs text-[var(--color-text-secondary)]">{t("receiptOcr.review.saved")}</span>
+          );
+        case "DIRTY":
+          return (
+            <span className="text-xs text-[var(--color-text-muted)]">{t("receiptOcr.review.unsaved")}</span>
+          );
+        case "CONFLICT":
+          return (
+            <span className="text-xs text-amber-600 font-medium">{t("receiptOcr.review.conflict")}</span>
+          );
+        case "ERROR":
+          return (
+            <span className="text-xs text-red-600 font-medium">{t("receiptOcr.review.saveFailed")}</span>
+          );
+      }
+    };
 
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border-subtle)]">
-        <div>
-          <h2 className="text-lg font-bold text-[var(--color-text-primary)]">Kiểm tra thông tin</h2>
-          <p className="text-xs text-[var(--color-text-muted)]">Chỉnh sửa và xác nhận chi tiêu vào sổ</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {getStatusBadge(status)}
-        </div>
-      </div>
-
-      {remoteConflictDraft && (
-        <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 space-y-2">
-          <p className="font-semibold">
-            Hóa đơn đã được cập nhật ở nơi khác (phiên bản {remoteConflictDraft.version}).
-          </p>
-          <p>Dữ liệu trên máy chủ đã thay đổi. Bạn có muốn tải lại dữ liệu mới hay giữ chỉnh sửa hiện tại?</p>
-          <div className="flex items-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleAcceptRemote}
-              disabled={isSubmitting}
-              className="px-2.5 py-1 rounded bg-amber-600 text-white font-medium hover:bg-amber-700 transition-colors disabled:opacity-50"
-            >
-              Tải lại dữ liệu mới
-            </button>
-            <button
-              type="button"
-              onClick={handleDismissRemote}
-              disabled={isSubmitting}
-              className="px-2.5 py-1 rounded border border-amber-300 text-amber-800 font-medium hover:bg-amber-500/20 transition-colors disabled:opacity-50"
-            >
-              Giữ chỉnh sửa của tôi
-            </button>
+    return (
+      <div className="receipt-review-form space-y-5">
+        <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border-subtle)]">
+          <div>
+            <h2 className="text-lg font-bold text-[var(--color-text-primary)]">
+              {t("receiptOcr.review.title")}
+            </h2>
           </div>
+          <div className="flex items-center gap-2">{getStatusBadge(status)}</div>
         </div>
-      )}
 
-      {errorMessage && (
-        <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700">
-          {errorMessage}
-        </div>
-      )}
-
-      {confirmError && (
-        <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-600 space-y-2">
-          <p>{confirmError}</p>
-          {showDiscardConfirm && (
-            <div className="flex items-center gap-2 pt-1">
-              <button
+        {remoteConflictDraft && (
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 space-y-2">
+            <p>{t("receiptOcr.review.conflictMessage")}</p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button
                 type="button"
-                onClick={handleDeferClick}
+                onClick={handleAcceptRemote}
                 disabled={isSubmitting}
-                className="px-2.5 py-1 rounded bg-red-600 text-white font-medium hover:bg-red-700 transition-colors disabled:opacity-50"
+                variant="secondary"
+                size="sm"
+                className="max-w-full !whitespace-normal"
               >
-                Thử lưu lại
-              </button>
-              <button
+                {t("receiptOcr.review.reload")}
+              </Button>
+              <Button
                 type="button"
-                onClick={handleDiscardAndLeave}
+                onClick={handleDismissRemote}
                 disabled={isSubmitting}
-                className="px-2.5 py-1 rounded border border-red-300 text-red-700 font-medium hover:bg-red-500/20 transition-colors disabled:opacity-50"
+                variant="secondary"
+                size="sm"
+                className="max-w-full !whitespace-normal"
               >
-                Bỏ thay đổi và rời đi
-              </button>
+                {t("receiptOcr.review.keep")}
+              </Button>
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
 
-      {draft.validationWarnings && draft.validationWarnings.length > 0 && (() => {
-        // Categorize warnings into known codes and remainder
-        const hasUnsupportedLocale = draft.validationWarnings.some(
-          (w) => w === "UNSUPPORTED_LOCALE" || w.includes("UNSUPPORTED_LOCALE"),
-        );
-        const hasNeedsReview = draft.validationWarnings.some(
-          (w) => w === "NEEDS_REVIEW" || w.includes("NEEDS_REVIEW"),
-        );
-        const hasMultiPage = draft.validationWarnings.some(
-          (w) => w === "MULTI_PAGE_UNSUPPORTED" || w.includes("MULTI_PAGE_UNSUPPORTED"),
-        );
-        const isRecognized = (w: string) =>
-          w === "UNSUPPORTED_LOCALE" ||
-          w.includes("UNSUPPORTED_LOCALE") ||
-          w === "NEEDS_REVIEW" ||
-          w.includes("NEEDS_REVIEW") ||
-          w === "MULTI_PAGE_UNSUPPORTED" ||
-          w.includes("MULTI_PAGE_UNSUPPORTED");
-        const remainingWarnings = draft.validationWarnings.filter((w) => !isRecognized(w));
-        return (
-          <div className="space-y-2">
-            {/* UNSUPPORTED_LOCALE: distinct amber banner — no retry button */}
-            {hasUnsupportedLocale && (
-              <div className="p-3 rounded-lg bg-amber-100 border border-amber-200 text-xs text-amber-800">
-                <span className="font-semibold">
-                  {t("receiptOcr.warnings.UNSUPPORTED_LOCALE")}
-                </span>
-              </div>
-            )}
-            {/* NEEDS_REVIEW: amber notice */}
-            {hasNeedsReview && (
-              <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800">
-                {t("receiptOcr.warnings.NEEDS_REVIEW")}
-              </div>
-            )}
-            {/* MULTI_PAGE_UNSUPPORTED: muted notice */}
-            {hasMultiPage && (
-              <div className="p-3 rounded-lg bg-[var(--color-surface-subtle)] border border-[var(--color-border-subtle)] text-xs text-[var(--color-text-muted)]">
-                {t("receiptOcr.warnings.MULTI_PAGE_UNSUPPORTED")}
-              </div>
-            )}
-            {/* Remaining unrecognised warnings */}
-            {remainingWarnings.length > 0 && (
-              <div className="p-3 rounded-lg bg-[var(--color-surface-subtle)] border border-[var(--color-border-subtle)] text-xs text-[var(--color-text-muted)] space-y-1">
-                <span className="font-semibold text-[var(--color-text-secondary)]">
-                  {t("receiptOcr.warnings.reviewNotice") || "Lưu ý kiểm tra:"}
-                </span>
-                <ul className="list-disc list-inside space-y-0.5">
-                  {remainingWarnings.map((w, i) => (
-                    <li key={i}>{w}</li>
-                  ))}
-                </ul>
+        {errorMessage && (
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700">
+            {errorMessage}
+          </div>
+        )}
+
+        {confirmError && (
+          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-600 space-y-2">
+            <p>{confirmError}</p>
+            {showDiscardConfirm && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  type="button"
+                  onClick={handleDeferClick}
+                  disabled={isSubmitting}
+                  variant="secondary"
+                  size="sm"
+                  className="max-w-full !whitespace-normal"
+                >
+                  {t("receiptOcr.review.retrySave")}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleDiscardAndLeave}
+                  disabled={isSubmitting}
+                  variant="secondary"
+                  size="sm"
+                  className="max-w-full !whitespace-normal"
+                >
+                  {t("receiptOcr.review.discardLeave")}
+                </Button>
               </div>
             )}
           </div>
-        );
-      })()}
+        )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Merchant Name */}
-        <div className="sm:col-span-2">
-          <div className="flex items-center justify-between mb-1">
-            <label className="text-sm font-medium text-[var(--color-text-primary)]">
-              Cửa hàng / Người bán
-            </label>
-            <button
-              type="button"
-              onClick={() => onFocusField?.("merchantName")}
+        {draft.validationWarnings &&
+          draft.validationWarnings.length > 0 &&
+          (() => {
+            // Categorize warnings into known codes and remainder
+            const hasUnsupportedLocale = draft.validationWarnings.some(
+              (w) => w === "UNSUPPORTED_LOCALE" || w.includes("UNSUPPORTED_LOCALE"),
+            );
+            const hasNeedsReview = draft.validationWarnings.some(
+              (w) => w === "NEEDS_REVIEW" || w.includes("NEEDS_REVIEW"),
+            );
+            const hasMultiPage = draft.validationWarnings.some(
+              (w) => w === "MULTI_PAGE_UNSUPPORTED" || w.includes("MULTI_PAGE_UNSUPPORTED"),
+            );
+            const isRecognized = (w: string) =>
+              w === "UNSUPPORTED_LOCALE" ||
+              w.includes("UNSUPPORTED_LOCALE") ||
+              w === "NEEDS_REVIEW" ||
+              w.includes("NEEDS_REVIEW") ||
+              w === "MULTI_PAGE_UNSUPPORTED" ||
+              w.includes("MULTI_PAGE_UNSUPPORTED");
+            const remainingWarnings = draft.validationWarnings.filter((w) => !isRecognized(w));
+            return (
+              <div className="space-y-2">
+                {/* UNSUPPORTED_LOCALE: distinct amber banner — no retry button */}
+                {hasUnsupportedLocale && (
+                  <div className="p-3 rounded-lg bg-amber-100 border border-amber-200 text-xs text-amber-800">
+                    <span className="font-semibold">{t("receiptOcr.warnings.UNSUPPORTED_LOCALE")}</span>
+                  </div>
+                )}
+                {/* NEEDS_REVIEW: amber notice */}
+                {hasNeedsReview && (
+                  <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800">
+                    {t("receiptOcr.warnings.NEEDS_REVIEW")}
+                  </div>
+                )}
+                {/* MULTI_PAGE_UNSUPPORTED: muted notice */}
+                {hasMultiPage && (
+                  <div className="p-3 rounded-lg bg-[var(--color-surface-subtle)] border border-[var(--color-border-subtle)] text-xs text-[var(--color-text-muted)]">
+                    {t("receiptOcr.warnings.MULTI_PAGE_UNSUPPORTED")}
+                  </div>
+                )}
+                {/* Remaining unrecognised warnings */}
+                {remainingWarnings.length > 0 && (
+                  <div className="p-3 rounded-lg bg-[var(--color-surface-subtle)] border border-[var(--color-border-subtle)] text-xs text-[var(--color-text-muted)] space-y-1">
+                    <span className="font-semibold text-[var(--color-text-secondary)]">
+                      {t("receiptOcr.warnings.reviewNotice")}
+                    </span>
+                    <ul className="list-disc list-inside space-y-0.5">
+                      {remainingWarnings.map((w, i) => (
+                        <li key={i}>{w}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+        <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* Merchant Name */}
+          <div className="sm:col-span-2">
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="field-merchantName"
+                className="text-sm font-medium text-[var(--color-text-primary)]"
+              >
+                {t("receiptOcr.detail.fields.merchant")}
+              </label>
+              {onShowEvidence && draft.evidence?.some((item) => item.fieldPath === "merchantName") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={isSubmitting}
+                  className="min-h-11 lg:min-h-9"
+                  onClick={() => onShowEvidence("merchantName")}
+                >
+                  {t("receiptOcr.review.evidence")}
+                </Button>
+              )}
+            </div>
+            <TextField
+              id="field-merchantName"
+              type="text"
+              value={merchantName}
               disabled={isSubmitting}
-              className="text-xs text-[var(--color-primary)] hover:underline disabled:opacity-50"
-            >
-              Xem trên ảnh
-            </button>
+              onChange={(e) => handleFieldChange("merchantName", e.target.value)}
+              onFocus={() => onFocusField?.("merchantName")}
+              placeholder={t("receiptOcr.review.merchant")}
+              controlClassName="min-w-0 text-base"
+            />
           </div>
-          <input
-            id="field-merchantName"
-            type="text"
-            value={merchantName}
-            disabled={isSubmitting}
-            onChange={(e) => handleFieldChange("merchantName", e.target.value)}
-            onFocus={() => onFocusField?.("merchantName")}
-            placeholder="Tên cửa hàng hoặc nhà cung cấp"
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
-          />
-        </div>
 
-        {/* Total Amount */}
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label htmlFor="field-totalAmount" className="text-sm font-medium text-[var(--color-text-primary)]">
-              Tổng tiền *
-            </label>
-            <button
-              type="button"
-              onClick={() => onFocusField?.("totalAmount")}
+          {/* Total Amount */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="field-totalAmount"
+                className="text-sm font-medium text-[var(--color-text-primary)]"
+              >
+                {t("receiptOcr.detail.fields.total")}
+              </label>
+              {onShowEvidence && draft.evidence?.some((item) => item.fieldPath === "totalAmount") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={isSubmitting}
+                  className="min-h-11 lg:min-h-9"
+                  onClick={() => onShowEvidence("totalAmount")}
+                >
+                  {t("receiptOcr.review.evidence")}
+                </Button>
+              )}
+            </div>
+            <TextField
+              id="field-totalAmount"
+              inputMode="decimal"
+              type="text"
+              value={totalAmount}
               disabled={isSubmitting}
-              className="text-xs text-[var(--color-primary)] hover:underline disabled:opacity-50"
-            >
-              Xem trên ảnh
-            </button>
+              onChange={(e) => handleFieldChange("totalAmount", e.target.value)}
+              onFocus={() => onFocusField?.("totalAmount")}
+              placeholder="0"
+              controlClassName="min-w-0 text-base"
+            />
           </div>
-          <input
-            id="field-totalAmount"
-            type="text"
-            value={totalAmount}
-            disabled={isSubmitting}
-            onChange={(e) => handleFieldChange("totalAmount", e.target.value)}
-            onFocus={() => onFocusField?.("totalAmount")}
-            placeholder="0"
-            className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
-          />
-        </div>
 
-        {/* Currency */}
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label htmlFor="field-currency" className="text-sm font-medium text-[var(--color-text-primary)]">
-              Tiền tệ *
-            </label>
-          </div>
-          <select
-            id="field-currency"
-            value={currency}
-            disabled={isSubmitting}
-            onChange={(e) => handleFieldChange("currency", e.target.value)}
-            onFocus={() => onFocusField?.("currency")}
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <option value="">-- Chọn tiền tệ --</option>
-            <option value="JPY">JPY (¥)</option>
-            <option value="VND">VND (₫)</option>
-            <option value="USD">USD ($)</option>
-          </select>
-          {/* Currency provenance note: shown when JPY is set but no evidence item covers the currency field */}
-          {currency === "JPY" &&
-            !draft.evidence?.some((ev) => ev.fieldPath === "currency") && (
+          {/* Currency */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="field-currency"
+                className="text-sm font-medium text-[var(--color-text-primary)]"
+              >
+                {t("receiptOcr.detail.fields.currency")}
+              </label>
+            </div>
+            <SelectField
+              id="field-currency"
+              value={currency}
+              disabled={isSubmitting}
+              onChange={(e) => handleFieldChange("currency", e.target.value)}
+              onFocus={() => onFocusField?.("currency")}
+              controlClassName="min-w-0 text-base"
+            >
+              <option value="">{t("receiptOcr.review.selectCurrency")}</option>
+              <option value="JPY">JPY (¥)</option>
+              <option value="VND">VND (₫)</option>
+              <option value="USD">USD ($)</option>
+            </SelectField>
+            {/* Currency provenance note: shown when JPY is set but no evidence item covers the currency field */}
+            {currency === "JPY" && !draft.evidence?.some((ev) => ev.fieldPath === "currency") && (
               <p className="mt-1 text-xs text-[var(--color-text-muted)]">
                 {t("receiptOcr.warnings.currencyDefaulted")}
               </p>
             )}
-        </div>
-
-        {/* Transaction Date */}
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label htmlFor="field-transactionDate" className="text-sm font-medium text-[var(--color-text-primary)]">
-              Ngày mua *
-            </label>
-            <button
-              type="button"
-              onClick={() => onFocusField?.("transactionDate")}
-              disabled={isSubmitting}
-              className="text-xs text-[var(--color-primary)] hover:underline disabled:opacity-50"
-            >
-              Xem trên ảnh
-            </button>
           </div>
-          <input
-            id="field-transactionDate"
-            type="date"
-            value={transactionDate}
-            disabled={isSubmitting}
-            onChange={(e) => handleFieldChange("transactionDate", e.target.value)}
-            onFocus={() => onFocusField?.("transactionDate")}
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
-          />
+
+          {/* Transaction Date */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="field-transactionDate"
+                className="text-sm font-medium text-[var(--color-text-primary)]"
+              >
+                {t("receiptOcr.detail.fields.date")}
+              </label>
+              {onShowEvidence && draft.evidence?.some((item) => item.fieldPath === "transactionDate") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={isSubmitting}
+                  className="min-h-11 lg:min-h-9"
+                  onClick={() => onShowEvidence("transactionDate")}
+                >
+                  {t("receiptOcr.review.evidence")}
+                </Button>
+              )}
+            </div>
+            <TextField
+              id="field-transactionDate"
+              type="date"
+              value={transactionDate}
+              disabled={isSubmitting}
+              onChange={(e) => handleFieldChange("transactionDate", e.target.value)}
+              onFocus={() => onFocusField?.("transactionDate")}
+              controlClassName="min-w-0 text-base"
+            />
+          </div>
+
+          {/* Account Selection */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="field-accountId"
+                className="text-sm font-medium text-[var(--color-text-primary)]"
+              >
+                {t("receiptOcr.detail.confirm.account")}
+              </label>
+              {recentAccount?.id === accountId && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)] border border-[var(--color-border-subtle)]">
+                  {t("receiptOcr.review.recent")}
+                </span>
+              )}
+            </div>
+            <SelectField
+              id="field-accountId"
+              value={accountId}
+              disabled={isSubmitting}
+              onChange={(e) => handleFieldChange("accountId", e.target.value)}
+              controlClassName="min-w-0 text-base"
+            >
+              <option value="">{t("receiptOcr.detail.confirm.selectAccount")}</option>
+              {accounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  {acc.name} ({acc.currency})
+                </option>
+              ))}
+            </SelectField>
+          </div>
+
+          {/* Category Selection */}
+          <div className="sm:col-span-2">
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="field-categoryId"
+                className="text-sm font-medium text-[var(--color-text-primary)]"
+              >
+                {t("receiptOcr.detail.fields.category")}
+              </label>
+            </div>
+            <SelectField
+              id="field-categoryId"
+              value={categoryId}
+              disabled={isSubmitting}
+              onChange={(e) => handleFieldChange("categoryId", e.target.value)}
+              controlClassName="min-w-0 text-base"
+            >
+              <option value="">{t("receiptOcr.review.selectCategory")}</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+
+          {/* Note */}
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="field-note"
+              className="block text-sm font-medium text-[var(--color-text-primary)] mb-1"
+            >
+              {t("receiptOcr.review.note")}
+            </label>
+            <TextField
+              id="field-note"
+              type="text"
+              value={note}
+              disabled={isSubmitting}
+              onChange={(e) => handleFieldChange("note", e.target.value)}
+              placeholder={t("receiptOcr.review.noteHint")}
+              controlClassName="min-w-0 text-base"
+            />
+          </div>
         </div>
 
-        {/* Account Selection */}
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label htmlFor="field-accountId" className="text-sm font-medium text-[var(--color-text-primary)]">
-              Tài khoản chi trả *
-            </label>
-            {recentAccount?.id === accountId && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)] border border-[var(--color-border-subtle)]">
-                Dùng gần đây
-              </span>
+        {/* Items accordion */}
+        {items.length > 0 && (
+          <div className="border border-[var(--color-border-subtle)] rounded-lg overflow-hidden">
+            <Button
+              type="button"
+              onClick={() => setShowItems(!showItems)}
+              variant="secondary"
+              size="sm"
+              className="max-w-full !whitespace-normal"
+            >
+              <span>{t("receiptOcr.review.items", { count: items.length })}</span>
+              <span>{showItems ? "▲" : "▼"}</span>
+            </Button>
+            {showItems && (
+              <div className="p-3 divide-y divide-[var(--color-border-subtle)] space-y-2">
+                {items.map((it, idx) => (
+                  <div key={idx} className="pt-2 first:pt-0 flex items-center justify-between text-xs">
+                    <div className="truncate mr-2">
+                      <span className="font-medium text-[var(--color-text-primary)]">{it.label}</span>
+                      {it.quantity && (
+                        <span className="text-[var(--color-text-muted)] ml-1.5">x{it.quantity}</span>
+                      )}
+                    </div>
+                    <span className="font-mono text-[var(--color-text-primary)]">
+                      {it.amount} {currency}
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
-          <select
-            id="field-accountId"
-            value={accountId}
-            disabled={isSubmitting}
-            onChange={(e) => handleFieldChange("accountId", e.target.value)}
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <option value="">Chọn tài khoản</option>
-            {accounts.map((acc) => (
-              <option key={acc.id} value={acc.id}>
-                {acc.name} ({acc.currency})
-              </option>
-            ))}
-          </select>
-        </div>
+        )}
 
-        {/* Category Selection */}
-        <div className="sm:col-span-2">
-          <div className="flex items-center justify-between mb-1">
-            <label htmlFor="field-categoryId" className="text-sm font-medium text-[var(--color-text-primary)]">
-              Danh mục chi tiêu
-            </label>
-          </div>
-          <select
-            id="field-categoryId"
-            value={categoryId}
-            disabled={isSubmitting}
-            onChange={(e) => handleFieldChange("categoryId", e.target.value)}
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <option value="">Chọn danh mục</option>
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Note */}
-        <div className="sm:col-span-2">
-          <label htmlFor="field-note" className="block text-sm font-medium text-[var(--color-text-primary)] mb-1">
-            Ghi chú
-          </label>
-          <input
-            id="field-note"
-            type="text"
-            value={note}
-            disabled={isSubmitting}
-            onChange={(e) => handleFieldChange("note", e.target.value)}
-            placeholder="Thêm ghi chú giao dịch"
-            className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-primary)] disabled:opacity-60 disabled:cursor-not-allowed"
-          />
-        </div>
-      </div>
-
-      {/* Items accordion */}
-      {items.length > 0 && (
-        <div className="border border-[var(--color-border-subtle)] rounded-lg overflow-hidden">
-          <button
+        {/* Action buttons */}
+        <div className="receipt-review-actions flex flex-wrap items-center justify-end gap-2 border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] py-3 lg:pb-0">
+          <Button
             type="button"
-            onClick={() => setShowItems(!showItems)}
-            className="w-full flex items-center justify-between p-3 bg-[var(--color-surface-subtle)] text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] transition-colors min-h-[44px]"
+            onClick={handleDeferClick}
+            disabled={isSubmitting}
+            variant="secondary"
+            size="lg"
           >
-            <span>Hàng hóa & dịch vụ ({items.length} mục)</span>
-            <span>{showItems ? "▲" : "▼"}</span>
-          </button>
-          {showItems && (
-            <div className="p-3 divide-y divide-[var(--color-border-subtle)] space-y-2">
-              {items.map((it, idx) => (
-                <div key={idx} className="pt-2 first:pt-0 flex items-center justify-between text-xs">
-                  <div className="truncate mr-2">
-                    <span className="font-medium text-[var(--color-text-primary)]">{it.label}</span>
-                    {it.quantity && <span className="text-[var(--color-text-muted)] ml-1.5">x{it.quantity}</span>}
-                  </div>
-                  <span className="font-mono text-[var(--color-text-primary)]">
-                    {it.amount} {currency}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
+            {t("receiptOcr.review.later")}
+          </Button>
+          <Button
+            type="button"
+            onClick={handleConfirmClick}
+            disabled={isSubmitting || !totalAmount || !transactionDate || !accountId || !currency}
+            size="lg"
+            loading={isSubmitting}
+            loadingLabel={t("receiptOcr.review.posting")}
+          >
+            {t("receiptOcr.review.post")}
+          </Button>
         </div>
-      )}
-
-      {/* Action buttons */}
-      <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--color-border-subtle)]">
-        <button
-          type="button"
-          onClick={handleDeferClick}
-          disabled={isSubmitting}
-          className="px-4 py-2 rounded-lg text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] border border-[var(--color-border-subtle)] transition-colors min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          Để sau
-        </button>
-        <button
-          type="button"
-          onClick={handleConfirmClick}
-          disabled={isSubmitting || !totalAmount || !transactionDate || !accountId || !currency}
-          className="px-5 py-2 rounded-lg text-sm font-semibold bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-contrast)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors min-h-[44px]"
-        >
-          {isSubmitting ? "Đang ghi..." : "Ghi chi tiêu và tiếp"}
-        </button>
       </div>
-    </div>
-  );
-});
+    );
+  },
+);

@@ -24,7 +24,7 @@ vi.mock("../components/i18n-provider", () => ({
           "nav.importAndOcr": "Công cụ",
           "nav.tools": "Tools",
           "nav.importStatement": "Import statement",
-          "nav.scanReceipt": "Scan receipt",
+          "nav.receiptOcr": "Receipts",
           "toolsPage.title": "Add financial data",
           "toolsPage.description": "Choose how you want to add records.",
           "toolsPage.importDescription": "Upload a statement and review every row before importing.",
@@ -37,7 +37,7 @@ vi.mock("../components/i18n-provider", () => ({
           "pdfImport.historyEmptyDescription": "After importing a statement, you can review it here.",
           "toolsPage.startImport": "Start import",
           "toolsPage.importHistory": "Import history",
-          "toolsPage.openScanner": "Open scanner",
+          "receiptOcr.list.open": "View receipts",
         }) as Record<string, string>
       )[key] || key,
   }),
@@ -102,14 +102,12 @@ describe("Import and OCR presentation", () => {
     };
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(JSON.stringify(history), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(history), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     try {
@@ -146,12 +144,12 @@ describe("Import and OCR presentation", () => {
     );
     expect(screen.getByRole("heading", { name: "Công cụ" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Import statement" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Scan receipt" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Receipts" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Start import" })).toHaveAttribute(
       "href",
       "/tools/import-pdf/start",
     );
-    expect(screen.getByRole("link", { name: "Open scanner" })).toHaveAttribute("href", "/tools/receipt-ocr");
+    expect(screen.getByRole("link", { name: "View receipts" })).toHaveAttribute("href", "/tools/receipt-ocr");
   });
 
   it("keeps email import under Tools without adding a high-level navigation item", () => {
