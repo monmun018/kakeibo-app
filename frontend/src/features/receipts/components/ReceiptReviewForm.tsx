@@ -4,7 +4,6 @@ import { CircleAlert, ScanSearch } from "lucide-react";
 
 import React, {
   useState,
-  useId,
   useRef,
   useImperativeHandle,
   forwardRef,
@@ -19,42 +18,13 @@ import { TextField, SelectField } from "../../../components/ui/field";
 import { presentApiError } from "../../../lib/api-error";
 import { useOptionalI18n } from "../../../components/i18n-provider";
 
-function FieldErrorInfo({ message, align = "start" }: { message?: string; align?: "start" | "end" }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  if (!message) return null;
-  return (
-    <span
-      className="relative inline-flex shrink-0"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-    >
-      <button
-        type="button"
-        className="inline-flex size-11 items-center justify-center rounded-xl text-[var(--color-error-700)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[rgba(233,103,103,0.2)] lg:size-9"
-        aria-label={message}
-        aria-describedby={open ? id : undefined}
-        aria-expanded={open}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onClick={() => setOpen(true)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") setOpen(false);
-        }}
-      >
-        <CircleAlert aria-hidden="true" className="size-4" />
-      </button>
-      {open && (
-        <span
-          id={id}
-          role="tooltip"
-          className={`absolute top-full z-30 w-max max-w-[min(15rem,70vw)] rounded-lg border border-[var(--color-error-200)] bg-[var(--color-surface-default)] px-3 py-2 text-xs font-medium text-[var(--color-error-800)] shadow-lg ${align === "end" ? "right-0" : "left-0"}`}
-        >
-          {message}
-        </span>
-      )}
+function inlineFieldError(message: string | undefined) {
+  return message ? (
+    <span className="inline-flex items-start gap-1.5">
+      <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <span>{message}</span>
     </span>
-  );
+  ) : undefined;
 }
 
 export interface AccountOption {
@@ -598,7 +568,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           </div>
 
           {/* Transaction Date */}
-          <div className="@min-[28rem]:col-span-2">
+          <div className="min-w-0 @min-[28rem]:col-span-2">
             <div className="mb-1 flex min-h-11 min-w-0 items-center justify-start gap-2 lg:min-h-9">
               <label
                 htmlFor="field-transactionDate"
@@ -606,7 +576,6 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               >
                 {t("receiptOcr.detail.fields.date")}
               </label>
-              <FieldErrorInfo message={fieldErrors.transactionDate} />
               {onShowEvidence && draft.evidence?.some((item) => item.fieldPath === "transactionDate") && (
                 <Button
                   type="button"
@@ -624,10 +593,11 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </div>
             <TextField
               id="field-transactionDate"
-              error={fieldErrors.transactionDate}
-              errorClassName="sr-only"
+              error={inlineFieldError(fieldErrors.transactionDate)}
               aria-required="true"
               type="date"
+              wrapperClassName="min-w-0 max-w-full"
+              style={{ WebkitAppearance: "none", minWidth: 0, maxWidth: "100%" }}
               value={transactionDate}
               disabled={isSubmitting}
               onChange={(e) => handleFieldChange("transactionDate", e.target.value)}
@@ -645,7 +615,6 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               >
                 {t("receiptOcr.detail.fields.total")}
               </label>
-              <FieldErrorInfo message={fieldErrors.totalAmount} />
               {onShowEvidence && draft.evidence?.some((item) => item.fieldPath === "totalAmount") && (
                 <Button
                   type="button"
@@ -663,8 +632,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </div>
             <TextField
               id="field-totalAmount"
-              error={fieldErrors.totalAmount}
-              errorClassName="sr-only"
+              error={inlineFieldError(fieldErrors.totalAmount)}
               aria-required="true"
               inputMode="decimal"
               type="text"
@@ -686,12 +654,10 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               >
                 {t("receiptOcr.detail.fields.currency")}
               </label>
-              <FieldErrorInfo message={fieldErrors.currency} align="end" />
             </div>
             <SelectField
               id="field-currency"
-              error={fieldErrors.currency}
-              errorClassName="sr-only"
+              error={inlineFieldError(fieldErrors.currency)}
               aria-required="true"
               value={currency}
               disabled={isSubmitting}
@@ -715,7 +681,6 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               >
                 {t("receiptOcr.detail.confirm.account")}
               </label>
-              <FieldErrorInfo message={fieldErrors.accountId} align="end" />
               {recentAccount?.id === accountId && (
                 <span className="text-right text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)] border border-[var(--color-border-subtle)]">
                   {t("receiptOcr.review.recent")}
@@ -724,8 +689,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </div>
             <SelectField
               id="field-accountId"
-              error={fieldErrors.accountId}
-              errorClassName="sr-only"
+              error={inlineFieldError(fieldErrors.accountId)}
               aria-required="true"
               value={accountId}
               disabled={isSubmitting}

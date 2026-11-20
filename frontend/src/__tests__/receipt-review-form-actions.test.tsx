@@ -68,7 +68,7 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
         onConfirm={vi.fn()}
       />,
     );
-    const currency = screen.getByRole("combobox", { name: "Currency" });
+    const currency = document.getElementById("field-currency")!;
     const account = screen.getByRole("combobox", { name: "Account" });
     const date = screen.getByLabelText("Date");
     const total = screen.getByLabelText("Total");
@@ -78,18 +78,11 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
       expect(field).toHaveAttribute("aria-invalid", "true");
       expect(field.className).toContain("color-error-50");
     }
-    const errorButton = screen.getByRole("button", { name: "Select currency" });
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    fireEvent.mouseEnter(errorButton.parentElement!);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Select currency");
-    fireEvent.mouseLeave(errorButton.parentElement!);
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    fireEvent.focus(errorButton);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Select currency");
-    fireEvent.keyDown(errorButton, { key: "Escape" });
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-    fireEvent.click(errorButton);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Select currency");
+    const describedBy = currency.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const message = document.getElementById(describedBy!);
+    expect(message).toBeVisible();
+    expect(message).toHaveTextContent("Select currency");
     fireEvent.change(currency, { target: { value: "JPY" } });
     expect(currency).not.toHaveAttribute("aria-invalid", "true");
     expect(account).toHaveAttribute("aria-invalid", "true");
@@ -189,7 +182,8 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
 
     const submitBtn = screen.getByRole("button", { name: "Record expense" });
     fireEvent.click(submitBtn);
-    expect(screen.getByRole("button", { name: "Select currency" })).toBeInTheDocument();
+    const currency = document.getElementById("field-currency")!;
+    expect(document.getElementById(currency.getAttribute("aria-describedby")!)).toBeVisible();
     expect(onConfirm).not.toHaveBeenCalled();
   });
 

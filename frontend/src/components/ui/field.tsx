@@ -17,7 +17,6 @@ type FieldFrameProps = {
   wrapperClassName?: string;
   labelClassName?: string;
   helperClassName?: string;
-  errorClassName?: string;
   controlId?: string;
 };
 
@@ -60,7 +59,6 @@ function FieldFrame({
   wrapperClassName,
   labelClassName,
   helperClassName,
-  errorClassName,
   controlId,
   children,
 }: FieldFrameProps & { children: ReactNode }) {
@@ -83,7 +81,7 @@ function FieldFrame({
       {error ? (
         <span
           id={errorId(controlId!)}
-          className={cn("body-sm mt-2 block font-medium text-[var(--color-error-800)]", errorClassName)}
+          className="body-sm mt-2 block font-medium text-[var(--color-error-800)]"
         >
           {error}
         </span>
@@ -105,7 +103,6 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
     wrapperClassName,
     labelClassName,
     helperClassName,
-    errorClassName,
     controlClassName,
     id,
     className,
@@ -125,7 +122,6 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       wrapperClassName={wrapperClassName}
       labelClassName={labelClassName}
       helperClassName={helperClassName}
-      errorClassName={errorClassName}
       controlId={controlId}
     >
       <input
@@ -160,7 +156,6 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
     wrapperClassName,
     labelClassName,
     helperClassName,
-    errorClassName,
     controlClassName,
     id,
     className,
@@ -181,7 +176,6 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
       wrapperClassName={wrapperClassName}
       labelClassName={labelClassName}
       helperClassName={helperClassName}
-      errorClassName={errorClassName}
       controlId={controlId}
     >
       <select
@@ -219,7 +213,6 @@ export const TextareaField = forwardRef<HTMLTextAreaElement, TextareaFieldProps>
     wrapperClassName,
     labelClassName,
     helperClassName,
-    errorClassName,
     controlClassName,
     id,
     className,
@@ -239,7 +232,6 @@ export const TextareaField = forwardRef<HTMLTextAreaElement, TextareaFieldProps>
       wrapperClassName={wrapperClassName}
       labelClassName={labelClassName}
       helperClassName={helperClassName}
-      errorClassName={errorClassName}
       controlId={controlId}
     >
       <textarea
