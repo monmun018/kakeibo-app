@@ -178,6 +178,6 @@ describe("ReceiptReviewForm Edit Generation & Revision Tracking (C01)", () => {
     fireEvent.click(confirmBtn);
 
     expect(onConfirm).not.toHaveBeenCalled();
-    expect(screen.getByText(/Check the amount/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enter a total greater than zero." })).toBeInTheDocument();
   });
 });
