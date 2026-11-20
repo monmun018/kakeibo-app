@@ -57,6 +57,32 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
     expect(onFocusField).toHaveBeenCalledWith("merchantName", "VA");
   });
 
+  it("marks invalid required fields and clears each error after correction", () => {
+    const draft = { ...mockDraft, currency: null, accountId: null, transactionDate: null, totalAmount: null };
+    render(
+      <ReceiptReviewForm
+        draft={draft}
+        accounts={mockAccounts}
+        categories={mockCategories}
+        onSaveDraft={vi.fn().mockResolvedValue({ version: 2 })}
+        onConfirm={vi.fn()}
+      />,
+    );
+    const currency = screen.getByRole("combobox", { name: "Currency" });
+    const account = screen.getByRole("combobox", { name: "Account" });
+    const date = screen.getByLabelText("Date");
+    const total = screen.getByLabelText("Total");
+    expect(currency).not.toHaveAttribute("aria-invalid", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Record expense" }));
+    for (const field of [currency, account, date, total]) {
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(field.className).toContain("color-error-50");
+    }
+    fireEvent.change(currency, { target: { value: "JPY" } });
+    expect(currency).not.toHaveAttribute("aria-invalid", "true");
+    expect(account).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("freezes all inputs and submit buttons while confirmation is in-flight (R01)", async () => {
     let resolveConfirm: () => void;
     const confirmPromise = new Promise<void>((resolve) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { ScanLine } from "lucide-react";
+import { ScanSearch } from "lucide-react";
 
 import React, {
   useState,
@@ -65,6 +65,21 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     const [showItems, setShowItems] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [confirmError, setConfirmError] = useState<string | null>(null);
+    const [attemptedConfirm, setAttemptedConfirm] = useState(false);
+    const fieldErrors = {
+      currency: attemptedConfirm && !currency.trim() ? t("receiptOcr.review.selectCurrency") : undefined,
+      accountId:
+        attemptedConfirm && !accountId.trim() ? t("receiptOcr.detail.errors.selectAccount") : undefined,
+      transactionDate:
+        attemptedConfirm && !transactionDate.trim() ? t("receiptOcr.review.selectDate") : undefined,
+      totalAmount:
+        attemptedConfirm &&
+        (!totalAmount.trim() || !Number.isFinite(Number(totalAmount)) || Number(totalAmount) <= 0)
+          ? t("receiptOcr.review.selectTotal")
+          : undefined,
+    };
+    const invalidFieldClass =
+      "!border-[var(--color-error-400)] !bg-[var(--color-error-50)] focus:!border-[var(--color-error-600)] focus:!ring-[rgba(233,103,103,0.16)]";
     const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
     const isDirtyRef = useRef(false);
@@ -229,6 +244,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     };
 
     const handleConfirmClick = async () => {
+      setAttemptedConfirm(true);
       try {
         setIsSubmitting(true);
         setConfirmError(null);
@@ -539,7 +555,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                     title={t("receiptOcr.review.evidence")}
                     onClick={() => onShowEvidence("merchantName")}
                   >
-                    <ScanLine aria-hidden="true" className="size-4" />
+                    <ScanSearch aria-hidden="true" className="size-4" />
                   </Button>
                 )}
             </div>
@@ -575,19 +591,20 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                   title={t("receiptOcr.review.evidence")}
                   onClick={() => onShowEvidence("transactionDate")}
                 >
-                  <ScanLine aria-hidden="true" className="size-4" />
+                  <ScanSearch aria-hidden="true" className="size-4" />
                 </Button>
               )}
             </div>
             <TextField
               id="field-transactionDate"
+              error={fieldErrors.transactionDate}
               aria-required="true"
               type="date"
               value={transactionDate}
               disabled={isSubmitting}
               onChange={(e) => handleFieldChange("transactionDate", e.target.value)}
               onFocus={() => onFocusField?.("transactionDate")}
-              controlClassName="h-[50px] min-w-0 text-base"
+              controlClassName={`h-[50px] min-w-0 text-base ${fieldErrors.transactionDate ? invalidFieldClass : ""}`}
             />
           </div>
 
@@ -611,12 +628,13 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                   title={t("receiptOcr.review.evidence")}
                   onClick={() => onShowEvidence("totalAmount")}
                 >
-                  <ScanLine aria-hidden="true" className="size-4" />
+                  <ScanSearch aria-hidden="true" className="size-4" />
                 </Button>
               )}
             </div>
             <TextField
               id="field-totalAmount"
+              error={fieldErrors.totalAmount}
               aria-required="true"
               inputMode="decimal"
               type="text"
@@ -625,7 +643,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               onChange={(e) => handleFieldChange("totalAmount", e.target.value)}
               onFocus={() => onFocusField?.("totalAmount")}
               placeholder="0"
-              controlClassName="h-[50px] min-w-0 text-base"
+              controlClassName={`h-[50px] min-w-0 text-base ${fieldErrors.totalAmount ? invalidFieldClass : ""}`}
             />
           </div>
 
@@ -641,12 +659,13 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </div>
             <SelectField
               id="field-currency"
+              error={fieldErrors.currency}
               aria-required="true"
               value={currency}
               disabled={isSubmitting}
               onChange={(e) => handleFieldChange("currency", e.target.value)}
               onFocus={() => onFocusField?.("currency")}
-              controlClassName="h-[50px] min-w-0 text-base"
+              controlClassName={`h-[50px] min-w-0 text-base ${fieldErrors.currency ? invalidFieldClass : ""}`}
             >
               <option value="">{t("receiptOcr.review.selectCurrency")}</option>
               <option value="JPY">JPY (¥)</option>
@@ -672,11 +691,12 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
             </div>
             <SelectField
               id="field-accountId"
+              error={fieldErrors.accountId}
               aria-required="true"
               value={accountId}
               disabled={isSubmitting}
               onChange={(e) => handleFieldChange("accountId", e.target.value)}
-              controlClassName="h-[50px] min-w-0 text-base"
+              controlClassName={`h-[50px] min-w-0 text-base ${fieldErrors.accountId ? invalidFieldClass : ""}`}
             >
               <option value="">{t("receiptOcr.detail.confirm.selectAccount")}</option>
               {accounts.map((acc) => (
