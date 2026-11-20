@@ -25,6 +25,38 @@ describe("ReceiptReviewForm R01 and R02 behaviors", () => {
   const mockAccounts = [{ id: "acc-1", name: "Cash Wallet", currency: "JPY" }];
   const mockCategories = [{ id: "cat-1", name: "Food" }];
 
+  it("only offers merchant evidence when its text matches the current value", () => {
+    const onFocusField = vi.fn();
+    const onShowEvidence = vi.fn();
+    const draft = {
+      ...mockDraft,
+      evidence: [
+        {
+          id: "merchant-1",
+          fieldPath: "merchantName",
+          boundingBox: { xmin: 0, ymin: 0, xmax: 200, ymax: 200 },
+          extractedText: "7-Eleven",
+          confidenceScore: 0.9,
+        },
+      ],
+    };
+    render(
+      <ReceiptReviewForm
+        draft={draft}
+        accounts={mockAccounts}
+        categories={mockCategories}
+        onSaveDraft={vi.fn().mockResolvedValue({ version: 2 })}
+        onConfirm={vi.fn()}
+        onFocusField={onFocusField}
+        onShowEvidence={onShowEvidence}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "See on receipt" })).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Merchant or supplier"), { target: { value: "VA" } });
+    expect(screen.queryByRole("button", { name: "See on receipt" })).not.toBeInTheDocument();
+    expect(onFocusField).toHaveBeenCalledWith("merchantName", "VA");
+  });
+
   it("freezes all inputs and submit buttons while confirmation is in-flight (R01)", async () => {
     let resolveConfirm: () => void;
     const confirmPromise = new Promise<void>((resolve) => {

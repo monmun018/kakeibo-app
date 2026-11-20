@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw } from "lucide-react";
 import { useRef, useState, type PointerEvent } from "react";
 import { useOptionalI18n } from "../../../components/i18n-provider";
 import { Button } from "../../../components/ui/button";
@@ -65,79 +65,74 @@ export function ReceiptImageViewer({
     <div
       className={`min-w-0 overflow-hidden rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] ${className}`}
     >
-      <div className="flex flex-wrap items-center justify-center gap-1 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-1">
-        {totalPages > 1 && (
-          <div className="flex items-center">
-            <Button
-              type="button"
-              variant="ghost"
-              className={iconButton}
-              aria-label={t("receiptOcr.viewer.previous")}
-              disabled={currentPageNumber <= 1}
-              onClick={() => onPageChange?.(currentPageNumber - 1)}
-            >
-              <ChevronLeft aria-hidden="true" className="size-4" />
-            </Button>
-            <span className="text-xs tabular-nums">
-              {currentPageNumber} / {totalPages}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              className={iconButton}
-              aria-label={t("receiptOcr.viewer.next")}
-              disabled={currentPageNumber >= totalPages}
-              onClick={() => onPageChange?.(currentPageNumber + 1)}
-            >
-              <ChevronRight aria-hidden="true" className="size-4" />
-            </Button>
-          </div>
-        )}
-        <Button
-          type="button"
-          variant="ghost"
-          className={iconButton}
-          aria-label={t("receiptOcr.viewer.zoomOut")}
-          disabled={scale <= 1}
-          onClick={() => zoom(Math.max(scale - 0.25, 1))}
-        >
-          <Minus aria-hidden="true" className="size-4" />
-        </Button>
-        <span className="min-w-10 text-center text-xs tabular-nums">
-          {new Intl.NumberFormat(lang, { style: "percent" }).format(scale)}
-        </span>
-        <Button
-          type="button"
-          variant="ghost"
-          className={iconButton}
-          aria-label={t("receiptOcr.viewer.zoomIn")}
-          disabled={scale >= 3}
-          onClick={() => zoom(Math.min(scale + 0.25, 3))}
-        >
-          <Plus aria-hidden="true" className="size-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className={iconButton}
-          aria-label={t("receiptOcr.viewer.reset")}
-          disabled={scale === 1}
-          onClick={() => zoom(1)}
-        >
-          <RotateCcw aria-hidden="true" className="size-4" />
-        </Button>
-        {onExpand && (
-          <Button
-            type="button"
-            variant="ghost"
-            className={iconButton}
-            aria-label={t("receiptOcr.viewer.fullscreen")}
-            onClick={onExpand}
-          >
-            <Maximize2 aria-hidden="true" className="size-4" />
-          </Button>
-        )}
-      </div>
+      {(!onExpand || totalPages > 1) && (
+        <div className="flex flex-wrap items-center justify-center gap-1 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-1">
+          {totalPages > 1 && (
+            <div className="flex items-center">
+              <Button
+                type="button"
+                variant="ghost"
+                className={iconButton}
+                aria-label={t("receiptOcr.viewer.previous")}
+                disabled={currentPageNumber <= 1}
+                onClick={() => onPageChange?.(currentPageNumber - 1)}
+              >
+                <ChevronLeft aria-hidden="true" className="size-4" />
+              </Button>
+              <span className="text-xs tabular-nums">
+                {currentPageNumber} / {totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                className={iconButton}
+                aria-label={t("receiptOcr.viewer.next")}
+                disabled={currentPageNumber >= totalPages}
+                onClick={() => onPageChange?.(currentPageNumber + 1)}
+              >
+                <ChevronRight aria-hidden="true" className="size-4" />
+              </Button>
+            </div>
+          )}
+          {!onExpand && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                className={iconButton}
+                aria-label={t("receiptOcr.viewer.zoomOut")}
+                disabled={scale <= 1}
+                onClick={() => zoom(Math.max(scale - 0.25, 1))}
+              >
+                <Minus aria-hidden="true" className="size-4" />
+              </Button>
+              <span className="min-w-10 text-center text-xs tabular-nums">
+                {new Intl.NumberFormat(lang, { style: "percent" }).format(scale)}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                className={iconButton}
+                aria-label={t("receiptOcr.viewer.zoomIn")}
+                disabled={scale >= 3}
+                onClick={() => zoom(Math.min(scale + 0.25, 3))}
+              >
+                <Plus aria-hidden="true" className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className={iconButton}
+                aria-label={t("receiptOcr.viewer.reset")}
+                disabled={scale === 1}
+                onClick={() => zoom(1)}
+              >
+                <RotateCcw aria-hidden="true" className="size-4" />
+              </Button>
+            </>
+          )}
+        </div>
+      )}
 
       <div
         className={`relative flex min-h-36 select-none items-center justify-center overflow-hidden p-3 ${scale > 1 ? "touch-none cursor-grab active:cursor-grabbing" : ""}`}
@@ -163,8 +158,21 @@ export function ReceiptImageViewer({
             src={imageUrl}
             alt={t("receiptOcr.viewer.image")}
             loading="lazy"
-            className="block max-h-[min(66dvh,52rem)] max-w-full rounded object-contain shadow-sm"
             draggable={false}
+            onClick={onExpand}
+            onKeyDown={
+              onExpand
+                ? (event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onExpand();
+                    }
+                  }
+                : undefined
+            }
+            role={onExpand ? "button" : undefined}
+            tabIndex={onExpand ? 0 : undefined}
+            className={`block max-h-[min(66dvh,52rem)] max-w-full rounded object-contain shadow-sm ${onExpand ? "cursor-zoom-in" : ""}`}
           />
           <ReceiptEvidenceOverlay
             evidence={evidence}

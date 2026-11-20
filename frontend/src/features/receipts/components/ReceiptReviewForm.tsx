@@ -10,6 +10,7 @@ import React, {
   useCallback,
   useSyncExternalStore,
 } from "react";
+import { matchesMerchantEvidence } from "../evidence";
 import type { ReceiptDraft, ReceiptSnapshot, ReceiptDraftItem } from "../model";
 import { useReceiptAutosave, AutosaveStatus } from "../hooks/useReceiptAutosave";
 import { Button } from "../../../components/ui/button";
@@ -37,7 +38,7 @@ export interface ReceiptReviewFormProps {
   onSaveDraft: (patch: Partial<ReceiptSnapshot>, version: number) => Promise<{ version: number }>;
   onConfirm: (snapshot: ReceiptSnapshot, version: number) => Promise<void>;
   onDefer?: () => void;
-  onFocusField?: (fieldPath: string) => void;
+  onFocusField?: (fieldPath: string, value?: string) => void;
   onShowEvidence?: (fieldPath: string) => void;
   activeField?: string | null;
 }
@@ -178,6 +179,8 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     };
 
     const handleFieldChange = (field: keyof ReceiptSnapshot, value: any) => {
+      if (field === "merchantName") onFocusField?.("merchantName", String(value));
+      else if (["totalAmount", "transactionDate"].includes(field)) onFocusField?.("");
       if (confirmError) setConfirmError(null);
       if (showDiscardConfirm) setShowDiscardConfirm(false);
 
@@ -520,7 +523,48 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               >
                 {t("receiptOcr.detail.fields.merchant")}
               </label>
-              {onShowEvidence && draft.evidence?.some((item) => item.fieldPath === "merchantName") && (
+              {onShowEvidence &&
+                draft.evidence?.some(
+                  (item) =>
+                    item.fieldPath === "merchantName" &&
+                    matchesMerchantEvidence(item.extractedText, merchantName),
+                ) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={isSubmitting}
+                    className="h-11 w-11 !px-0 !text-[var(--color-primary-800)] lg:h-9 lg:w-9"
+                    aria-label={t("receiptOcr.review.evidence")}
+                    title={t("receiptOcr.review.evidence")}
+                    onClick={() => onShowEvidence("merchantName")}
+                  >
+                    <ScanLine aria-hidden="true" className="size-4" />
+                  </Button>
+                )}
+            </div>
+            <TextField
+              id="field-merchantName"
+              type="text"
+              value={merchantName}
+              disabled={isSubmitting}
+              onChange={(e) => handleFieldChange("merchantName", e.target.value)}
+              onFocus={() => onFocusField?.("merchantName", merchantName)}
+              placeholder={t("receiptOcr.review.merchant")}
+              controlClassName="h-[50px] min-w-0 text-base"
+            />
+          </div>
+
+          {/* Transaction Date */}
+          <div className="@min-[28rem]:col-span-2">
+            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-start gap-2 lg:min-h-9">
+              <label
+                htmlFor="field-transactionDate"
+                className="text-sm font-medium text-[var(--color-text-primary)]"
+              >
+                {t("receiptOcr.detail.fields.date")}
+              </label>
+              {onShowEvidence && draft.evidence?.some((item) => item.fieldPath === "transactionDate") && (
                 <Button
                   type="button"
                   size="sm"
@@ -529,20 +573,20 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                   className="h-11 w-11 !px-0 !text-[var(--color-primary-800)] lg:h-9 lg:w-9"
                   aria-label={t("receiptOcr.review.evidence")}
                   title={t("receiptOcr.review.evidence")}
-                  onClick={() => onShowEvidence("merchantName")}
+                  onClick={() => onShowEvidence("transactionDate")}
                 >
                   <ScanLine aria-hidden="true" className="size-4" />
                 </Button>
               )}
             </div>
             <TextField
-              id="field-merchantName"
-              type="text"
-              value={merchantName}
+              id="field-transactionDate"
+              aria-required="true"
+              type="date"
+              value={transactionDate}
               disabled={isSubmitting}
-              onChange={(e) => handleFieldChange("merchantName", e.target.value)}
-              onFocus={() => onFocusField?.("merchantName")}
-              placeholder={t("receiptOcr.review.merchant")}
+              onChange={(e) => handleFieldChange("transactionDate", e.target.value)}
+              onFocus={() => onFocusField?.("transactionDate")}
               controlClassName="h-[50px] min-w-0 text-base"
             />
           </div>
@@ -603,53 +647,12 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               onChange={(e) => handleFieldChange("currency", e.target.value)}
               onFocus={() => onFocusField?.("currency")}
               controlClassName="h-[50px] min-w-0 text-base"
-              helperText={
-                currency === "JPY" && !draft.evidence?.some((ev) => ev.fieldPath === "currency")
-                  ? t("receiptOcr.warnings.currencyDefaulted")
-                  : undefined
-              }
             >
               <option value="">{t("receiptOcr.review.selectCurrency")}</option>
               <option value="JPY">JPY (¥)</option>
               <option value="VND">VND (₫)</option>
               <option value="USD">USD ($)</option>
             </SelectField>
-          </div>
-
-          {/* Transaction Date */}
-          <div>
-            <div className="mb-1 flex min-h-11 min-w-0 items-center justify-start gap-2 lg:min-h-9">
-              <label
-                htmlFor="field-transactionDate"
-                className="text-sm font-medium text-[var(--color-text-primary)]"
-              >
-                {t("receiptOcr.detail.fields.date")}
-              </label>
-              {onShowEvidence && draft.evidence?.some((item) => item.fieldPath === "transactionDate") && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={isSubmitting}
-                  className="h-11 w-11 !px-0 !text-[var(--color-primary-800)] lg:h-9 lg:w-9"
-                  aria-label={t("receiptOcr.review.evidence")}
-                  title={t("receiptOcr.review.evidence")}
-                  onClick={() => onShowEvidence("transactionDate")}
-                >
-                  <ScanLine aria-hidden="true" className="size-4" />
-                </Button>
-              )}
-            </div>
-            <TextField
-              id="field-transactionDate"
-              aria-required="true"
-              type="date"
-              value={transactionDate}
-              disabled={isSubmitting}
-              onChange={(e) => handleFieldChange("transactionDate", e.target.value)}
-              onFocus={() => onFocusField?.("transactionDate")}
-              controlClassName="h-[50px] min-w-0 text-base"
-            />
           </div>
 
           {/* Account Selection */}
@@ -685,7 +688,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           </div>
 
           {/* Category Selection */}
-          <div className="@min-[28rem]:col-span-2">
+          <div>
             <div className="mb-1 flex min-h-11 min-w-0 items-center justify-between gap-2 lg:min-h-9">
               <label
                 htmlFor="field-categoryId"
