@@ -5,12 +5,12 @@ import { useI18n } from "../../../components/i18n-provider";
 import { Button } from "../../../components/ui/button";
 
 export function RemoveReceiptDialog({
-  name,
+  count,
   busy,
   onClose,
   onConfirm,
 }: {
-  name: string;
+  count: number;
   busy: boolean;
   onClose: () => void;
   onConfirm: () => void;
@@ -27,9 +27,11 @@ export function RemoveReceiptDialog({
       <div aria-hidden="true" className="fixed inset-0 bg-black/40" />
       <div className="fixed inset-0 flex items-end justify-center p-4 sm:items-center">
         <Dialog.Panel className="w-full max-w-md rounded-2xl bg-[var(--color-surface-default)] p-5 shadow-xl">
-          <Dialog.Title className="text-lg font-semibold">{t("receiptOcr.list.removeTitle")}</Dialog.Title>
+          <Dialog.Title className="text-lg font-semibold">
+            {t("receiptOcr.list.bulkRemoveTitle")}
+          </Dialog.Title>
           <Dialog.Description className="mt-2 break-words text-sm text-[var(--color-text-muted)]">
-            {t("receiptOcr.list.removeDescription", { name })}
+            {t("receiptOcr.list.bulkRemoveDescription", { count })}
           </Dialog.Description>
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <Button type="button" size="lg" variant="secondary" onClick={onClose} disabled={busy}>

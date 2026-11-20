@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { useI18n } from "../../components/i18n-provider";
@@ -56,7 +56,10 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
   const notification = useSafeNotification();
   const uploadSession = useReceiptUploadSession();
   const visibleCount = useRef(20);
-  const [removing, setRemoving] = useState<ReceiptSummary | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectingAll, setSelectingAll] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const selectionGeneration = useRef(0);
   const [isRemoving, setIsRemoving] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const uploadPanelId = useId();
@@ -233,21 +236,75 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     (receipt) => receipt.status !== "CANCELLED" && (activeTab === "ALL" || receipt.status === activeTab),
   );
 
-  const handleRemove = async () => {
-    if (!removing || isRemoving) return;
-    setIsRemoving(true);
+  const selectReceipt = (id: string, selected: boolean) => {
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      if (selected) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const selectAll = async () => {
+    if (selectingAll || isRemoving) return;
+    const tab = activeTabRef.current;
+    const generation = ++selectionGeneration.current;
+    setSelectingAll(true);
     try {
-      await cancelReceipt(removing.id, generateIdempotencyKey());
-      setReceipts((items) => items.filter((receipt) => receipt.id !== removing.id));
-      setRemoving(null);
-      notification.showSuccess(t("receiptOcr.list.removed"));
-      void loadData(activeTab, true);
+      const firstPage = initialReceipts ? null : await fetchReceipts(tab, null, 100);
+      const all = initialReceipts ? [...initialReceipts] : [...(firstPage ?? [])];
+      let cursor = firstPage?.nextCursor ?? null;
+      // Read each cursor page before committing the selection.
+      const seenCursors = new Set<string>();
+      while (cursor) {
+        if (seenCursors.has(cursor)) throw new Error("Receipt pagination did not advance");
+        seenCursors.add(cursor);
+        const page = await fetchReceipts(tab, cursor, 100);
+        all.push(...page);
+        cursor = page.nextCursor ?? null;
+        if (generation !== selectionGeneration.current || tab !== activeTabRef.current) return;
+      }
+      if (generation !== selectionGeneration.current || tab !== activeTabRef.current) return;
+      setSelectedIds(
+        new Set(
+          all
+            .filter(
+              (item) =>
+                item.status !== "POSTED" &&
+                item.status !== "CANCELLED" &&
+                (tab === "ALL" || item.status === tab),
+            )
+            .map((item) => item.id),
+        ),
+      );
     } catch {
-      notification.showError(t("receiptOcr.list.removeError"));
-      void loadData(activeTab, true);
+      notification.showError(t("receiptOcr.list.selectAllError"));
     } finally {
-      setIsRemoving(false);
+      setSelectingAll(false);
     }
+  };
+
+  const handleRemove = async () => {
+    if (!selectedIds.size || isRemoving) return;
+    setIsRemoving(true);
+    const succeeded: string[] = [];
+    const failed: string[] = [];
+    for (const id of selectedIds) {
+      try {
+        await cancelReceipt(id, generateIdempotencyKey());
+        succeeded.push(id);
+      } catch {
+        failed.push(id);
+      }
+    }
+    setReceipts((items) => items.filter((receipt) => !succeeded.includes(receipt.id)));
+    setSelectedIds(new Set(failed));
+    setRemoveOpen(false);
+    if (succeeded.length)
+      notification.showSuccess(t("receiptOcr.list.bulkRemoved", { count: succeeded.length }));
+    if (failed.length) notification.showError(t("receiptOcr.list.bulkFailed", { count: failed.length }));
+    setIsRemoving(false);
+    void loadData(activeTabRef.current, true);
   };
 
   const handleUploadStart = async (
@@ -345,6 +402,8 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
   const selectTab = useCallback(
     (key: TabKey) => {
       if (activeTabRef.current === key) return;
+      selectionGeneration.current++;
+      setSelectedIds(new Set());
       activeTabRef.current = key;
       requestGenRef.current++;
       setNextCursor(null);
@@ -408,7 +467,7 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
 
   return (
     <ProtectedShell title={title} hideContentHeader>
-      <div className="mx-auto w-full max-w-6xl min-w-0 space-y-4">
+      <div className="mx-auto w-full max-w-7xl min-w-0 space-y-4">
         <div className="hidden lg:block">
           <Breadcrumb
             items={receiptOcrBreadcrumb("list", {
@@ -462,6 +521,48 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
               </Button>
             </div>
           )}
+          {!loading && !error && filteredReceipts.length > 0 && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl bg-[var(--color-surface-muted)] px-3 py-2">
+              {selectedIds.size > 0 && (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="w-10 !px-0"
+                    aria-label={t("receiptOcr.list.clearSelection")}
+                    disabled={isRemoving || selectingAll}
+                    onClick={() => setSelectedIds(new Set())}
+                  >
+                    <X aria-hidden="true" className="size-4" />
+                  </Button>
+                  <span role="status" className="text-sm font-semibold">
+                    {t("receiptOcr.list.selectedCount", { count: selectedIds.size })}
+                  </span>
+                </>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={isRemoving || selectingAll}
+                loading={selectingAll}
+                onClick={() => void selectAll()}
+              >
+                {t("receiptOcr.list.selectAll")}
+              </Button>
+              {selectedIds.size > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="ml-auto !text-[var(--color-error-700)]"
+                  leftIcon={<Trash2 aria-hidden="true" className="size-4" />}
+                  disabled={isRemoving || selectingAll}
+                  onClick={() => setRemoveOpen(true)}
+                >
+                  {t("receiptOcr.list.removeSelected")}
+                </Button>
+              )}
+            </div>
+          )}
           {loading ? (
             <Surface className="p-6">
               <LoadingState label={t("receiptOcr.inbox.loading")} />
@@ -503,7 +604,8 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
                     key={receipt.id}
                     receipt={receipt}
                     onOpen={handleOpen}
-                    onRemove={setRemoving}
+                    selected={selectedIds.has(receipt.id)}
+                    onSelect={selectReceipt}
                   />
                 ))}
               </ul>
@@ -524,11 +626,11 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
           )}
         </section>
 
-        {removing && (
+        {removeOpen && (
           <RemoveReceiptDialog
-            name={removing.merchantName || removing.fileName || t("receiptOcr.list.unnamed")}
+            count={selectedIds.size}
             busy={isRemoving}
-            onClose={() => setRemoving(null)}
+            onClose={() => setRemoveOpen(false)}
             onConfirm={handleRemove}
           />
         )}

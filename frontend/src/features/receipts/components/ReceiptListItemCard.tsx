@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, FileText, Trash2 } from "lucide-react";
+import { ChevronRight, FileText } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "../../../components/i18n-provider";
 import { Button, buttonClassName } from "../../../components/ui/button";
@@ -10,11 +10,13 @@ import { formatReceiptStatus, statusBadgeClass } from "../status";
 export function ReceiptListItemCard({
   receipt,
   onOpen,
-  onRemove,
+  selected,
+  onSelect,
 }: {
   receipt: ReceiptSummary;
   onOpen: (id: string) => void;
-  onRemove: (receipt: ReceiptSummary) => void;
+  selected: boolean;
+  onSelect: (id: string, selected: boolean) => void;
 }) {
   const { lang, t } = useI18n();
   const [invalidImage, setInvalidImage] = useState<string | null>(null);
@@ -44,8 +46,18 @@ export function ReceiptListItemCard({
   return (
     <li
       data-testid={`receipt-card-${id}`}
-      className="grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-0.5 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)_auto] sm:px-4"
+      className={`grid grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] items-center gap-x-2 gap-y-1 rounded-xl px-2 py-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)_auto] sm:gap-x-3 sm:px-4 ${selected ? "bg-[var(--color-primary-50)]" : "hover:bg-[var(--color-surface-muted)]"}`}
     >
+      <label className="flex size-11 shrink-0 items-center justify-center">
+        <input
+          type="checkbox"
+          className="size-5 accent-[var(--color-primary-800)]"
+          aria-label={t("receiptOcr.list.selectReceipt", { name: title })}
+          checked={selected}
+          disabled={status === "POSTED" || status === "CANCELLED"}
+          onChange={(event) => onSelect(id, event.target.checked)}
+        />
+      </label>
       <button
         type="button"
         onClick={() => onOpen(id)}
@@ -103,7 +115,7 @@ export function ReceiptListItemCard({
           {formatReceiptStatus(status, t)}
         </span>
       </div>
-      <div className="col-span-2 col-start-1 flex min-w-0 items-center justify-end gap-1 sm:col-span-1 sm:col-start-auto">
+      <div className="col-span-2 col-start-2 flex min-w-0 items-center justify-end gap-1 sm:col-span-1 sm:col-start-auto">
         <Button
           type="button"
           variant="ghost"
@@ -114,19 +126,6 @@ export function ReceiptListItemCard({
           {action}
           <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
         </Button>
-        {status !== "POSTED" && status !== "CANCELLED" && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="lg"
-            className="justify-self-end !px-0 w-11 text-[var(--color-text-muted)]"
-            aria-label={t("receiptOcr.list.remove")}
-            title={t("receiptOcr.list.remove")}
-            onClick={() => onRemove(receipt)}
-          >
-            <Trash2 className="size-4" aria-hidden="true" />
-          </Button>
-        )}
       </div>
     </li>
   );
