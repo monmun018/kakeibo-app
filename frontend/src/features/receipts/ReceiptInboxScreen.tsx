@@ -202,12 +202,6 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
       onOpenReceipt(id);
       return;
     }
-    const item = receipts.find((r) => r.id === id);
-    if (item?.status === "POSTED") {
-      const txId = item.transactionId;
-      router.push(txId ? `/transactions?highlight=${encodeURIComponent(txId)}` : "/transactions");
-      return;
-    }
     router.push(`/tools/receipt-ocr/${id}`);
   };
 

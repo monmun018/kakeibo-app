@@ -55,7 +55,7 @@ describe("ReceiptInboxScreen", () => {
     renderReceipts();
     expect(screen.getByRole("button", { name: /要確認/ })).toBeInTheDocument();
     expect(screen.getByText("Aeon Mall")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "確認する" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Aeon Mall/ })).toBeInTheDocument();
   });
 
   it("removes an unposted receipt only after confirmation", async () => {
@@ -120,7 +120,7 @@ describe("ReceiptInboxScreen", () => {
   it("offers the linked transaction for a posted receipt", () => {
     renderReceipts([{ ...receipt, status: "POSTED", transactionId: "tx-1" }]);
     fireEvent.click(screen.getByRole("button", { name: /Posted/ }));
-    expect(screen.getByRole("button", { name: "View transaction" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Aeon Mall/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove receipt" })).not.toBeInTheDocument();
   });
 });

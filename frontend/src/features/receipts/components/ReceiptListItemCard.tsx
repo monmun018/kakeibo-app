@@ -1,9 +1,8 @@
 "use client";
 
-import { ChevronRight, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "../../../components/i18n-provider";
-import { Button, buttonClassName } from "../../../components/ui/button";
 import type { ReceiptSummary } from "../model";
 import { formatReceiptStatus, statusBadgeClass } from "../status";
 
@@ -22,12 +21,6 @@ export function ReceiptListItemCard({
   const [invalidImage, setInvalidImage] = useState<string | null>(null);
   const { id, status, thumbnailUrl, totalAmount, currency, transactionDate } = receipt;
   const title = receipt.merchantName || receipt.fileName || t("receiptOcr.list.unnamed");
-  const action =
-    status === "REVIEW_READY"
-      ? t("receiptOcr.list.reviewAction")
-      : status === "POSTED"
-        ? t("receiptOcr.list.transactionAction")
-        : t("receiptOcr.inbox.openDetail");
   const validCurrency = currency && /^[A-Z]{3}$/.test(currency);
   const numericAmount =
     totalAmount !== null && Number.isFinite(Number(totalAmount))
@@ -46,9 +39,9 @@ export function ReceiptListItemCard({
   return (
     <li
       data-testid={`receipt-card-${id}`}
-      className={`grid grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] items-center gap-x-2 gap-y-1 rounded-xl px-2 py-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)_auto] sm:gap-x-3 sm:px-4 ${selected ? "bg-[var(--color-primary-50)]" : "hover:bg-[var(--color-surface-muted)]"}`}
+      className={`flex min-w-0 items-stretch rounded-xl ${selected ? "bg-[var(--color-primary-50)]" : "hover:bg-[var(--color-surface-muted)]"}`}
     >
-      <label className="flex size-11 shrink-0 items-center justify-center">
+      <label className="flex w-14 shrink-0 items-center justify-center">
         <input
           type="checkbox"
           className="size-5 accent-[var(--color-primary-800)]"
@@ -61,12 +54,9 @@ export function ReceiptListItemCard({
       <button
         type="button"
         onClick={() => onOpen(id)}
-        className={buttonClassName({
-          variant: "ghost",
-          className: "h-auto min-w-0 justify-start gap-2.5 px-1 py-1 text-left",
-        })}
+        className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-1 rounded-xl py-3 pr-3 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] sm:py-4 sm:pr-4 lg:grid-cols-[auto_minmax(0,1fr)_minmax(8rem,0.65fr)_minmax(6rem,0.5fr)_minmax(8rem,auto)] lg:gap-x-5"
       >
-        <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--color-surface-muted)] sm:size-14">
+        <span className="row-span-2 flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--color-surface-muted)] sm:size-14 lg:row-span-1">
           {thumbnailUrl && thumbnailUrl !== invalidImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -83,50 +73,38 @@ export function ReceiptListItemCard({
             <FileText aria-hidden="true" className="size-5 text-[var(--color-text-muted)]" />
           )}
         </span>
-        <span className="block min-w-0">
-          <span
-            className="block truncate text-[15px] font-semibold text-[var(--color-text-strong)]"
-            title={title}
-          >
-            {title}
-          </span>
-          {dateLabel && (
-            <time
-              dateTime={transactionDate ?? undefined}
-              className="block truncate text-xs font-normal text-[var(--color-text-muted)]"
-            >
-              {dateLabel}
-            </time>
-          )}
+        <span
+          className="min-w-0 truncate text-[15px] font-semibold text-[var(--color-text-strong)]"
+          title={title}
+        >
+          {title}
         </span>
-      </button>
-      <div className="min-w-0 text-right">
-        {amount && (
-          <p
-            title={amount}
-            className="truncate text-sm font-semibold tabular-nums text-[var(--color-text-strong)]"
+        {dateLabel ? (
+          <time
+            dateTime={transactionDate ?? undefined}
+            className="col-start-2 row-start-2 truncate text-xs text-[var(--color-text-muted)] lg:col-auto lg:row-auto lg:text-sm"
           >
-            {amount}
-          </p>
+            {dateLabel}
+          </time>
+        ) : (
+          <span aria-hidden="true" className="hidden text-sm text-[var(--color-text-muted)] lg:block">
+            —
+          </span>
         )}
         <span
-          className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${statusBadgeClass(status)}`}
+          title={amount ?? undefined}
+          className="col-start-3 row-start-1 min-w-0 truncate text-right text-sm font-semibold tabular-nums text-[var(--color-text-strong)] lg:col-auto lg:row-auto"
         >
-          {formatReceiptStatus(status, t)}
+          {amount ?? "—"}
         </span>
-      </div>
-      <div className="col-span-2 col-start-2 flex min-w-0 items-center justify-end gap-1 sm:col-span-1 sm:col-start-auto">
-        <Button
-          type="button"
-          variant="ghost"
-          size="lg"
-          className="max-w-full !whitespace-normal text-left !h-auto min-h-11 !px-2 py-1 !text-[var(--color-primary-800)]"
-          onClick={() => onOpen(id)}
-        >
-          {action}
-          <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
-        </Button>
-      </div>
+        <span className="col-start-3 row-start-2 min-w-0 justify-self-end lg:col-auto lg:row-auto">
+          <span
+            className={`inline-block max-w-full truncate rounded-full px-2 py-0.5 text-xs font-medium ${statusBadgeClass(status)}`}
+          >
+            {formatReceiptStatus(status, t)}
+          </span>
+        </span>
+      </button>
     </li>
   );
 }

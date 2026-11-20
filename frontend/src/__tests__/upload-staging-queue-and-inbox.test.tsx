@@ -95,7 +95,7 @@ describe("Receipt upload queue", () => {
 });
 
 describe("ReceiptInboxScreen H06 navigation and pagination", () => {
-  it("navigates to /transactions when opening a POSTED receipt (H06)", () => {
+  it("opens receipt detail when opening a POSTED receipt", () => {
     const postedReceipt: ReceiptSummary = {
       id: "rcpt-posted-1",
       status: "POSTED",
@@ -122,10 +122,10 @@ describe("ReceiptInboxScreen H06 navigation and pagination", () => {
     const postedTab = screen.getByRole("button", { name: /Đã ghi/i });
     fireEvent.click(postedTab);
 
-    const openBtn = screen.getByRole("button", { name: "Xem giao dịch" });
+    const openBtn = screen.getByRole("button", { name: /Coffee House/ });
     fireEvent.click(openBtn);
 
-    expect(mockPush).toHaveBeenCalledWith("/transactions?highlight=tx-coffee-999");
+    expect(mockPush).toHaveBeenCalledWith("/tools/receipt-ocr/rcpt-posted-1");
   });
 
   it("navigates to /tools/receipt-ocr/[id] when opening a REVIEW_READY receipt", () => {
@@ -147,7 +147,7 @@ describe("ReceiptInboxScreen H06 navigation and pagination", () => {
 
     renderLocalized(<ReceiptInboxScreen initialReceipts={[reviewReceipt]} />);
 
-    const openBtn = screen.getByRole("button", { name: "Kiểm tra" });
+    const openBtn = screen.getByRole("button", { name: /Supermarket/ });
     fireEvent.click(openBtn);
 
     expect(mockPush).toHaveBeenCalledWith("/tools/receipt-ocr/rcpt-review-1");
