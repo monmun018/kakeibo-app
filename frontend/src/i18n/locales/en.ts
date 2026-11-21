@@ -397,7 +397,7 @@ export const enTranslations: Record<string, any> = {
     budgets: "Budgets",
     transactions: "Transactions",
     importPdf: "Import PDF",
-    receiptOcr: "Receipts",
+    receiptOcr: "Receipts OCR",
     importAndOcr: "Tools",
     bankIntegration: "Bank Integration",
     mufg: "MUFG",
@@ -603,7 +603,7 @@ export const enTranslations: Record<string, any> = {
     requestFailedCredentials: "Request failed. Check the API URL and your credentials.",
   },
   receiptOcr: {
-    title: "Receipts",
+    title: "Receipts OCR",
     breadcrumb: {
       inbox: "Inbox",
       detail: "Detail",
@@ -623,7 +623,7 @@ export const enTranslations: Record<string, any> = {
       },
     },
     inbox: {
-      title: "Receipts",
+      title: "Receipts OCR",
       description:
         "Sessions poll in the background so the inbox reflects processing progress without manual refresh.",
       refresh: "Refresh Inbox",

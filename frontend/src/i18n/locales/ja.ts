@@ -400,7 +400,7 @@ export const jaTranslations: Record<string, any> = {
     budgets: "予算",
     transactions: "取引",
     importPdf: "PDFインポート",
-    receiptOcr: "レシート",
+    receiptOcr: "レシート OCR",
     importAndOcr: "ツール",
     bankIntegration: "銀行連携",
     mufg: "MUFG",
@@ -609,7 +609,7 @@ export const jaTranslations: Record<string, any> = {
     requestFailedCredentials: "リクエストに失敗しました。API URL と認証情報を確認してください。",
   },
   receiptOcr: {
-    title: "レシート",
+    title: "レシート OCR",
     breadcrumb: {
       inbox: "受信トレイ",
       detail: "詳細",
@@ -629,7 +629,7 @@ export const jaTranslations: Record<string, any> = {
       },
     },
     inbox: {
-      title: "レシート",
+      title: "レシート OCR",
       description:
         "受信トレイはバックグラウンドでポーリングされるため、手動更新なしで処理状況が反映されます。",
       refresh: "受信トレイを更新",

@@ -24,7 +24,7 @@ vi.mock("../components/i18n-provider", () => ({
           "nav.importAndOcr": "Công cụ",
           "nav.tools": "Tools",
           "nav.importStatement": "Import statement",
-          "nav.receiptOcr": "Receipts",
+          "nav.receiptOcr": "Receipts OCR",
           "toolsPage.title": "Add financial data",
           "toolsPage.description": "Choose how you want to add records.",
           "toolsPage.importDescription": "Upload a statement and review every row before importing.",
@@ -144,7 +144,7 @@ describe("Import and OCR presentation", () => {
     );
     expect(screen.getByRole("heading", { name: "Công cụ" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Import statement" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Receipts" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Receipts OCR" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Start import" })).toHaveAttribute(
       "href",
       "/tools/import-pdf/start",

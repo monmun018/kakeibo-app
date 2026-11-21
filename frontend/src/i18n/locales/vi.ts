@@ -394,7 +394,7 @@ export const viTranslations: Record<string, any> = {
     budgets: "Ngân sách",
     transactions: "Giao dịch",
     importPdf: "Nhập PDF",
-    receiptOcr: "Hóa đơn",
+    receiptOcr: "Hóa đơn OCR",
     importAndOcr: "Công cụ",
     bankIntegration: "銀行連携",
     mufg: "MUFG",
@@ -601,7 +601,7 @@ export const viTranslations: Record<string, any> = {
     requestFailedCredentials: "Yêu cầu thất bại. Hãy kiểm tra API URL và thông tin đăng nhập.",
   },
   receiptOcr: {
-    title: "Hóa đơn",
+    title: "Hóa đơn OCR",
     breadcrumb: {
       inbox: "Hộp thư",
       detail: "Chi tiết",
@@ -621,7 +621,7 @@ export const viTranslations: Record<string, any> = {
       },
     },
     inbox: {
-      title: "Hóa đơn",
+      title: "Hóa đơn OCR",
       description: "Danh sách được polling nền để phản ánh tiến độ xử lý mà không cần tự làm mới thủ công.",
       refresh: "Làm mới hộp thư",
       sessionCountSuffix: "phiên",
