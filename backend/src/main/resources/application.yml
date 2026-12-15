@@ -139,7 +139,7 @@ receipt:
   ocr:
     max-files-per-receipt: ${RECEIPT_OCR_MAX_FILES_PER_RECEIPT:5}
     max-file-size-bytes: ${RECEIPT_OCR_MAX_FILE_SIZE_BYTES:10485760}
-    allowed-content-types: ${RECEIPT_OCR_ALLOWED_CONTENT_TYPES:image/jpeg,image/png,application/pdf}
+    allowed-content-types: ${RECEIPT_OCR_ALLOWED_CONTENT_TYPES:image/jpeg,image/png,image/webp,image/heic,application/pdf}
     storage-root: ${RECEIPT_OCR_STORAGE_ROOT:/tmp/kakeibo-receipts}
     max-parse-retries: ${RECEIPT_OCR_MAX_PARSE_RETRIES:2}
     retention-days: ${RECEIPT_OCR_RETENTION_DAYS:90}

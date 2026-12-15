@@ -99,18 +99,9 @@ import tools.jackson.databind.ObjectMapper;
 @RequestMapping
 public class ReceiptController {
 
-    private static final int MAX_PAGES_PER_RECEIPT = 10;
     private static final int MAX_RECEIPTS_PER_BATCH = 20;
     private static final int HTTP_STATUS_CREATED = 201;
     private static final int DEFAULT_DRAFT_VERSION = 1;
-
-    private static final List<String> SUPPORTED_MIME_TYPES =
-            List.of(
-                    MediaType.IMAGE_JPEG_VALUE,
-                    MediaType.IMAGE_PNG_VALUE,
-                    "image/webp",
-                    "image/heic",
-                    MediaType.APPLICATION_PDF_VALUE);
 
     private final ReceiptUploadCommandService uploadCommands;
     private final ReceiptDraftCommandService draftCommands;
@@ -140,10 +131,10 @@ public class ReceiptController {
     public ResponseEntity<ReceiptCapabilitiesResponse> getCapabilities() {
         return ResponseEntity.ok(
                 new ReceiptCapabilitiesResponse(
-                        ReceiptUploadIntentService.MAX_FILE_SIZE_BYTES,
-                        MAX_PAGES_PER_RECEIPT,
+                        uploadIntentService.maxFileSizeBytes(),
+                        uploadIntentService.maxAssets(),
                         MAX_RECEIPTS_PER_BATCH,
-                        SUPPORTED_MIME_TYPES,
+                        uploadIntentService.supportedMimeTypes(),
                         receiptQueries.processingMode(),
                         receiptQueries.profile()));
     }
@@ -161,12 +152,12 @@ public class ReceiptController {
                         .map(
                                 a ->
                                         new ReceiptUploadIntentService.AssetDeclaration(
-                                                a.fileName(), a.contentType(), a.sizeBytes()))
+                                                a.fileName(), a.contentType(), a.sizeBytes(), a.sha256()))
                         .toList();
 
         // Step 2: Register manifest and allocate presigned intent items
         ReceiptUploadManifest manifest =
-                uploadIntentService.registerReceiptUploadManifest(principal.id().toString(), assets);
+                uploadIntentService.registerReceiptUploadManifest(principal.id().toString(), assets, idempotencyKey);
 
         // Step 3: Map allocated intents to response items
         List<UploadIntentItemResponse> items =

@@ -100,8 +100,14 @@ class ReceiptPersistenceTest {
         r2.setMerchantSummary("Store 2");
         receiptRepo.save(r2);
 
+        Receipt cancelled = new Receipt(UUID.randomUUID(), ownerId, ReceiptState.CANCELLED, 0L);
+        receiptRepo.save(cancelled);
+
         List<Receipt> all = receiptRepo.findPage(ownerId, null, null, null, 10);
-        assertThat(all).hasSize(2);
+        assertThat(all).extracting(Receipt::getId).containsExactlyInAnyOrder(r1.getId(), r2.getId());
+        assertThat(receiptRepo.findPage(ownerId, ReceiptState.CANCELLED, null, null, 10))
+                .extracting(Receipt::getId)
+                .containsExactly(cancelled.getId());
 
         List<Receipt> filtered =
                 receiptRepo.findPage(ownerId, ReceiptState.REVIEW_READY, null, null, 10);

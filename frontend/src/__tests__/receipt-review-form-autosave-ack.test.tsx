@@ -2,7 +2,10 @@ import React from "react";
 import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { ReceiptReviewForm, ReceiptReviewFormHandle } from "../features/receipts/components/ReceiptReviewForm";
+import {
+  ReceiptReviewForm,
+  ReceiptReviewFormHandle,
+} from "../features/receipts/components/ReceiptReviewForm";
 import type { ReceiptDraft } from "../features/receipts/model";
 
 describe("ReceiptReviewForm B01 & B02 fixes", () => {
@@ -34,7 +37,7 @@ describe("ReceiptReviewForm B01 & B02 fixes", () => {
   it("resets dirty and version on autosave ack (no conflict banner)", async () => {
     const user = userEvent.setup();
     const ref = React.createRef<ReceiptReviewFormHandle>();
-    
+
     // Mock successful autosave
     onSaveDraft.mockResolvedValueOnce({ version: 2 });
 
@@ -46,7 +49,7 @@ describe("ReceiptReviewForm B01 & B02 fixes", () => {
         categories={categories}
         onSaveDraft={onSaveDraft}
         onConfirm={onConfirm}
-      />
+      />,
     );
 
     // Type in merchantName
@@ -75,10 +78,10 @@ describe("ReceiptReviewForm B01 & B02 fixes", () => {
         categories={categories}
         onSaveDraft={onSaveDraft}
         onConfirm={onConfirm}
-      />
+      />,
     );
 
-    expect(screen.queryByText(/Hóa đơn đã được cập nhật ở nơi khác/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/This receipt was updated elsewhere/)).not.toBeInTheDocument();
   });
 
   it("shows conflict banner when receiving remote draft with higher version while form is dirty", async () => {
@@ -93,7 +96,7 @@ describe("ReceiptReviewForm B01 & B02 fixes", () => {
         categories={categories}
         onSaveDraft={pendingSave}
         onConfirm={onConfirm}
-      />
+      />,
     );
 
     const input = screen.getByDisplayValue("Store");
@@ -110,11 +113,11 @@ describe("ReceiptReviewForm B01 & B02 fixes", () => {
         categories={categories}
         onSaveDraft={onSaveDraft}
         onConfirm={onConfirm}
-      />
+      />,
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Hóa đơn đã được cập nhật ở nơi khác/)).toBeInTheDocument();
+      expect(screen.getByText(/This receipt was updated elsewhere/)).toBeInTheDocument();
     });
   });
 
@@ -129,7 +132,7 @@ describe("ReceiptReviewForm B01 & B02 fixes", () => {
         categories={categories}
         onSaveDraft={onSaveDraft}
         onConfirm={onConfirm}
-      />
+      />,
     );
 
     const input = screen.getByDisplayValue("10");
@@ -141,9 +144,8 @@ describe("ReceiptReviewForm B01 & B02 fixes", () => {
     const canLeave = await ref.current?.safeLeave();
     expect(canLeave).toBe(false);
     await waitFor(() => {
-      expect(screen.getByText(/Dữ liệu nhập chưa hợp lệ/)).toBeInTheDocument();
+      expect(screen.getByText(/Check the amount/)).toBeInTheDocument();
     });
     expect(onSaveDraft).not.toHaveBeenCalled();
   });
 });
-

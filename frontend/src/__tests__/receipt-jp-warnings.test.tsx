@@ -43,9 +43,7 @@ describe("ReceiptReviewForm — JP warning banner rendering", () => {
     );
 
     // UNSUPPORTED_LOCALE banner must appear
-    expect(
-      screen.getByText(/not in a supported format/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/not in a supported format/i)).toBeInTheDocument();
 
     // No retry button must be rendered for this warning type
     expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
@@ -68,9 +66,7 @@ describe("ReceiptReviewForm — JP warning banner rendering", () => {
       />,
     );
 
-    expect(
-      screen.getByText(/low confidence extraction/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/low confidence extraction/i)).toBeInTheDocument();
   });
 
   it("renders MULTI_PAGE_UNSUPPORTED notice when warning is present", () => {
@@ -89,12 +85,10 @@ describe("ReceiptReviewForm — JP warning banner rendering", () => {
       />,
     );
 
-    expect(
-      screen.getByText(/multi-page receipts are not supported/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/multi-page receipts are not supported/i)).toBeInTheDocument();
   });
 
-  it("shows currency-defaulted provenance note when currency is JPY and no currency evidence exists", () => {
+  it("does not display a default-currency note", () => {
     const draft: ReceiptDraft = {
       ...baseDraft,
       currency: "JPY",
@@ -121,9 +115,7 @@ describe("ReceiptReviewForm — JP warning banner rendering", () => {
       />,
     );
 
-    expect(
-      screen.getByText(/currency set to jpy by default/i),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/currency set to jpy by default/i)).not.toBeInTheDocument();
   });
 
   it("does NOT show currency-defaulted note when currency evidence exists", () => {
@@ -152,9 +144,7 @@ describe("ReceiptReviewForm — JP warning banner rendering", () => {
       />,
     );
 
-    expect(
-      screen.queryByText(/currency set to jpy by default/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/currency set to jpy by default/i)).not.toBeInTheDocument();
   });
 
   it("does NOT show currency-defaulted note when currency is not JPY", () => {
@@ -175,9 +165,7 @@ describe("ReceiptReviewForm — JP warning banner rendering", () => {
       />,
     );
 
-    expect(
-      screen.queryByText(/currency set to jpy by default/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/currency set to jpy by default/i)).not.toBeInTheDocument();
   });
 
   it("renders localized Vietnamese warning when lang is vi", () => {
@@ -199,12 +187,8 @@ describe("ReceiptReviewForm — JP warning banner rendering", () => {
       </I18nProvider>,
     );
 
-    expect(
-      screen.getByText(/chỉ hỗ trợ tiếng nhật/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/trích xuất độ tin cậy thấp/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/chỉ hỗ trợ tiếng nhật/i)).toBeInTheDocument();
+    expect(screen.getByText(/trích xuất độ tin cậy thấp/i)).toBeInTheDocument();
     localStorage.removeItem("lang");
   });
 
@@ -227,9 +211,7 @@ describe("ReceiptReviewForm — JP warning banner rendering", () => {
       </I18nProvider>,
     );
 
-    expect(
-      screen.getByText(/日本語のみ対応/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/日本語のみ対応/i)).toBeInTheDocument();
     localStorage.removeItem("lang");
   });
 });

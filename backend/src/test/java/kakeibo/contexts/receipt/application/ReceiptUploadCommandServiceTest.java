@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
@@ -160,7 +161,7 @@ class ReceiptUploadCommandServiceTest {
         receipt.setOwnerId(USER_ID);
         receipt.setState(ReceiptState.FAILED);
 
-        when(receiptRepo.findById(RECEIPT_ID)).thenReturn(Optional.of(receipt));
+        when(receiptRepo.findByIdForUpdate(RECEIPT_ID)).thenReturn(Optional.of(receipt));
 
         ReceiptRun retryRun = new ReceiptRun();
         retryRun.setId(UUID.randomUUID());
@@ -186,12 +187,26 @@ class ReceiptUploadCommandServiceTest {
     }
 
     @Test
+    void cancellingAnAlreadyCancelledReceiptDoesNotAppendAnotherEvent() {
+        Receipt receipt = new Receipt();
+        receipt.setId(RECEIPT_ID);
+        receipt.setOwnerId(USER_ID);
+        receipt.setState(ReceiptState.CANCELLED);
+        when(receiptRepo.findByIdAndOwnerIdForUpdate(RECEIPT_ID, USER_ID))
+                .thenReturn(Optional.of(receipt));
+
+        assertThat(commands.cancelReceipt(RECEIPT_ID, USER_ID)).isSameAs(receipt);
+        verifyNoInteractions(cursorService, receiptEventRepo);
+    }
+
+    @Test
     void cancelReceiptRejectsPostedReceipt() {
         Receipt receipt = new Receipt();
         receipt.setId(RECEIPT_ID);
         receipt.setOwnerId(USER_ID);
         receipt.setState(ReceiptState.POSTED);
-        when(receiptRepo.findById(RECEIPT_ID)).thenReturn(Optional.of(receipt));
+        when(receiptRepo.findByIdAndOwnerIdForUpdate(RECEIPT_ID, USER_ID))
+                .thenReturn(Optional.of(receipt));
 
         assertThatThrownBy(() -> commands.cancelReceipt(RECEIPT_ID, USER_ID))
                 .isInstanceOf(ReceiptConflictException.class)

@@ -65,7 +65,9 @@ describe("Receipt End-to-End Workflow & Concurrency", () => {
     const notifyMock = vi.fn();
     const { result: streamHook } = renderHook(
       () => useReceiptEventStream({ enabled: false, onNotify: notifyMock }),
-      { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> },
+      {
+        wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+      },
     );
 
     act(() => {
@@ -81,7 +83,7 @@ describe("Receipt End-to-End Workflow & Concurrency", () => {
 
     const cachedList = queryClient.getQueryData<any[]>(["receipts", "list"]);
     expect(cachedList?.[0].status).toBe("REVIEW_READY");
-    expect(notifyMock).toHaveBeenCalledWith("Hóa đơn đã sẵn sàng để kiểm tra", "success");
+    expect(notifyMock).toHaveBeenCalledWith("A receipt is ready to review.", "success");
 
     // 4. Debounced autosave patch
     vi.useFakeTimers();

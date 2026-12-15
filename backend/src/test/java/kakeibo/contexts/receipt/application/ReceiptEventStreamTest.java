@@ -167,7 +167,7 @@ class ReceiptEventStreamTest {
         // before 4
         streamService.publishEvent(
                 ownerId, "draft.updated", 4L, seedOwnerAndReceipt(ownerId), 2, "{}");
-        streamService.simulateLiveBroadcastDelivery(
+        streamService.deliverLiveEvent(
                 ownerId,
                 new ReceiptEventRecord(5L, "draft.updated", seedOwnerAndReceipt(ownerId), 3, "{}"));
 

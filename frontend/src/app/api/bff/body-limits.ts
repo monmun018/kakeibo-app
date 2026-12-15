@@ -7,7 +7,7 @@ export type BodyReadResult =
   | { ok: true; body: ArrayBuffer }
   | { ok: false; reason: "too_large" | "read_error" };
 
-export function validDeclaredBodyLength(request: Request, limit: number): boolean {
+export function validDeclaredBodyLength(request: Pick<Request, "headers">, limit: number): boolean {
   const value = request.headers.get("content-length");
   if (value === null) return true;
   if (!/^\d+$/.test(value)) return false;
@@ -15,7 +15,10 @@ export function validDeclaredBodyLength(request: Request, limit: number): boolea
   return Number.isSafeInteger(length) && length <= limit;
 }
 
-export async function readBoundedBody(request: Request, limit: number): Promise<BodyReadResult> {
+export async function readBoundedBody(
+  request: Pick<Request, "headers" | "body">,
+  limit: number,
+): Promise<BodyReadResult> {
   if (!validDeclaredBodyLength(request, limit)) return { ok: false, reason: "too_large" };
   if (!request.body) return { ok: true, body: new ArrayBuffer(0) };
 

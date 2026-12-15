@@ -3,6 +3,7 @@ package kakeibo.contexts.receipt.infrastructure.messaging;
 import java.time.OffsetDateTime;
 import java.util.List;
 import kakeibo.contexts.receipt.application.ReceiptEventRepository;
+import kakeibo.contexts.receipt.application.ReceiptJsonCodec;
 import kakeibo.contexts.receipt.domain.ReceiptEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,12 +24,14 @@ public class ReceiptEventOutboxPublisher {
     private static final Logger log = LoggerFactory.getLogger(ReceiptEventOutboxPublisher.class);
     private final ReceiptEventRepository eventRepo;
     private final RabbitTemplate rabbitTemplate;
+    private final ReceiptJsonCodec jsonCodec;
 
     /** Creates the outbox publisher backed by the event repository and RabbitMQ template. */
     public ReceiptEventOutboxPublisher(
-            ReceiptEventRepository eventRepo, RabbitTemplate rabbitTemplate) {
+            ReceiptEventRepository eventRepo, RabbitTemplate rabbitTemplate, ReceiptJsonCodec jsonCodec) {
         this.eventRepo = eventRepo;
         this.rabbitTemplate = rabbitTemplate;
+        this.jsonCodec = jsonCodec;
     }
 
     /**
@@ -48,7 +51,9 @@ public class ReceiptEventOutboxPublisher {
         for (ReceiptEvent event : pending) {
             try {
                 rabbitTemplate.convertAndSend(
-                        ReceiptOcrRabbitConfig.RECEIPT_EVENTS_FANOUT, "", event.getPayload());
+                        ReceiptOcrRabbitConfig.RECEIPT_EVENTS_FANOUT,
+                        "",
+                        jsonCodec.write(ReceiptStreamMessage.from(event)));
                 event.setPublishedAt(OffsetDateTime.now());
                 eventRepo.save(event);
                 publishedCount++;

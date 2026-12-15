@@ -209,10 +209,19 @@ describe("Profile & Settings Feature Integration", () => {
           if (new Headers(init?.headers).get("X-Reauth-Grant") === "password-grant") {
             return new Response(null, { status: 204 });
           }
-          return Response.json({ error: {
-            code: "REAUTH_REQUIRED",
-            details: { action: "CHANGE_PASSWORD", target: "users:me:password", allowedMethods: ["PASSWORD"] },
-          } }, { status: 403 });
+          return Response.json(
+            {
+              error: {
+                code: "REAUTH_REQUIRED",
+                details: {
+                  action: "CHANGE_PASSWORD",
+                  target: "users:me:password",
+                  allowedMethods: ["PASSWORD"],
+                },
+              },
+            },
+            { status: 403 },
+          );
         }
         return new Response(JSON.stringify(mockProfile), {
           status: 200,
@@ -401,7 +410,7 @@ describe("Profile & Settings Feature Integration", () => {
         expect(within(topHeader).getByRole("heading", { name: /tools|công cụ/i })).toBeInTheDocument();
       });
       expect(screen.getByText("Import statement")).toBeInTheDocument();
-      expect(screen.getByText("Scan receipt")).toBeInTheDocument();
+      expect(screen.getByText("Receipts OCR")).toBeInTheDocument();
       expect(screen.getAllByText("CSV")[0]).toBeInTheDocument();
       expect(screen.getAllByText("Export dữ liệu")[0]).toBeInTheDocument();
       expect(screen.getAllByText("Sao lưu & Phục hồi")[0]).toBeInTheDocument();

@@ -46,3 +46,16 @@
     min-inline-size: 44px;
   }
 }
+
+[data-device-shell="mobile"] .receipt-review-form {
+  padding-block-end: 5rem;
+}
+
+[data-device-shell="mobile"] .receipt-review-actions {
+  position: fixed;
+  inset-inline: 0;
+  bottom: calc(4.375rem + var(--safe-area-bottom));
+  z-index: 30;
+  padding-inline: calc(1rem + var(--safe-area-left)) calc(1rem + var(--safe-area-right));
+  box-shadow: 0 -4px 20px rgb(20 33 29 / 5%);
+}

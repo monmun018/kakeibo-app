@@ -324,7 +324,7 @@ def get_queue_timeout_seconds() -> float:
 
 
 def get_max_input_bytes() -> int:
-    default = 8 * 1024 * 1024
+    default = 10 * 1024 * 1024
     return env_int("OCR_MAX_INPUT_BYTES", default, minimum=1024)
 
 

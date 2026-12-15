@@ -2,10 +2,17 @@ package kakeibo.contexts.receipt.infrastructure.ocr;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.UUID;
+import kakeibo.contexts.receipt.application.ReceiptUploadContent;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Primary;
@@ -84,31 +91,34 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
     @Override
     public String verifyAndPromoteStagingObject(
             String stagingKey, String targetKey, String expectedMime, long expectedSize) {
-        if (exists(targetKey)) {
-            byte[] existing = read(targetKey);
-            try {
-                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
-                byte[] hash = md.digest(existing);
-                return java.util.HexFormat.of().formatHex(hash);
-            } catch (java.security.NoSuchAlgorithmException e) {
-                throw new IllegalStateException("SHA-256 not supported", e);
-            }
+        if (!exists(stagingKey) && !exists(targetKey)) {
+            throw new IllegalArgumentException("Receipt staging file is missing");
         }
-        byte[] data;
-        if (exists(stagingKey)) {
-            data = read(stagingKey);
-        } else {
-            // For test/local staging where client didn't upload binary to local disk, create dummy
-            // content
-            data = ("mock-content-for-" + stagingKey).getBytes(StandardCharsets.UTF_8);
+        boolean hasStaging = exists(stagingKey);
+        byte[] data = read(hasStaging ? stagingKey : targetKey);
+        ReceiptUploadContent.validate(data, expectedMime, expectedSize);
+        if (hasStaging) {
+            promoteFile(stagingKey, targetKey);
         }
-        write(targetKey, data);
         try {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(data);
-            return java.util.HexFormat.of().formatHex(hash);
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not supported", e);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable", ex);
+        }
+    }
+
+    private void promoteFile(String stagingKey, String targetKey) {
+        Path target = resolve(targetKey);
+        try {
+            Files.createDirectories(target.getParent());
+            Path source = resolve(stagingKey);
+            try {
+                Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException ex) {
+                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to promote receipt staging file", ex);
         }
     }
 

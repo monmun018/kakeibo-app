@@ -1,9 +1,7 @@
+import { translate } from "../../components/i18n-provider";
+import { defaultLocale } from "../../i18n/translations";
 import type { QueryClient } from "@tanstack/react-query";
-import type {
-  RealtimeAdapterContext,
-  RealtimeFeatureAdapter,
-  RealtimeSignalEnvelope,
-} from "../realtime";
+import type { RealtimeAdapterContext, RealtimeFeatureAdapter, RealtimeSignalEnvelope } from "../realtime";
 
 const RECEIPT_EVENT_TYPES = [
   "receipt.processing",
@@ -23,9 +21,7 @@ function resolveReceiptId(signal: RealtimeSignalEnvelope): string | null {
     return signal.resourceId;
   }
   const payloadReceiptId = signal.payload?.receiptId;
-  return typeof payloadReceiptId === "string" && payloadReceiptId.length > 0
-    ? payloadReceiptId
-    : null;
+  return typeof payloadReceiptId === "string" && payloadReceiptId.length > 0 ? payloadReceiptId : null;
 }
 
 function patchReceiptListStatus(
@@ -54,11 +50,9 @@ function patchReceiptListStatus(
  * Applies receipt-specific cache patches, targeted detail invalidations, and non-replayed user
  * toasts from a normalized {@link RealtimeSignalEnvelope}.
  */
-export function handleReceiptSignal(
-  signal: RealtimeSignalEnvelope,
-  context: RealtimeAdapterContext,
-): void {
+export function handleReceiptSignal(signal: RealtimeSignalEnvelope, context: RealtimeAdapterContext): void {
   const { queryClient, notify } = context;
+  const t = context.translate ?? ((key: string) => translate(defaultLocale, key));
   const receiptId = resolveReceiptId(signal);
   const isReplayed = signal.payload?.replayed === true;
 
@@ -74,7 +68,7 @@ export function handleReceiptSignal(
       queryClient?.invalidateQueries({ queryKey: ["receipts", receiptId] });
     }
     if (!isReplayed) {
-      notify?.("Hóa đơn đã sẵn sàng để kiểm tra", "success");
+      notify?.(t("receiptOcr.list.readyNotice"), "success");
     }
     return;
   }
@@ -83,9 +77,6 @@ export function handleReceiptSignal(
     patchReceiptListStatus(queryClient, receiptId, "POSTED");
     if (receiptId) {
       queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
-    }
-    if (!isReplayed) {
-      notify?.("Hóa đơn đã được ghi sổ thành công", "info");
     }
     return;
   }
@@ -96,10 +87,7 @@ export function handleReceiptSignal(
       queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
     }
     if (!isReplayed) {
-      const reason =
-        signal.payload?.reason || signal.payload?.errorMessage || signal.payload?.error;
-      const msg = reason ? `Xử lý hóa đơn thất bại: ${String(reason)}` : "Xử lý hóa đơn thất bại";
-      notify?.(msg, "error");
+      notify?.(t("receiptOcr.list.failedNotice"), "error");
     }
     return;
   }
@@ -108,9 +96,6 @@ export function handleReceiptSignal(
     patchReceiptListStatus(queryClient, receiptId, "CANCELLED");
     if (receiptId) {
       queryClient?.invalidateQueries({ queryKey: ["receipt", receiptId] });
-    }
-    if (!isReplayed) {
-      notify?.("Hóa đơn đã bị hủy", "info");
     }
     return;
   }

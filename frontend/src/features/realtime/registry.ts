@@ -5,6 +5,7 @@ export type RealtimeToastVariant = "success" | "info" | "error";
 
 export type RealtimeAdapterContext = {
   queryClient: QueryClient | null;
+  translate?: (key: string) => string;
   notify?: (message: string, variant?: RealtimeToastVariant) => void;
   invalidateQuery: (queryKey: QueryKey) => void;
 };

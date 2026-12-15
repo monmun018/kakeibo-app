@@ -35,7 +35,7 @@ public interface ReceiptJpaRepository extends JpaRepository<ReceiptEntity, UUID>
                     """
                         SELECT * FROM receipts
                         WHERE owner_id = :ownerId
-                            AND (:state IS NULL OR state = :state)
+                            AND ((:state IS NULL AND state <> 'CANCELLED') OR state = :state)
                             AND (
                                     CAST(:cursorCreatedAt AS TIMESTAMPTZ) IS NULL
                                     OR created_at < :cursorCreatedAt

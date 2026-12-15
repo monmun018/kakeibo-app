@@ -1,13 +1,18 @@
 package kakeibo.contexts.receipt.application;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
+import kakeibo.contexts.receipt.application.port.ReceiptProcessingPolicy;
 import kakeibo.contexts.receipt.domain.Receipt;
 import kakeibo.contexts.receipt.domain.ReceiptAsset;
 import kakeibo.contexts.receipt.domain.ReceiptAssetRepository;
@@ -19,8 +24,10 @@ import kakeibo.contexts.receipt.domain.ReceiptState;
 import kakeibo.contexts.receipt.domain.ReceiptUploadIntent;
 import kakeibo.contexts.receipt.domain.ReceiptUploadIntentStatus;
 import kakeibo.platform.id.UuidGenerator;
+import kakeibo.sharedkernel.application.ConflictException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 
 /**
  * Coordinates direct-to-storage presigned upload intents, multi-asset staging promotion, and
@@ -30,9 +37,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReceiptUploadIntentService {
 
     public static final long MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024L; // 10 MiB
+    public static final int MAX_ASSETS = 10;
+    public static final List<String> SUPPORTED_MIME_TYPES =
+            List.of("image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf");
+
+    private static final String MANIFEST_COMMAND = "UPLOAD_MANIFEST";
     public static final Duration INTENT_EXPIRY = Duration.ofMinutes(30);
 
-    public record AssetDeclaration(String fileName, String mimeType, long sizeBytes) {}
+    public record AssetDeclaration(String fileName, String mimeType, long sizeBytes, String sha256) {
+        public AssetDeclaration(String fileName, String mimeType, long sizeBytes) {
+            this(fileName, mimeType, sizeBytes, null);
+        }
+    }
 
     public record UploadIntentItem(
             UUID intentId, int ordinal, String uploadUrl, String stagingKey, OffsetDateTime expiresAt) {}
@@ -45,6 +61,9 @@ public class ReceiptUploadIntentService {
     private final ReceiptRunRepository runRepo;
     private final ReceiptObjectStoragePort storagePort;
     private final ReceiptEventOutboxPort outboxPort;
+    private final ReceiptCommandRepository commandRepo;
+    private final ReceiptJsonCodec jsonCodec;
+    private final ReceiptProcessingPolicy configuration;
 
     public ReceiptUploadIntentService(
             ReceiptRepository receiptRepo,
@@ -52,13 +71,19 @@ public class ReceiptUploadIntentService {
             ReceiptAssetRepository assetRepo,
             ReceiptRunRepository runRepo,
             ReceiptObjectStoragePort storagePort,
-            ReceiptEventOutboxPort outboxPort) {
+            ReceiptEventOutboxPort outboxPort,
+            ReceiptCommandRepository commandRepo,
+            ReceiptJsonCodec jsonCodec,
+            ReceiptProcessingPolicy configuration) {
         this.receiptRepo = receiptRepo;
         this.intentRepo = intentRepo;
         this.assetRepo = assetRepo;
         this.runRepo = runRepo;
         this.storagePort = storagePort;
         this.outboxPort = outboxPort;
+        this.commandRepo = commandRepo;
+        this.jsonCodec = jsonCodec;
+        this.configuration = configuration;
     }
 
     /**
@@ -71,15 +96,36 @@ public class ReceiptUploadIntentService {
     @Transactional
     public ReceiptUploadManifest registerReceiptUploadManifest(
             String ownerId, List<AssetDeclaration> assets) {
-        // Step 1: Validate file size limits
-        for (AssetDeclaration asset : assets) {
-            if (asset.sizeBytes() > MAX_FILE_SIZE_BYTES) {
-                throw new IllegalArgumentException(
-                        "File size exceeds maximum limit of 10 MiB: " + asset.fileName());
+        return registerReceiptUploadManifest(ownerId, assets, null);
+    }
+
+    /** Registers or replays a manifest using an optional owner-scoped command key. */
+    @Transactional
+    public ReceiptUploadManifest registerReceiptUploadManifest(
+            String ownerId, List<AssetDeclaration> assets, String idempotencyKey) {
+        validateDeclarations(assets);
+        UUID ownerUuid = resolveOwnerUuid(ownerId);
+        boolean keyed = idempotencyKey != null && !idempotencyKey.isBlank();
+        if (keyed) {
+            if (idempotencyKey.length() > 120) {
+                throw new IllegalArgumentException("Receipt idempotency key is too long");
+            }
+            String fingerprint = manifestFingerprint(assets);
+            if (!commandRepo.tryInsertStarted(ownerUuid, idempotencyKey, MANIFEST_COMMAND, fingerprint)) {
+                var previous = commandRepo.findByOwnerIdAndIdempotencyKey(ownerUuid, idempotencyKey)
+                        .orElseThrow(() -> new IllegalStateException("Receipt command reservation is missing"));
+                if (!MANIFEST_COMMAND.equals(previous.getCommandType())
+                        || !fingerprint.equals(previous.getRequestHash())) {
+                    throw new ConflictException("IDEMPOTENCY_KEY_CONFLICT");
+                }
+                ReceiptUploadManifest manifest = jsonCodec.read(
+                        previous.getStoredResponse(), new TypeReference<ReceiptUploadManifest>() {}, null);
+                if (manifest == null) {
+                    throw new ConflictException("IDEMPOTENCY_KEY_CONFLICT");
+                }
+                return manifest;
             }
         }
-
-        UUID ownerUuid = resolveOwnerUuid(ownerId);
 
         // Step 2: Create root receipt aggregate
         UUID receiptId = UuidGenerator.nextUuid();
@@ -89,13 +135,13 @@ public class ReceiptUploadIntentService {
 
         // Step 3: Allocate upload intents and presigned URLs
         List<UploadIntentItem> intentItems = new ArrayList<>();
-        OffsetDateTime expiresAt = OffsetDateTime.now().plus(INTENT_EXPIRY);
+        OffsetDateTime expiresAt = OffsetDateTime.now(ZoneOffset.UTC).plus(INTENT_EXPIRY);
 
         for (int i = 0; i < assets.size(); i++) {
             int ordinal = i + 1;
             AssetDeclaration item = assets.get(i);
             UUID intentId = UuidGenerator.nextUuid();
-            String stagingKey = "staging/" + ownerUuid + "/" + intentId + "/" + item.fileName();
+            String stagingKey = "staging/" + ownerUuid + "/" + intentId;
 
             ReceiptUploadIntent intent = new ReceiptUploadIntent();
             intent.setId(intentId);
@@ -117,7 +163,11 @@ public class ReceiptUploadIntentService {
             intentItems.add(new UploadIntentItem(intentId, ordinal, uploadUrl, stagingKey, expiresAt));
         }
 
-        return new ReceiptUploadManifest(receiptId, intentItems);
+        ReceiptUploadManifest manifest = new ReceiptUploadManifest(receiptId, List.copyOf(intentItems));
+        if (keyed) {
+            commandRepo.markSucceeded(ownerUuid, idempotencyKey, jsonCodec.write(manifest));
+        }
+        return manifest;
     }
 
     /**
@@ -135,9 +185,10 @@ public class ReceiptUploadIntentService {
             throw new IllegalArgumentException("Asset binary content cannot be empty");
         }
         UUID ownerUuid = resolveOwnerUuid(ownerId);
-        receiptRepo
-                .findByIdAndOwnerId(receiptId, ownerUuid)
-                .orElseThrow(() -> new IllegalArgumentException("Receipt not found: " + receiptId));
+        Receipt receipt =
+                receiptRepo
+                        .findByIdAndOwnerIdForUpdate(receiptId, ownerUuid)
+                        .orElseThrow(() -> new IllegalArgumentException("Receipt not found: " + receiptId));
 
         // Step 2: Resolve upload intent and verify parent linkage
         ReceiptUploadIntent intent =
@@ -149,6 +200,12 @@ public class ReceiptUploadIntentService {
             throw new IllegalArgumentException(
                     "Upload intent " + intentId + " does not belong to receipt " + receiptId);
         }
+
+        ReceiptUploadContent.validate(bytes, intent.getExpectedMimeType(), intent.getExpectedSizeBytes());
+        if (intent.getStatus() == ReceiptUploadIntentStatus.COMPLETED) {
+            return;
+        }
+        requirePendingUpload(receipt, intent);
 
         // Step 3: Write payload to staging object storage
         storagePort.write(intent.getStagingKey(), bytes);
@@ -189,6 +246,8 @@ public class ReceiptUploadIntentService {
             return; // Idempotent: return without touching staging or re-promoting
         }
 
+        requirePendingUpload(receipt, intent);
+
         boolean assetAlreadyExists =
                 assetRepo.findByReceiptIdOrderByOrdinalAsc(receiptId).stream()
                         .anyMatch(a -> a.getOrdinal() == intent.getOrdinal());
@@ -199,16 +258,8 @@ public class ReceiptUploadIntentService {
         }
 
         // Step 3: Verify and promote staging object to immutable key
-        UUID assetId = UuidGenerator.nextUuid();
-        String targetKey =
-                "receipts/"
-                        + ownerUuid
-                        + "/"
-                        + receiptId
-                        + "/"
-                        + assetId
-                        + "/"
-                        + intent.getExpectedFileName();
+        UUID assetId = intent.getId();
+        String targetKey = "receipts/" + ownerUuid + "/" + receiptId + "/" + assetId;
         String sha256 =
                 storagePort.verifyAndPromoteStagingObject(
                         intent.getStagingKey(),
@@ -221,7 +272,7 @@ public class ReceiptUploadIntentService {
         asset.setReceiptId(receiptId);
         asset.setOrdinal(intent.getOrdinal());
         asset.setObjectKey(targetKey);
-        asset.setSha256Hash(sha256 != null ? sha256 : "unverified-hash");
+        asset.setSha256Hash(sha256);
         asset.setMimeType(intent.getExpectedMimeType());
         asset.setSizeBytes(intent.getExpectedSizeBytes());
         asset.setFileName(intent.getExpectedFileName());
@@ -274,6 +325,60 @@ public class ReceiptUploadIntentService {
             outboxPort.appendJobQueued(
                     new ReceiptEventOutboxPort.JobQueuedEvent(
                             runId, receiptId, ownerUuid, primaryObjectKey, 1, OffsetDateTime.now()));
+        }
+    }
+
+    private static void requirePendingUpload(Receipt receipt, ReceiptUploadIntent intent) {
+        if (receipt.getState() != ReceiptState.UPLOADING
+                || intent.getStatus() != ReceiptUploadIntentStatus.PENDING
+                || !intent.getExpiresAt().isAfter(OffsetDateTime.now())) {
+            throw new IllegalArgumentException("Receipt upload intent is no longer pending");
+        }
+    }
+
+    /** Returns the active processor's file count limit. */
+    public int maxAssets() {
+        return "jp-local".equalsIgnoreCase(configuration.processingMode()) ? 1 : MAX_ASSETS;
+    }
+
+    /** Returns the configured maximum, bounded by the upload and OCR contract. */
+    public long maxFileSizeBytes() {
+        return Math.min(configuration.maxFileSizeBytes(), MAX_FILE_SIZE_BYTES);
+    }
+
+    /** Returns configured formats that the manifest pipeline can validate. */
+    public List<String> supportedMimeTypes() {
+        return SUPPORTED_MIME_TYPES.stream().filter(configuration.allowedContentTypes()::contains).toList();
+    }
+
+    private void validateDeclarations(List<AssetDeclaration> assets) {
+        int maxAssets = maxAssets();
+        if (assets == null || assets.isEmpty() || assets.size() > maxAssets) {
+            throw new IllegalArgumentException("Receipt must contain between 1 and " + maxAssets + " assets");
+        }
+        List<String> allowedTypes = supportedMimeTypes();
+        long maxSize = maxFileSizeBytes();
+        for (AssetDeclaration asset : assets) {
+            if (asset == null || asset.fileName() == null || asset.fileName().isBlank()
+                    || asset.fileName().length() > 255
+                    || asset.fileName().chars().anyMatch(Character::isISOControl)) {
+                throw new IllegalArgumentException("Invalid receipt file name");
+            }
+            if (asset.mimeType() == null || !allowedTypes.contains(asset.mimeType())) {
+                throw new IllegalArgumentException("Unsupported receipt file type");
+            }
+            if (asset.sizeBytes() <= 0 || asset.sizeBytes() > maxSize) {
+                throw new IllegalArgumentException("File size must be between 1 and " + maxSize + " bytes");
+            }
+        }
+    }
+
+    private String manifestFingerprint(List<AssetDeclaration> assets) {
+        try {
+            byte[] metadata = jsonCodec.write(assets).getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(metadata));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable", ex);
         }
     }
 

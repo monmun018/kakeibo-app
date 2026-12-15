@@ -4,9 +4,7 @@ import type { Crumb } from "../components/breadcrumb";
 type ReceiptOcrBreadcrumbLabels = {
   tools: string;
   receiptOcr: string;
-  inbox: string;
   detail: string;
-  receiptPrefix: string;
 };
 
 export type ImportPdfBreadcrumbLabels = {
@@ -42,19 +40,14 @@ export function importPdfBreadcrumb(
   return [...base, { label: labels.history, href: "/tools/import-pdf/history" }, { label: labels.detail }];
 }
 
-export function receiptOcrBreadcrumb(
-  level: "list" | "detail",
-  labels: ReceiptOcrBreadcrumbLabels,
-  receiptId?: string,
-): Crumb[] {
+export function receiptOcrBreadcrumb(level: "list" | "detail", labels: ReceiptOcrBreadcrumbLabels): Crumb[] {
   const base: Crumb[] = [
     { label: labels.tools, href: "/tools", icon: Wrench },
-    { label: labels.receiptOcr, href: "/tools/receipt-ocr", icon: ScanSearch },
+    {
+      label: labels.receiptOcr,
+      href: level === "detail" ? "/tools/receipt-ocr" : undefined,
+      icon: ScanSearch,
+    },
   ];
-  if (level === "list") return [...base, { label: labels.inbox }];
-  return [
-    ...base,
-    { label: labels.inbox, href: "/tools/receipt-ocr" },
-    { label: receiptId ? `${labels.receiptPrefix} ${receiptId.slice(0, 8)}` : labels.detail },
-  ];
+  return level === "list" ? base : [...base, { label: labels.detail }];
 }

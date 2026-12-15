@@ -37,6 +37,7 @@
     "recharts": "^3.7.0",
     "redis": "^6.2.1",
     "server-only": "^0.0.1",
+    "sharp": "0.35.3",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.6.0",
     "zod": "^4.4.3",

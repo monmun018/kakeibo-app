@@ -1,216 +1,205 @@
 "use client";
 
-import React, { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
+import { Button } from "../../components/ui/button";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { receiptOcrBreadcrumb } from "../../lib/route-context";
-import {
-  createUploadManifest,
-  uploadAssetBinary,
-  completeUpload,
-  fetchReceipts,
-  fetchReceiptCapabilities,
-  retryReceipt,
-} from "./api";
-import type { ReceiptFilter, ReceiptSummary, UploadAssetDeclaration } from "./model";
+import { fetchReceipts, fetchReceiptCapabilities, cancelReceipt, generateIdempotencyKey } from "./api";
+import type { ReceiptCapabilities, ReceiptSummary } from "./model";
 import { ReceiptListItemCard } from "./components/ReceiptListItemCard";
 import { UploadStagingQueue, StagedUploadItem, ProgressUpdater } from "./components/UploadStagingQueue";
 import { useReceiptUploadSession } from "./hooks/useReceiptUploadSession";
+import { RemoveReceiptDialog } from "./components/RemoveReceiptDialog";
 import { useReceiptRealtime } from "../../providers/ReceiptRealtimeProvider";
 
 export interface ReceiptInboxScreenProps {
-  initialReceipts?: ReceiptSummary[] | any[];
+  initialReceipts?: ReceiptSummary[];
   onOpenReceipt?: (id: string) => void;
 }
 
 type TabKey = "REVIEW_READY" | "PROCESSING" | "POSTED" | "FAILED" | "ALL";
 
-interface FilterTab {
-  key: TabKey;
-  label: string;
-}
-
-const FILTER_TABS: FilterTab[] = [
-  { key: "REVIEW_READY", label: "Cần kiểm tra" },
-  { key: "PROCESSING", label: "Đang xử lý" },
-  { key: "POSTED", label: "Đã ghi" },
-  { key: "FAILED", label: "Có lỗi" },
-  { key: "ALL", label: "Tất cả" },
+const FILTER_TABS: { key: TabKey; label: string }[] = [
+  { key: "REVIEW_READY", label: "receiptOcr.list.review" },
+  { key: "PROCESSING", label: "receiptOcr.list.processing" },
+  { key: "POSTED", label: "receiptOcr.list.posted" },
+  { key: "FAILED", label: "receiptOcr.list.failed" },
+  { key: "ALL", label: "receiptOcr.list.all" },
 ];
-
-function useSafeI18n() {
-  try {
-    return useI18n();
-  } catch {
-    return {
-      lang: "vi" as const,
-      t: (key: string) => key,
-      setLang: () => {},
-      locales: ["vi", "en", "ja"],
-    };
-  }
-}
 
 function useSafeNotification() {
   try {
     const ctx = useNotification();
     return {
-      showNotification: (msg: string) => ctx.info(msg),
       showError: (msg: string) => ctx.error(msg),
       showSuccess: (msg: string) => ctx.success(msg),
     };
   } catch {
     return {
-      showNotification: () => {},
       showError: () => {},
       showSuccess: () => {},
     };
   }
 }
 
-async function computeSha256(file: File): Promise<string> {
-  try {
-    const buffer = await file.arrayBuffer();
-    const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-  } catch {
-    return `sha256-fallback-${Date.now()}-${file.size}`;
-  }
-}
-
 export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptInboxScreenProps) {
   const router = useRouter();
-  const { t } = useSafeI18n();
+  const { t } = useI18n();
   const notification = useSafeNotification();
   const uploadSession = useReceiptUploadSession();
+  const visibleCount = useRef(20);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectingAll, setSelectingAll] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const selectionGeneration = useRef(0);
+  const [isRemoving, setIsRemoving] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const uploadPanelId = useId();
 
   const [activeTab, setActiveTab] = useState<TabKey>("REVIEW_READY");
-  const [receipts, setReceipts] = useState<any[]>(initialReceipts ?? []);
+  const activeTabRef = useRef<TabKey>(activeTab);
+  const [receipts, setReceipts] = useState<ReceiptSummary[]>(initialReceipts ?? []);
   const [statusCounts, setStatusCounts] = useState<Record<string, number> | null>(null);
   const [loading, setLoading] = useState<boolean>(!initialReceipts);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
-  const [error, setError] = useState<string>("");
+  const [error, setError] = useState(false);
   const [jpBannerDismissed, setJpBannerDismissed] = useState<boolean>(true);
-  const [isJpMode, setIsJpMode] = useState<boolean>(true);
+  const [capabilities, setCapabilities] = useState<ReceiptCapabilities | null>(null);
+  const isJpMode =
+    !capabilities || capabilities.processingMode === "jp-local" || capabilities.profile === "jp-receipt-v1";
   const requestGenRef = useRef(0);
 
   const loadData = useCallback(
     async (tab: TabKey, silent = false) => {
-      if (initialReceipts) return;
+      if (initialReceipts || activeTabRef.current !== tab) return;
       const currentGen = ++requestGenRef.current;
       try {
         if (!silent) {
           setLoading(true);
         }
-        setError("");
-        const filterParam = (tab === "ALL" ? "ALL" : tab) as ReceiptFilter;
-        const data = await fetchReceipts(filterParam);
-        if (currentGen !== requestGenRef.current) {
-          // Discard stale response from prior tab change or race condition
-          return;
+        const targetCount = silent ? visibleCount.current : 20;
+        const data = await fetchReceipts(tab);
+        const loaded = [...data];
+        let cursor = data.nextCursor ?? null;
+        while (cursor && loaded.length < targetCount) {
+          const nextPage = await fetchReceipts(tab, cursor, 20);
+          if (currentGen !== requestGenRef.current) return;
+          loaded.push(...nextPage);
+          cursor = nextPage.nextCursor ?? null;
         }
+        if (currentGen !== requestGenRef.current) return;
 
-        if (silent) {
-          setReceipts((prev) => {
-            const freshIds = new Set(data.map((r: any) => r.id));
-            // First page items: directly replace with fresh items matching current tab filter
-            // Subsequent items (loaded via handleLoadMore): retain only if not promoted to first page
-            const subsequentItems = prev.slice(data.length).filter((p: any) => !freshIds.has(p.id));
-            return [...data, ...subsequentItems];
-          });
-          if ((data as any).statusCounts) {
-            setStatusCounts((data as any).statusCounts);
-          }
-          if (data.nextCursor !== undefined) {
-            setNextCursor(data.nextCursor || null);
-          }
-        } else {
-          setReceipts(data);
-          setNextCursor(data.nextCursor || null);
-          if ((data as any).statusCounts) {
-            setStatusCounts((data as any).statusCounts);
-          }
-        }
-      } catch (err: any) {
-        if (currentGen === requestGenRef.current && !silent) {
-          setError(err?.message || "Không thể tải danh sách hóa đơn");
-        }
+        visibleCount.current = Math.max(20, loaded.length);
+        setReceipts(Array.from(new Map(loaded.map((receipt) => [receipt.id, receipt])).values()));
+        setError(false);
+        setStatusCounts(data.statusCounts ?? null);
+        setNextCursor(cursor);
+      } catch {
+        if (currentGen === requestGenRef.current && !silent) setError(true);
       } finally {
-        if (currentGen === requestGenRef.current && !silent) {
-          setLoading(false);
-        }
+        if (currentGen === requestGenRef.current) setLoading(false);
       }
     },
     [initialReceipts],
   );
 
-  const subscribeInitialLoad = useCallback(
-    (onStoreChange: () => void) => {
-      void onStoreChange;
-      if (!initialReceipts) {
-        void loadData(activeTab);
-      }
-      return () => {};
-    },
-    [activeTab, loadData, initialReceipts],
+  const subscribeInitialLoad = useCallback(() => {
+    void loadData(activeTab);
+    return () => {};
+  }, [activeTab, loadData]);
+  useSyncExternalStore(
+    subscribeInitialLoad,
+    () => null,
+    () => null,
   );
-  useSyncExternalStore(subscribeInitialLoad, () => null, () => null);
 
   const streamSource = useReceiptRealtime();
   const isConnected = streamSource?.isConnected ?? false;
+  const subscribe = streamSource?.subscribe;
+  const refreshState = useRef({
+    running: false,
+    pending: false,
+    timer: null as ReturnType<typeof setTimeout> | null,
+  });
 
-  const subscribeStreamEvents = useCallback(
-    (onStoreChange: () => void) => {
-      void onStoreChange;
-      if (!streamSource) return () => {};
-      const unsubscribe = streamSource.subscribe((event) => {
+  const scheduleRefresh = useCallback(() => {
+    if (initialReceipts) return;
+    const state = refreshState.current;
+    state.pending = true;
+    if (state.running || state.timer !== null) return;
+    state.timer = setTimeout(async () => {
+      state.timer = null;
+      state.running = true;
+      try {
+        while (state.pending) {
+          state.pending = false;
+          await loadData(activeTabRef.current, true);
+        }
+      } finally {
+        state.running = false;
+      }
+    }, 200);
+  }, [initialReceipts, loadData]);
+
+  const subscribeRefreshLifecycle = useCallback(() => {
+    return () => {
+      const state = refreshState.current;
+      state.pending = false;
+      if (state.timer !== null) clearTimeout(state.timer);
+      state.timer = null;
+      requestGenRef.current++;
+    };
+  }, []);
+  useSyncExternalStore(
+    subscribeRefreshLifecycle,
+    () => null,
+    () => null,
+  );
+
+  const subscribeReceiptEvents = useCallback(() => {
+    return (
+      subscribe?.((event) => {
         if (
+          event.type === "receipt.processing" ||
           event.type === "receipt.review-ready" ||
           event.type === "receipt.posted" ||
           event.type === "receipt.failed" ||
           event.type === "receipt.cancelled" ||
           event.type === "stream.reset"
         ) {
-          // Immediate local reconciliation for receipts transitioning out of the active tab
-          if (event.receiptId) {
-            setReceipts((prev) => {
-              if (event.type === "receipt.posted" && activeTab === "REVIEW_READY") {
-                return prev.filter((r) => r.id !== event.receiptId);
-              }
-              if (event.type === "receipt.review-ready" && activeTab === "PROCESSING") {
-                return prev.filter((r) => r.id !== event.receiptId);
-              }
-              return prev;
-            });
-          }
-
-          // Silently refresh data without duplicate toasts or full-screen spinner flash
-          void loadData(activeTab, true /* silent */);
+          scheduleRefresh();
         }
-      });
-      return unsubscribe;
-    },
-    [streamSource, activeTab, loadData],
+      }) ?? (() => {})
+    );
+  }, [scheduleRefresh, subscribe]);
+  useSyncExternalStore(
+    subscribeReceiptEvents,
+    () => null,
+    () => null,
   );
-  useSyncExternalStore(subscribeStreamEvents, () => null, () => null);
+
+  const subscribeConnectionRecovery = useCallback(() => {
+    if (isConnected) scheduleRefresh();
+    return () => {};
+  }, [isConnected, scheduleRefresh]);
+  useSyncExternalStore(
+    subscribeConnectionRecovery,
+    () => null,
+    () => null,
+  );
 
   const handleOpen = (id: string) => {
     if (onOpenReceipt) {
       onOpenReceipt(id);
-      return;
-    }
-    const item = receipts.find((r) => r.id === id);
-    if (item && (item.status === "POSTED" || item.receiptStatus === "POSTED")) {
-      const txId = item.transactionId || item.confirmedTransactionId;
-      router.push(txId ? `/transactions?highlight=${encodeURIComponent(txId)}` : "/transactions");
       return;
     }
     router.push(`/tools/receipt-ocr/${id}`);
@@ -218,197 +207,121 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
 
   const handleLoadMore = async () => {
     if (!nextCursor || loadingMore) return;
+    const generation = ++requestGenRef.current;
     try {
       setLoadingMore(true);
-      const filterParam = (activeTab === "ALL" ? "ALL" : activeTab) as ReceiptFilter;
-      const moreData = await fetchReceipts(filterParam, nextCursor, 20);
-      setReceipts((prev) => {
-        const existingIds = new Set(prev.map((r) => r.id));
-        const newItems = moreData.filter((r) => !existingIds.has(r.id));
-        return [...prev, ...newItems];
+      const data = await fetchReceipts(activeTab, nextCursor, 20);
+      if (generation !== requestGenRef.current) return;
+      setReceipts((previous) => {
+        const ids = new Set(previous.map((receipt) => receipt.id));
+        return [...previous, ...data.filter((receipt) => !ids.has(receipt.id))];
       });
-      setNextCursor(moreData.nextCursor || null);
-      if ((moreData as any).statusCounts) {
-        setStatusCounts((moreData as any).statusCounts);
-      }
-    } catch (err: any) {
-      notification.showError(err?.message || "Không thể tải thêm hóa đơn");
+      visibleCount.current += data.length;
+      setNextCursor(data.nextCursor ?? null);
+      if (data.statusCounts) setStatusCounts(data.statusCounts);
+    } catch {
+      if (generation === requestGenRef.current) notification.showError(t("receiptOcr.inbox.errors.loadMore"));
     } finally {
       setLoadingMore(false);
     }
   };
 
-  const filteredReceipts = useMemo(() => {
-    if (initialReceipts) {
-      if (activeTab === "ALL") return receipts;
-      return receipts.filter((r) => (r.status || r.receiptStatus) === activeTab);
+  const filteredReceipts = receipts.filter(
+    (receipt) => receipt.status !== "CANCELLED" && (activeTab === "ALL" || receipt.status === activeTab),
+  );
+
+  const selectReceipt = (id: string, selected: boolean) => {
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      if (selected) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const selectAll = async () => {
+    if (selectingAll || isRemoving) return;
+    const tab = activeTabRef.current;
+    const generation = ++selectionGeneration.current;
+    setSelectingAll(true);
+    try {
+      const firstPage = initialReceipts ? null : await fetchReceipts(tab, null, 100);
+      const all = initialReceipts ? [...initialReceipts] : [...(firstPage ?? [])];
+      let cursor = firstPage?.nextCursor ?? null;
+      // Read each cursor page before committing the selection.
+      const seenCursors = new Set<string>();
+      while (cursor) {
+        if (seenCursors.has(cursor)) throw new Error("Receipt pagination did not advance");
+        seenCursors.add(cursor);
+        const page = await fetchReceipts(tab, cursor, 100);
+        all.push(...page);
+        cursor = page.nextCursor ?? null;
+        if (generation !== selectionGeneration.current || tab !== activeTabRef.current) return;
+      }
+      if (generation !== selectionGeneration.current || tab !== activeTabRef.current) return;
+      setSelectedIds(
+        new Set(
+          all
+            .filter(
+              (item) =>
+                item.status !== "POSTED" &&
+                item.status !== "CANCELLED" &&
+                (tab === "ALL" || item.status === tab),
+            )
+            .map((item) => item.id),
+        ),
+      );
+    } catch {
+      notification.showError(t("receiptOcr.list.selectAllError"));
+    } finally {
+      setSelectingAll(false);
     }
-    return receipts;
-  }, [receipts, activeTab, initialReceipts]);
+  };
+
+  const handleRemove = async () => {
+    if (!selectedIds.size || isRemoving) return;
+    setIsRemoving(true);
+    const succeeded: string[] = [];
+    const failed: string[] = [];
+    for (const id of selectedIds) {
+      try {
+        await cancelReceipt(id, generateIdempotencyKey());
+        succeeded.push(id);
+      } catch {
+        failed.push(id);
+      }
+    }
+    setReceipts((items) => items.filter((receipt) => !succeeded.includes(receipt.id)));
+    setSelectedIds(new Set(failed));
+    setRemoveOpen(false);
+    if (succeeded.length)
+      notification.showSuccess(t("receiptOcr.list.bulkRemoved", { count: succeeded.length }));
+    if (failed.length) notification.showError(t("receiptOcr.list.bulkFailed", { count: failed.length }));
+    setIsRemoving(false);
+    void loadData(activeTabRef.current, true);
+  };
 
   const handleUploadStart = async (
     items: StagedUploadItem[],
     sameReceipt: boolean,
     updateProgress: ProgressUpdater,
   ) => {
+    let successes = 0;
     try {
-      if (sameReceipt) {
-        const declarations: UploadAssetDeclaration[] = await Promise.all(
-          items.map(async (item) => ({
-            fileName: item.file.name,
-            contentType: item.file.type || "image/jpeg",
-            sizeBytes: item.file.size,
-            sha256: await computeSha256(item.file),
-          })),
-        );
-
-        const idempotencyKey = `upload-multi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-        let manifest;
-        try {
-          manifest = await createUploadManifest(declarations, idempotencyKey);
-        } catch (err: any) {
-          items.forEach((item) => {
-            updateProgress(item.id, {
-              status: "failed",
-              errorMessage: err?.message || "Không thể khởi tạo phiên tải lên",
-            });
-          });
-          notification.showError(
-            err?.message || "Không thể khởi tạo phiên tải lên nhiều trang. Vui lòng thử lại.",
-          );
-          throw err;
-        }
-
-        let failedAny = false;
-        for (let i = 0; i < manifest.intents.length; i++) {
-          const intent = manifest.intents[i];
-          const item = items[intent.ordinal - 1] || items[i];
-          try {
-            updateProgress(item.id, { progressPercent: 10, status: "uploading" });
-            await uploadAssetBinary(
-              manifest.receiptId,
-              intent.intentId,
-              item.file,
-              (loaded, total) => {
-                const percent = Math.min(Math.round((loaded / total) * 90), 90);
-                updateProgress(item.id, {
-                  progressPercent: percent,
-                  loadedBytes: loaded,
-                  totalBytes: total,
-                });
-              },
-            );
-            updateProgress(item.id, { progressPercent: 95 });
-            await completeUpload(manifest.receiptId, intent.intentId);
-            updateProgress(item.id, { progressPercent: 100, status: "completed" });
-          } catch (err: any) {
-            failedAny = true;
-            updateProgress(item.id, {
-              status: "failed",
-              errorMessage: err?.message || "Tải lên trang này thất bại",
-            });
-            // Mark all remaining pages as failed so they don't remain stuck in "uploading"
-            for (let j = i + 1; j < manifest.intents.length; j++) {
-              const skippedItem = items[manifest.intents[j].ordinal - 1] || items[j];
-              if (skippedItem) {
-                updateProgress(skippedItem.id, {
-                  status: "failed",
-                  errorMessage: "Bị hủy do trang trước tải lên thất bại",
-                });
-              }
-            }
-            break;
-          }
-        }
-        if (failedAny) {
-          notification.showError(
-            "Có lỗi xảy ra khi tải lên một số trang của hóa đơn. Bạn có thể thử lại các trang bị lỗi.",
-          );
-          throw new Error("Một số trang tải lên thất bại");
-        } else {
-          notification.showSuccess("Đã tải lên toàn bộ các trang hóa đơn thành công.");
-          void loadData(activeTab);
-        }
-      } else {
-        let successCount = 0;
-        let failCount = 0;
-        for (const item of items) {
-          try {
-            const sha256 = await computeSha256(item.file);
-            const declaration: UploadAssetDeclaration = {
-              fileName: item.file.name,
-              contentType: item.file.type || "image/jpeg",
-              sizeBytes: item.file.size,
-              sha256,
-            };
-
-            const idempotencyKey = `upload-single-${Date.now()}-${item.id}`;
-            updateProgress(item.id, {
-              progressPercent: 5,
-              status: "uploading",
-              loadedBytes: 0,
-              totalBytes: item.file.size,
-            });
-            const manifest = await createUploadManifest([declaration], idempotencyKey);
-            const intent = manifest.intents[0];
-
-            await uploadAssetBinary(
-              manifest.receiptId,
-              intent.intentId,
-              item.file,
-              (loaded, total) => {
-                const percent = Math.min(Math.round((loaded / total) * 95), 95);
-                updateProgress(item.id, {
-                  progressPercent: percent,
-                  loadedBytes: loaded,
-                  totalBytes: total,
-                });
-              },
-            );
-            updateProgress(item.id, {
-              progressPercent: 98,
-              loadedBytes: item.file.size,
-              totalBytes: item.file.size,
-            });
-            await completeUpload(manifest.receiptId, intent.intentId);
-            updateProgress(item.id, { progressPercent: 100, status: "completed" });
-            successCount++;
-          } catch (err: any) {
-            failCount++;
-            updateProgress(item.id, {
-              status: "failed",
-              errorMessage: err?.message || "Tải lên thất bại",
-            });
-          }
-        }
-        if (successCount > 0) {
-          notification.showSuccess(`Đã tải lên thành công ${successCount} hóa đơn.`);
-          void loadData(activeTab);
-        }
-        if (failCount > 0) {
-          notification.showError(`${failCount} file tải lên thất bại. Vui lòng thử lại.`);
-        }
+      await uploadSession.executeSessionUpload(items, sameReceipt, updateProgress, () => {
+        successes++;
+      });
+      setUploadOpen(false);
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        notification.showError(t("receiptOcr.upload.errors.upload"));
       }
-    } catch (err: any) {
-      // Errors already notified inside specific branches are skipped here if error message matches
-      if (!sameReceipt) {
-        notification.showError(err?.message || "Không thể tải lên hóa đơn. Vui lòng thử lại.");
-      }
+      throw error;
+    } finally {
+      if (successes > 0) notification.showSuccess(t("receiptOcr.staging.uploaded", { count: successes }));
+      scheduleRefresh();
     }
   };
-
-  const handleRetry = useCallback(
-    async (id: string) => {
-      try {
-        await retryReceipt(id);
-        notification.showSuccess("Đã gửi yêu cầu thử lại xử lý hóa đơn.");
-        void loadData(activeTab);
-      } catch (err: any) {
-        notification.showError(err?.message || "Không thể thử lại xử lý hóa đơn.");
-      }
-    },
-    [notification, loadData, activeTab],
-  );
 
   const handleDismissJpBanner = useCallback(() => {
     try {
@@ -430,41 +343,29 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
       setJpBannerDismissed(false);
     }
 
-    if (typeof fetchReceiptCapabilities === "function") {
-      void fetchReceiptCapabilities()
-        .then((caps) => {
-          if (caps?.processingMode) {
-            setIsJpMode(caps.processingMode === "jp-local" || caps.profile === "jp-receipt-v1");
-          }
-        })
-        .catch(() => {
-          // Retain default
-        });
-    }
+    void fetchReceiptCapabilities()
+      .then(setCapabilities)
+      .catch(() => {});
     return () => {};
   }, []);
-  useSyncExternalStore(subscribeCapabilitiesAndBanner, () => null, () => null);
-
-  const subscribeFallbackPolling = useCallback(
-    (onStoreChange: () => void) => {
-      void onStoreChange;
-      if (initialReceipts) return () => {};
-      const hasProcessing = receipts.some(
-        (r) => (r.status || r.receiptStatus) === "PROCESSING",
-      );
-      // When SSE is connected, real-time events push updates instantly.
-      // When SSE is disconnected, use a fallback 10s polling interval if any receipts are PROCESSING.
-      if (!isConnected && (activeTab === "PROCESSING" || hasProcessing)) {
-        const interval = setInterval(() => {
-          void loadData(activeTab);
-        }, 10000);
-        return () => clearInterval(interval);
-      }
-      return () => {};
-    },
-    [activeTab, receipts, loadData, initialReceipts, isConnected],
+  useSyncExternalStore(
+    subscribeCapabilitiesAndBanner,
+    () => null,
+    () => null,
   );
-  useSyncExternalStore(subscribeFallbackPolling, () => null, () => null);
+
+  const processingCount =
+    statusCounts?.PROCESSING ?? receipts.filter((receipt) => receipt.status === "PROCESSING").length;
+  const subscribeFallback = useCallback(() => {
+    if (initialReceipts || processingCount === 0) return () => {};
+    const timer = setInterval(scheduleRefresh, 10000);
+    return () => clearInterval(timer);
+  }, [initialReceipts, processingCount, scheduleRefresh]);
+  useSyncExternalStore(
+    subscribeFallback,
+    () => null,
+    () => null,
+  );
 
   const tabCounts = useMemo(() => {
     if (statusCounts) {
@@ -481,10 +382,10 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
       PROCESSING: 0,
       POSTED: 0,
       FAILED: 0,
-      ALL: receipts.length,
+      ALL: receipts.filter((receipt) => receipt.status !== "CANCELLED").length,
     };
     receipts.forEach((r) => {
-      const s = (r.status || r.receiptStatus) as TabKey;
+      const s = r.status as TabKey;
       if (counts[s] !== undefined) {
         counts[s]++;
       }
@@ -492,156 +393,240 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     return counts;
   }, [receipts, statusCounts]);
 
-  const breadcrumbLabels = useMemo(
-    () => ({
-      tools: t("navGroups.tools") || "Công cụ",
-      receiptOcr: t("receiptOcr.title") || "Đọc hóa đơn",
-      inbox: t("receiptOcr.inbox.title") || "Hộp nhận hóa đơn",
-      detail: t("receiptOcr.detail.title") || "Chi tiết hóa đơn",
-      receiptPrefix: t("receiptOcr.receiptPrefix") || "Hóa đơn",
-    }),
-    [t],
+  const selectTab = useCallback(
+    (key: TabKey) => {
+      if (activeTabRef.current === key) return;
+      selectionGeneration.current++;
+      setSelectedIds(new Set());
+      activeTabRef.current = key;
+      requestGenRef.current++;
+      setNextCursor(null);
+      setError(false);
+      setLoading(!initialReceipts);
+      setActiveTab(key);
+    },
+    [initialReceipts],
   );
 
-  usePageHeader({ title: breadcrumbLabels.inbox }, [breadcrumbLabels.inbox]);
+  const title = t("nav.receiptOcr");
+  const uploadLabel = t("receiptOcr.staging.title");
+  usePageHeader(
+    {
+      title,
+      stackControlsOnMobile: true,
+      controls: (
+        <nav
+          className="flex min-w-0 scroll-px-1 items-center gap-1 overflow-x-auto rounded-xl bg-[var(--color-bg-subtle)] p-1"
+          aria-label={t("receiptOcr.list.filters")}
+        >
+          {FILTER_TABS.map(({ key, label }) => {
+            const count = tabCounts[key];
+            const selected = key === activeTab;
+            return (
+              <Button
+                key={key}
+                type="button"
+                size="sm"
+                aria-pressed={selected}
+                variant={selected ? "secondary" : "ghost"}
+                className="h-11 gap-1 rounded-[9px] px-2 text-xs sm:px-3 sm:text-sm lg:h-9"
+                onClick={() => selectTab(key)}
+              >
+                {t(label)}
+                {count > 0 && (
+                  <span className="ml-1 text-xs tabular-nums text-[var(--color-text-muted)]">{count}</span>
+                )}
+              </Button>
+            );
+          })}
+        </nav>
+      ),
+      actions: (
+        <Button
+          type="button"
+          variant="secondary"
+          aria-label={uploadLabel}
+          aria-expanded={uploadOpen}
+          aria-controls={uploadPanelId}
+          className="w-10 !border-[var(--color-primary-200)] !px-0 !text-[var(--color-primary-800)] hover:!bg-[var(--color-primary-50)] lg:w-auto lg:!px-4"
+          leftIcon={<Plus aria-hidden="true" className="size-4" />}
+          onClick={() => setUploadOpen((open) => !open)}
+        >
+          <span className="hidden lg:inline">{uploadLabel}</span>
+        </Button>
+      ),
+    },
+    [activeTab, selectTab, t, tabCounts, title, uploadLabel, uploadOpen, uploadPanelId],
+  );
 
   return (
-    <ProtectedShell title="Hộp nhận hóa đơn">
-      <div className="max-w-6xl mx-auto px-4 py-6 space-y-6">
-        <Breadcrumb items={receiptOcrBreadcrumb("list", breadcrumbLabels)} />
-
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-              Tiếp nhận, kiểm tra và chuyển hóa đơn thành giao dịch chi tiêu
-            </p>
-          </div>
-        </div>
-
-        {/* JP capability scope banner — non-sticky, dismissible, persisted in localStorage */}
-        {isJpMode && !jpBannerDismissed && (
-          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 text-xs text-[var(--color-text-secondary)]">
-            <span>{t("receiptOcr.capabilities.jpOnlyBanner")}</span>
-            <button
-              type="button"
-              aria-label={t("receiptOcr.capabilities.dismissBanner")}
-              onClick={handleDismissJpBanner}
-              className="shrink-0 text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)] transition-colors"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* Upload queue section */}
-        <UploadStagingQueue
-          onUploadStart={handleUploadStart}
-          onCancelUpload={uploadSession.cancelUpload}
-          compact={receipts.length > 0}
-        />
-
-        {streamSource?.isExhausted && (
-          <div className="flex items-center justify-between p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800">
-            <span>Mất kết nối nhận cập nhật thời gian thực sau nhiều lần thử lại.</span>
-            <button
-              type="button"
-              onClick={() => streamSource?.reconnect()}
-              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors shrink-0"
-            >
-              Kết nối lại
-            </button>
-          </div>
-        )}
-
-        {/* Filter navigation */}
-        <div className="border-b border-[var(--color-border-subtle)]">
-          <nav className="flex space-x-2 sm:space-x-4 overflow-x-auto pb-px" aria-label="Bộ lọc trạng thái">
-            {FILTER_TABS.map((tab) => {
-              const isActive = activeTab === tab.key;
-              const count = tabCounts[tab.key];
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 transition-colors min-h-[44px] flex items-center gap-1.5 ${
-                    isActive
-                      ? "border-[var(--color-primary)] text-[var(--color-primary)] font-semibold"
-                      : "border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-border-hover)]"
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  {count > 0 && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-xs font-normal ${
-                        isActive
-                          ? "bg-[var(--color-primary)]/10 text-[var(--color-primary)] font-medium"
-                          : "bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)]"
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  )}
-                </button>
-              );
+    <ProtectedShell title={title} hideContentHeader>
+      <div className="mx-auto w-full max-w-7xl min-w-0 space-y-4">
+        <div className="hidden lg:block">
+          <Breadcrumb
+            items={receiptOcrBreadcrumb("list", {
+              tools: t("navGroups.tools"),
+              receiptOcr: title,
+              detail: t("receiptOcr.detail.title"),
             })}
-          </nav>
+          />
         </div>
 
-        {/* Content list */}
-        {loading ? (
-          <Surface className="p-8">
-            <LoadingState label="Đang tải danh sách hóa đơn..." />
-          </Surface>
-        ) : error ? (
-          <Surface className="p-8">
-            <ErrorState
-              title="Không thể tải hóa đơn"
-              description={error}
-              action={
-                <button
+        <div id={uploadPanelId} hidden={!uploadOpen}>
+          <UploadStagingQueue
+            onUploadStart={handleUploadStart}
+            onCancelUpload={uploadSession.cancelUpload}
+            capabilities={capabilities}
+          />
+        </div>
+        {isJpMode && !jpBannerDismissed && (
+          <div className="flex items-center gap-2 rounded-xl bg-[var(--color-surface-muted)] pl-3 text-xs text-[var(--color-text-muted)]">
+            <span className="grow py-2">{t("receiptOcr.capabilities.jpOnlyBanner")}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="lg"
+              className="w-11 !px-0"
+              onClick={handleDismissJpBanner}
+              aria-label={t("receiptOcr.capabilities.dismissBanner")}
+            >
+              <X aria-hidden="true" className="size-4" />
+            </Button>
+          </div>
+        )}
+
+        <section className="min-w-0 space-y-3">
+          {processingCount > 0 && activeTab !== "PROCESSING" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--color-surface-muted)] px-3 text-sm">
+              <span role="status">{t("receiptOcr.list.processingCount", { count: processingCount })}</span>
+              <Button type="button" variant="ghost" onClick={() => selectTab("PROCESSING")}>
+                {t("receiptOcr.list.processing")}
+              </Button>
+            </div>
+          )}
+          {streamSource?.isExhausted && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--color-surface-muted)] px-3 text-sm"
+            >
+              <span>{t("receiptOcr.list.disconnected")}</span>
+              <Button type="button" variant="ghost" size="lg" onClick={streamSource.reconnect}>
+                {t("receiptOcr.list.reconnect")}
+              </Button>
+            </div>
+          )}
+          {!loading && !error && filteredReceipts.length > 0 && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl bg-[var(--color-surface-muted)] px-3 py-2">
+              {selectedIds.size > 0 && (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="w-10 !px-0"
+                    aria-label={t("receiptOcr.list.clearSelection")}
+                    disabled={isRemoving || selectingAll}
+                    onClick={() => setSelectedIds(new Set())}
+                  >
+                    <X aria-hidden="true" className="size-4" />
+                  </Button>
+                  <span role="status" className="text-sm font-semibold">
+                    {t("receiptOcr.list.selectedCount", { count: selectedIds.size })}
+                  </span>
+                </>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={isRemoving || selectingAll}
+                loading={selectingAll}
+                onClick={() => void selectAll()}
+              >
+                {t("receiptOcr.list.selectAll")}
+              </Button>
+              {selectedIds.size > 0 && (
+                <Button
                   type="button"
-                  onClick={() => void loadData(activeTab)}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-[var(--color-primary)] text-[var(--color-primary-contrast)] hover:bg-[var(--color-primary-hover)] transition-colors min-h-[44px]"
+                  variant="ghost"
+                  className="ml-auto !text-[var(--color-error-700)]"
+                  leftIcon={<Trash2 aria-hidden="true" className="size-4" />}
+                  disabled={isRemoving || selectingAll}
+                  onClick={() => setRemoveOpen(true)}
                 >
-                  Thử lại
-                </button>
+                  {t("receiptOcr.list.removeSelected")}
+                </Button>
+              )}
+            </div>
+          )}
+          {loading ? (
+            <Surface className="p-6">
+              <LoadingState label={t("receiptOcr.inbox.loading")} />
+            </Surface>
+          ) : error ? (
+            <ErrorState
+              title={t("receiptOcr.inbox.errors.load")}
+              action={
+                <Button type="button" variant="secondary" onClick={() => void loadData(activeTab)}>
+                  {t("common.retry")}
+                </Button>
               }
             />
-          </Surface>
-        ) : filteredReceipts.length === 0 ? (
-          <Surface className="p-8">
-            <EmptyState
-              title="Không có hóa đơn nào"
-              description={`Chưa có hóa đơn nào trong mục "${FILTER_TABS.find((t) => t.key === activeTab)?.label}".`}
-            />
-          </Surface>
-        ) : (
-          <div className="space-y-4">
-            <div className="space-y-3">
-              {filteredReceipts.map((receipt) => (
-                <ReceiptListItemCard
-                  key={receipt.id}
-                  receipt={receipt}
-                  onOpen={handleOpen}
-                  onRetry={handleRetry}
-                />
-              ))}
+          ) : filteredReceipts.length === 0 ? (
+            <Surface className="p-4 sm:p-8">
+              <EmptyState
+                title={t("receiptOcr.list.emptyTitle")}
+                action={
+                  (activeTab === "ALL" || activeTab === "REVIEW_READY") && !uploadOpen ? (
+                    <Button type="button" onClick={() => setUploadOpen(true)}>
+                      {uploadLabel}
+                    </Button>
+                  ) : undefined
+                }
+                description={t(
+                  activeTab === "REVIEW_READY"
+                    ? "receiptOcr.list.emptyReview"
+                    : activeTab === "ALL"
+                      ? "receiptOcr.list.emptyAll"
+                      : "receiptOcr.list.emptyFilter",
+                )}
+              />
+            </Surface>
+          ) : (
+            <Surface>
+              <ul className="divide-y divide-[var(--color-border-subtle)]">
+                {filteredReceipts.map((receipt) => (
+                  <ReceiptListItemCard
+                    key={receipt.id}
+                    receipt={receipt}
+                    onOpen={handleOpen}
+                    selected={selectedIds.has(receipt.id)}
+                    onSelect={selectReceipt}
+                  />
+                ))}
+              </ul>
+            </Surface>
+          )}
+          {!loading && !error && nextCursor && (
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                onClick={handleLoadMore}
+                loading={loadingMore}
+              >
+                {t("receiptOcr.inbox.loadMore")}
+              </Button>
             </div>
+          )}
+        </section>
 
-            {nextCursor && (
-              <div className="flex justify-center pt-2">
-                <button
-                  type="button"
-                  onClick={handleLoadMore}
-                  disabled={loadingMore}
-                  className="px-6 py-2.5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-hover)] text-sm font-medium text-[var(--color-text-primary)] shadow-sm transition-colors min-h-[44px] disabled:opacity-50"
-                >
-                  {loadingMore ? "Đang tải..." : "Tải thêm hóa đơn"}
-                </button>
-              </div>
-            )}
-          </div>
+        {removeOpen && (
+          <RemoveReceiptDialog
+            count={selectedIds.size}
+            busy={isRemoving}
+            onClose={() => setRemoveOpen(false)}
+            onConfirm={handleRemove}
+          />
         )}
       </div>
     </ProtectedShell>

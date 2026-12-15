@@ -1,24 +1,16 @@
 import { NextResponse, after } from "next/server";
+import { receiptThumbnail, withReceiptThumbnailSlot } from "../receipt-thumbnail";
 import { backendFetch } from "../../../../backend/api-client";
 import { sessionService } from "../../../../auth/session-service";
 import { assertSameOriginMutation } from "../../security";
-import {
-  configuredAppOrigin,
-  expireSessionCookie,
-  privateJson,
-  sessionIdFrom,
-} from "../../auth/shared";
+import { configuredAppOrigin, expireSessionCookie, privateJson, sessionIdFrom } from "../../auth/shared";
 import {
   JSON_BODY_LIMIT,
   MULTIPART_BODY_LIMIT,
   readBoundedBody,
   validDeclaredBodyLength,
 } from "../body-limits";
-import {
-  isAllowed,
-  isPrefetchRequest,
-  mutationContentType,
-} from "../proxy-policy";
+import { isAllowed, isPrefetchRequest, mutationContentType } from "../proxy-policy";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 type Handler = (request: Request, context: RouteContext) => Promise<Response>;
@@ -52,8 +44,7 @@ function safeRequestHeaders(request: Request, path: readonly string[]): Headers 
   if (path[0] === "receipts") {
     const expectedVersion = request.headers.get("x-expected-version");
     if (expectedVersion !== null) headers.set("x-expected-version", expectedVersion);
-    const idempotencyKey =
-      request.headers.get("x-idempotency-key") || request.headers.get("idempotency-key");
+    const idempotencyKey = request.headers.get("x-idempotency-key") || request.headers.get("idempotency-key");
     if (idempotencyKey !== null) {
       headers.set("x-idempotency-key", idempotencyKey);
       headers.set("idempotency-key", idempotencyKey);
@@ -85,11 +76,23 @@ function isExportDownloadPath(path: readonly string[]): boolean {
 }
 
 function isRevokeSingleSessionPath(path: readonly string[]): boolean {
-  return path.length === 5 && path[0] === "users" && path[1] === "me" && path[2] === "sessions" && path[4] === "revoke";
+  return (
+    path.length === 5 &&
+    path[0] === "users" &&
+    path[1] === "me" &&
+    path[2] === "sessions" &&
+    path[4] === "revoke"
+  );
 }
 
 function isRevokeAllSessionsPath(path: readonly string[]): boolean {
-  return path.length === 4 && path[0] === "users" && path[1] === "me" && path[2] === "sessions" && path[3] === "revoke-all";
+  return (
+    path.length === 4 &&
+    path[0] === "users" &&
+    path[1] === "me" &&
+    path[2] === "sessions" &&
+    path[3] === "revoke-all"
+  );
 }
 
 function isChangePasswordPath(path: readonly string[]): boolean {
@@ -128,6 +131,14 @@ const handle: Handler = async (request, context) => {
   if (!sessionId) return privateJson({ error: "unauthorized" }, 401);
 
   const url = new URL(request.url);
+  const wantsThumbnail =
+    method === "GET" &&
+    path.length === 4 &&
+    path[0] === "receipts" &&
+    path[2] === "preview" &&
+    path[3] === "content" &&
+    url.searchParams.get("thumbnail") === "1";
+  if (wantsThumbnail) url.searchParams.delete("thumbnail");
   const backendPath = `/${path.join("/")}${url.search}`;
   let body: ArrayBuffer | undefined;
   if (method !== "GET" && method !== "HEAD") {
@@ -152,6 +163,21 @@ const handle: Handler = async (request, context) => {
     }
   }
   try {
+    if (wantsThumbnail) {
+      const thumbnail = await withReceiptThumbnailSlot(request.signal, async () => {
+        const upstream = await backendFetch(sessionId, backendPath, {
+          method,
+          headers: upstreamHeaders,
+          signal: request.signal,
+        });
+        return upstream.ok ? receiptThumbnail(upstream) : privateResponse(upstream);
+      });
+      after(() => {
+        console.info(`[bff] ${method} /${path.join("/")} thumbnail → ${thumbnail.status}`);
+      });
+      return thumbnail;
+    }
+
     const upstream = await backendFetch(sessionId, backendPath, {
       method,
       headers: upstreamHeaders,

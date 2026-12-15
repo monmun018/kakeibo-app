@@ -18,6 +18,7 @@ export function ShellHeader({ variant }: { variant: DeviceType }) {
   const headerTitle = useHeaderStore((s) => s.title);
   const headerControls = useHeaderStore((s) => s.controls);
   const headerActions = useHeaderStore((s) => s.actions);
+  const stackControlsOnMobile = useHeaderStore((s) => s.stackControlsOnMobile);
   const headerHidden = useHeaderStore((s) => s.hidden);
 
   const fallbackTitleKey = resolveRouteHeaderTitleKey(pathname);
@@ -31,15 +32,17 @@ export function ShellHeader({ variant }: { variant: DeviceType }) {
 
   const isDesktop = variant === "desktop";
 
+  const stacked = !isDesktop && stackControlsOnMobile && Boolean(headerControls);
+
   return (
     <header
       data-testid="app-shell-top-header"
-      className="app-shell-header sticky top-0 z-20 flex h-[72px] shrink-0 items-center border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/85 backdrop-blur-md transition-colors"
+      className={`app-shell-header sticky top-0 z-20 flex shrink-0 items-center border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/85 backdrop-blur-md transition-colors ${stacked ? "py-2" : "h-[72px]"}`}
     >
-      <div className="mx-auto flex w-full max-w-7xl items-center justify-between">
-        <div
-          className={`flex min-w-0 flex-1 items-center ${isDesktop ? "gap-4" : "gap-2"}`}
-        >
+      <div
+        className={`mx-auto w-full max-w-7xl items-center ${stacked ? "grid grid-cols-[minmax(0,1fr)_auto] gap-y-1" : "flex justify-between"}`}
+      >
+        <div className={`flex min-w-0 flex-1 items-center ${isDesktop ? "gap-4" : "gap-2"}`}>
           {resolvedTitle ? (
             <h1
               className={`shrink-0 whitespace-nowrap font-bold tracking-normal text-[var(--color-text-strong)] ${
@@ -49,7 +52,7 @@ export function ShellHeader({ variant }: { variant: DeviceType }) {
               {resolvedTitle}
             </h1>
           ) : null}
-          {headerControls ? (
+          {headerControls && !stacked ? (
             <div className={`flex min-w-0 items-center ${isDesktop ? "gap-2" : "gap-1.5"}`}>
               {headerControls}
             </div>
@@ -60,6 +63,7 @@ export function ShellHeader({ variant }: { variant: DeviceType }) {
             {headerActions}
           </div>
         ) : null}
+        {stacked && <div className="col-span-2 min-w-0">{headerControls}</div>}
       </div>
     </header>
   );

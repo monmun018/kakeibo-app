@@ -121,7 +121,9 @@ public class ReceiptQueryService {
         long totalCount = 0;
         for (java.util.Map.Entry<ReceiptState, Long> entry : domainCounts.entrySet()) {
             statusCounts.put(entry.getKey().name(), entry.getValue());
-            totalCount += entry.getValue();
+            if (entry.getKey() != ReceiptState.CANCELLED) {
+                totalCount += entry.getValue();
+            }
         }
         statusCounts.put("ALL", totalCount);
 
@@ -287,6 +289,7 @@ public class ReceiptQueryService {
         String normalized = contentType == null ? "" : contentType.trim().toLowerCase(Locale.ROOT);
         return "image/jpeg".equals(normalized)
                 || "image/png".equals(normalized)
+                || "image/webp".equals(normalized)
                 || "application/pdf".equals(normalized);
     }
 
