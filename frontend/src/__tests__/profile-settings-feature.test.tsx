@@ -410,7 +410,7 @@ describe("Profile & Settings Feature Integration", () => {
         expect(within(topHeader).getByRole("heading", { name: /tools|công cụ/i })).toBeInTheDocument();
       });
       expect(screen.getByText("Import statement")).toBeInTheDocument();
-      expect(screen.getByText("Receipts")).toBeInTheDocument();
+      expect(screen.getByText("Receipts OCR")).toBeInTheDocument();
       expect(screen.getAllByText("CSV")[0]).toBeInTheDocument();
       expect(screen.getAllByText("Export dữ liệu")[0]).toBeInTheDocument();
       expect(screen.getAllByText("Sao lưu & Phục hồi")[0]).toBeInTheDocument();
