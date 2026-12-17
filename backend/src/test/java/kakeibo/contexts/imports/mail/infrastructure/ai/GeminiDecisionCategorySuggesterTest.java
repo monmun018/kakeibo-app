@@ -3,8 +3,6 @@ package kakeibo.contexts.imports.mail.infrastructure.ai;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -24,6 +22,8 @@ import kakeibo.contexts.imports.mail.application.port.MailCategorySuggestionPort
 import kakeibo.platform.config.MailImportProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Unit tests for Gemini Decisions API request formatting, parsing, retries, and error mapping. */
 class GeminiDecisionCategorySuggesterTest {

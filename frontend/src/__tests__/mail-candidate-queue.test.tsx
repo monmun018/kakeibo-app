@@ -1347,4 +1347,67 @@ describe("Mail candidate queue", () => {
     await user.selectOptions(categorySelect, "");
     expect(screen.queryByText("AI · 96%")).not.toBeInTheDocument();
   });
+
+  it("preserves manual category edits made while AI Support is in flight and resets loading on tab switch", async () => {
+    const user = userEvent.setup();
+    api.listExpenseCategories.mockResolvedValue([
+      { id: "category-1", name: "Food", type: "EXPENSE" },
+      { id: "category-2", name: "Shopping", type: "EXPENSE" },
+    ]);
+    api.listCandidates
+      .mockResolvedValueOnce({
+        items: [candidate("one", 1, { categoryId: null })],
+        nextCursor: null,
+        total: 1,
+      })
+      .mockResolvedValueOnce({
+        items: [candidate("deferred-1", 1, { status: "DEFERRED", categoryId: null })],
+        nextCursor: null,
+        total: 1,
+      });
+
+    let resolveAi!: (value: unknown) => void;
+    api.suggestCategories.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveAi = resolve;
+        }),
+    );
+
+    render(<MailCandidateQueue />);
+    const aiButton = await screen.findByRole("button", { name: "AI Support (1)" });
+    await user.click(aiButton);
+
+    // User manually selects category-2 while AI request is still pending
+    const categorySelect = screen.getAllByLabelText("Category (Mercari)")[0];
+    await user.selectOptions(categorySelect, "category-2");
+
+    await act(async () => {
+      resolveAi({
+        suggestedCount: 1,
+        skippedLowConfidenceCount: 0,
+        unchangedCount: 0,
+        candidates: [
+          candidate("one", 2, {
+            categoryId: "category-1",
+            categorySuggestionSource: "GEMINI_DECISION",
+            categorySuggestionConfidence: 0.91,
+          }),
+        ],
+      });
+    });
+
+    // User's manual selection must remain intact and not show AI badge
+    expect(screen.getAllByLabelText("Category (Mercari)")[0]).toHaveValue("category-2");
+    expect(screen.queryByText("AI · 91%")).not.toBeInTheDocument();
+
+    // Switching tab while an AI request is in flight must reset AI loading state
+    api.suggestCategories.mockImplementationOnce(() => new Promise(() => {}));
+    await user.selectOptions(screen.getAllByLabelText("Category (Mercari)")[0], "");
+    await user.click(screen.getByRole("button", { name: "AI Support (1)" }));
+    await user.click(screen.getByRole("tab", { name: "mailImport.queue.deferred" }));
+
+    const deferredAiButton = await screen.findByRole("button", { name: "AI Support (1)" });
+    expect(deferredAiButton).not.toBeDisabled();
+  });
 });

@@ -138,6 +138,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
         setOutcomes([]);
         if (activeRequestsRef.current > 0) {
           setBusy(false);
+          setAiSuggesting(false);
         }
       }
       const targetViewVersion = viewVersionRef.current;
@@ -547,11 +548,15 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
           for (const [id, updated] of updatedById) {
             const existing = next[id];
             if (existing) {
-              if (existing.hasAccountEdit) {
+              if (existing.hasCategoryEdit) {
                 next[id] = {
                   ...existing,
                   baseVersion: updated.version,
-                  hasCategoryEdit: false,
+                };
+              } else if (existing.hasAccountEdit) {
+                next[id] = {
+                  ...existing,
+                  baseVersion: updated.version,
                   categoryId: updated.categoryId,
                 };
               } else {

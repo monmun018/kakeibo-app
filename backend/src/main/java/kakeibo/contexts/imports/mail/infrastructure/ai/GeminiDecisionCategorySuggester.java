@@ -1,7 +1,5 @@
 package kakeibo.contexts.imports.mail.infrastructure.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -21,6 +19,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Calls the Gemini Decisions API (v1beta/decisions) to classify mail candidates in one batch. */
 @Component
@@ -195,7 +196,7 @@ public class GeminiDecisionCategorySuggester implements MailCategorySuggestionPo
         String requestBody;
         try {
             requestBody = objectMapper.writeValueAsString(payload);
-        } catch (IOException ex) {
+        } catch (JacksonException ex) {
             throw new IllegalStateException("Failed to serialize Gemini Decisions payload", ex);
         }
 
@@ -254,7 +255,7 @@ public class GeminiDecisionCategorySuggester implements MailCategorySuggestionPo
         JsonNode root;
         try {
             root = objectMapper.readTree(responseBody);
-        } catch (IOException ex) {
+        } catch (JacksonException ex) {
             throw new MailImportAiUnavailableException("Invalid Gemini Decisions JSON response", ex);
         }
         JsonNode answers = root.path("answers");
