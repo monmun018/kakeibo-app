@@ -1555,6 +1555,12 @@ export const enTranslations: Record<string, any> = {
       amountInvalid: "Amount must be greater than zero.",
       accountJpyRequired: "Choose a JPY account.",
       expenseCategoryRequired: "Choose an expense category.",
+      bulkMissingAccount:
+        "{count} selected item(s) are missing a JPY account. Please select an account before confirming.",
+      bulkMissingCategory:
+        "{count} selected item(s) are missing a category. Please select a category (or run AI Support) before confirming.",
+      bulkMissingAccountAndCategory:
+        "{accountCount} selected item(s) are missing a JPY account and {categoryCount} are missing a category. Please complete them before confirming.",
       defaultAccount: "Could not update default account.",
     },
     settings: {

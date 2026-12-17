@@ -302,15 +302,43 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
     return pool.filter((item) => !item.categoryId).map((item) => item.id);
   }, [isReviewableTab, selectedCandidates, current]);
 
-  const hasMissingAccount = useMemo(
-    () => selectedCandidates.some((item) => !item.accountId),
-    [selectedCandidates],
-  );
-
   const totalSelectedAmount = useMemo(
     () => selectedCandidates.reduce((sum, item) => sum + (Number.isFinite(item.amount) ? item.amount : 0), 0),
     [selectedCandidates],
   );
+
+  const handleBulkConfirmClick = () => {
+    if (!selectedCandidates.length) return;
+    const missingAccountCount = selectedCandidates.filter(
+      (item) => !item.accountId || !jpyAccounts.some((acc) => acc.id === item.accountId),
+    ).length;
+    const missingCategoryCount = selectedCandidates.filter(
+      (item) => !item.categoryId || !categories.some((cat) => cat.id === item.categoryId),
+    ).length;
+    if (missingAccountCount > 0 && missingCategoryCount > 0) {
+      const message = t("mailImport.errors.bulkMissingAccountAndCategory", {
+        accountCount: missingAccountCount,
+        categoryCount: missingCategoryCount,
+      });
+      setError(message);
+      notification.error(message);
+      return;
+    }
+    if (missingAccountCount > 0) {
+      const message = t("mailImport.errors.bulkMissingAccount", { count: missingAccountCount });
+      setError(message);
+      notification.error(message);
+      return;
+    }
+    if (missingCategoryCount > 0) {
+      const message = t("mailImport.errors.bulkMissingCategory", { count: missingCategoryCount });
+      setError(message);
+      notification.error(message);
+      return;
+    }
+    setError("");
+    setConfirmPending(true);
+  };
 
   const changeTab = (next: CandidateStatus) => {
     setStatus(next);
@@ -392,7 +420,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
         setError(t("mailImport.errors.accountJpyRequired"));
         return;
       }
-      if (candidate.categoryId && !categories.some((item) => item.id === candidate.categoryId)) {
+      if (!candidate.categoryId || !categories.some((item) => item.id === candidate.categoryId)) {
         setError(t("mailImport.errors.expenseCategoryRequired"));
         return;
       }
@@ -673,7 +701,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
                 <Button
                   loading={busy}
                   disabled={aiSuggesting || !selectedCandidates.length}
-                  onClick={() => setConfirmPending(true)}
+                  onClick={handleBulkConfirmClick}
                 >
                   {t("mailImport.queue.confirm", { count: selectedCandidates.length })}
                 </Button>
@@ -850,14 +878,11 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
         <MailCandidateConfirmDialog
           selectedCount={selectedCandidates.length}
           totalAmount={totalSelectedAmount}
-          hasMissingAccount={hasMissingAccount}
-          accounts={accounts}
-          categories={categories}
           busy={busy}
           onCancel={() => setConfirmPending(false)}
-          onConfirm={(options) => {
+          onConfirm={() => {
             setConfirmPending(false);
-            void runBulk("confirm", options);
+            void runBulk("confirm");
           }}
         />
       ) : null}

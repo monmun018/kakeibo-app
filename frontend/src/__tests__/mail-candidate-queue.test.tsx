@@ -57,6 +57,9 @@ const t = (key: string, params?: Record<string, number | string>) => {
     "mailImport.errors.amountInvalid": "Amount must be greater than zero.",
     "mailImport.errors.accountJpyRequired": "Choose a JPY account.",
     "mailImport.errors.expenseCategoryRequired": "Choose an expense category.",
+    "mailImport.errors.bulkMissingAccount": `Missing account: ${params?.count}`,
+    "mailImport.errors.bulkMissingCategory": `Missing category: ${params?.count}`,
+    "mailImport.errors.bulkMissingAccountAndCategory": `Missing account: ${params?.accountCount}, category: ${params?.categoryCount}`,
     "mailImport.errors.candidates": "Could not load import candidates.",
     "mailImport.errors.candidate": "Could not load this candidate.",
     "mailImportDiscard.confirm": "Discard permanently",
@@ -104,7 +107,7 @@ const candidate = (id: string, version: number, overrides: Record<string, unknow
 
 describe("Mail candidate queue", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     api.listAccounts.mockResolvedValue([
       { id: "account-1", name: "Wallet", currency: "JPY" },
       { id: "account-2", name: "Bank", currency: "JPY" },
@@ -144,25 +147,38 @@ describe("Mail candidate queue", () => {
     expect(screen.getByRole("button", { name: "Confirm 2" })).toBeEnabled();
   });
 
-  it("opens confirm dialog on bulk confirm and passes selected account and category options to bulkAction", async () => {
+  it("opens simplified confirm dialog on bulk confirm when account and category are set and blocks with error when missing", async () => {
     const user = userEvent.setup();
     render(<MailCandidateQueue />);
     await user.click(await screen.findByRole("checkbox", { name: "Chọn" }));
     await user.click(screen.getByRole("button", { name: "Confirm 2" }));
 
+    // Both candidates have null categoryId -> must block dialog and show error
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByText("Missing category: 2")).toBeInTheDocument();
+    expect(notifications.error).toHaveBeenCalledWith("Missing category: 2");
+    expect(api.bulkAction).not.toHaveBeenCalled();
+
+    // Assign categories inline and confirm again
+    const categorySelects = screen.getAllByLabelText("Category (Mercari)");
+    await user.selectOptions(categorySelects[0], "category-1");
+    await user.selectOptions(categorySelects[1], "category-2");
+    await user.click(screen.getByRole("button", { name: "Confirm 2" }));
+
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Confirm 2 transaction(s)");
-    await user.selectOptions(within(dialog).getByLabelText("Destination account"), "account-1");
+    expect(within(dialog).queryByLabelText("Destination account")).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Destination category")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Confirm transactions" }));
 
     await waitFor(() =>
       expect(api.bulkAction).toHaveBeenCalledWith(
         "confirm",
         [
-          { candidateId: "one", expectedVersion: 1, accountId: "account-1", categoryId: undefined },
-          { candidateId: "two", expectedVersion: 2, accountId: "account-1", categoryId: undefined },
+          { candidateId: "one", expectedVersion: 1, accountId: "account-1", categoryId: "category-1" },
+          { candidateId: "two", expectedVersion: 2, accountId: "account-1", categoryId: "category-2" },
         ],
-        expect.objectContaining({ accountId: "account-1" }),
+        undefined,
       ),
     );
     await waitFor(() =>
@@ -202,6 +218,11 @@ describe("Mail candidate queue", () => {
 
   it("allows confirming a pending candidate directly from quick actions with exact snapshot", async () => {
     const user = userEvent.setup();
+    api.listCandidates.mockResolvedValue({
+      items: [candidate("one", 1, { categoryId: "category-1" }), candidate("two", 2)],
+      nextCursor: "next",
+      total: 4,
+    });
     render(<MailCandidateQueue />);
     const confirmButtons = await screen.findAllByRole("button", { name: "Confirm" });
     expect(confirmButtons.length).toBeGreaterThan(0);
@@ -214,11 +235,21 @@ describe("Mail candidate queue", () => {
         transactionDate: "2026-08-09",
         merchant: "Mercari",
         accountId: "account-1",
-        categoryId: null,
+        categoryId: "category-1",
         note: null,
       }),
     );
     expect(notifications.success).toHaveBeenCalled();
+  });
+
+  it("blocks direct quick confirm when category is missing", async () => {
+    const user = userEvent.setup();
+    render(<MailCandidateQueue />);
+    const confirmButtons = await screen.findAllByRole("button", { name: "Confirm" });
+    await user.click(confirmButtons[0]);
+
+    expect(await screen.findByText("Choose an expense category.")).toBeInTheDocument();
+    expect(api.candidateAction).not.toHaveBeenCalled();
   });
 
   it("allows deferring a pending candidate directly from quick actions", async () => {
@@ -612,11 +643,11 @@ describe("Mail candidate queue", () => {
     const accountSelectsB = screen.getAllByLabelText("Account (Rakuten)");
     await user.selectOptions(accountSelectsB[0], "account-2");
 
-    // Open modal for A, change account back to account-1 and category to None, then Save changes
+    // Open modal for A, change account back to account-1 and category to category-2, then Save changes
     await user.click(screen.getAllByRole("button", { name: "Edit Mercari" })[0]);
     const dialog = await screen.findByRole("dialog");
     await user.selectOptions(within(dialog).getByLabelText("Account"), "account-1");
-    await user.selectOptions(within(dialog).getByLabelText("Category"), "");
+    await user.selectOptions(within(dialog).getByLabelText("Category"), "category-2");
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
 
     await waitFor(() =>
@@ -626,7 +657,7 @@ describe("Mail candidate queue", () => {
         transactionDate: "2026-08-09",
         merchant: "Mercari",
         accountId: "account-1",
-        categoryId: null,
+        categoryId: "category-2",
         note: null,
       }),
     );
@@ -634,9 +665,9 @@ describe("Mail candidate queue", () => {
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    // Row A reflects saved values (account-1, category None) with updated version 5; Row B keeps its draft
+    // Row A reflects saved values (account-1, category-2) with updated version 5; Row B keeps its draft
     expect(screen.getAllByLabelText("Account (Mercari)")[0]).toHaveValue("account-1");
-    expect(screen.getAllByLabelText("Category (Mercari)")[0]).toHaveValue("");
+    expect(screen.getAllByLabelText("Category (Mercari)")[0]).toHaveValue("category-2");
     expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
 
     await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
@@ -647,7 +678,7 @@ describe("Mail candidate queue", () => {
         expect.objectContaining({
           expectedVersion: 5,
           accountId: "account-1",
-          categoryId: null,
+          categoryId: "category-2",
         }),
       ),
     );
@@ -681,12 +712,11 @@ describe("Mail candidate queue", () => {
     expect(screen.getAllByLabelText("Account (Mercari)")[0]).toHaveValue("");
     expect(screen.getAllByLabelText("Category (Mercari)")[0]).toHaveValue("");
 
-    // Select candidate A and verify hasMissingAccount is true in bulk confirm dialog (pre-selects first JPY account and omits keepExistingAccount option)
+    // Select candidate A and verify bulk confirm blocks with missing account & category error
     await user.click(screen.getAllByRole("checkbox", { name: "Chọn Mercari" })[0]);
     await user.click(screen.getByRole("button", { name: "Confirm 1" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText(/Destination account/i)).toHaveValue("account-1");
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByText("Missing account: 1, category: 1")).toBeInTheDocument();
 
     // Direct quick confirm fails validation because effective accountId is ""
     await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
@@ -697,8 +727,8 @@ describe("Mail candidate queue", () => {
     const user = userEvent.setup();
     api.listCandidates.mockResolvedValue({
       items: [
-        candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null }),
-        candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+        candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: "category-1" }),
+        candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: "category-1" }),
       ],
       nextCursor: null,
       total: 2,
@@ -757,8 +787,8 @@ describe("Mail candidate queue", () => {
     api.listCandidates
       .mockResolvedValueOnce({
         items: [
-          candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null }),
-          candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
+          candidate("cand-a", 1, { merchant: "Mercari", accountId: "account-1", categoryId: "category-1" }),
+          candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: "category-1" }),
         ],
         nextCursor: null,
         total: 2,
@@ -766,7 +796,11 @@ describe("Mail candidate queue", () => {
       .mockResolvedValueOnce({
         items: [
           // Server returns cand-b with updated version 9 and merchant changed on server
-          candidate("cand-b", 9, { merchant: "Rakuten Updated", accountId: "account-1", categoryId: null }),
+          candidate("cand-b", 9, {
+            merchant: "Rakuten Updated",
+            accountId: "account-1",
+            categoryId: "category-1",
+          }),
         ],
         nextCursor: null,
         total: 1,
@@ -923,6 +957,7 @@ describe("Mail candidate queue", () => {
     await user.clear(merchantInput);
     await user.type(merchantInput, "Mercari Saved");
     await user.selectOptions(within(dialog).getByLabelText("Account"), "account-2");
+    await user.selectOptions(within(dialog).getByLabelText("Category"), "category-1");
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(api.patchCandidate).toHaveBeenCalledTimes(1));
@@ -949,7 +984,7 @@ describe("Mail candidate queue", () => {
         transactionDate: "2026-08-09",
         merchant: "Mercari Saved",
         accountId: "account-2",
-        categoryId: null,
+        categoryId: "category-1",
         note: null,
       }),
     );
@@ -1040,7 +1075,11 @@ describe("Mail candidate queue", () => {
     api.listCandidates
       .mockResolvedValueOnce({
         items: [
-          candidate("cand-pending", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null }),
+          candidate("cand-pending", 1, {
+            merchant: "Mercari",
+            accountId: "account-1",
+            categoryId: "category-1",
+          }),
         ],
         nextCursor: null,
         total: 1,
