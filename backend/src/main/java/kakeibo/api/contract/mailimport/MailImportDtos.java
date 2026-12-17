@@ -76,7 +76,46 @@ public final class MailImportDtos {
             String merchant,
             UUID accountId,
             UUID categoryId,
-            String note) {}
+            String note,
+            String categorySuggestionSource,
+            Double categorySuggestionConfidence) {
+
+        /** Preserves convenience creation when AI suggestion metadata is absent. */
+        public CandidateResponse(
+                UUID id,
+                String status,
+                long version,
+                BigDecimal amount,
+                LocalDate transactionDate,
+                String merchant,
+                UUID accountId,
+                UUID categoryId,
+                String note) {
+            this(
+                    id,
+                    status,
+                    version,
+                    amount,
+                    transactionDate,
+                    merchant,
+                    accountId,
+                    categoryId,
+                    note,
+                    null,
+                    null);
+        }
+    }
+
+    /** Requests on-demand AI category suggestions for up to 50 reviewable candidates. */
+    public record SuggestCategoriesRequest(
+            @NotNull @Size(min = 1, max = 50) List<@NotNull UUID> candidateIds) {}
+
+    /** Summarizes and returns candidates updated by an on-demand AI suggestion pass. */
+    public record SuggestCategoriesResponse(
+            int suggestedCount,
+            int skippedLowConfidenceCount,
+            int unchangedCount,
+            List<CandidateResponse> candidates) {}
 
     /** Pages candidate projections using an opaque continuation cursor. */
     public record CandidatePageResponse(

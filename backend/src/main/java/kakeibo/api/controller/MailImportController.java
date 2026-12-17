@@ -19,9 +19,12 @@ import kakeibo.api.contract.mailimport.MailImportDtos.CreateRunRequest;
 import kakeibo.api.contract.mailimport.MailImportDtos.CreateRunResponse;
 import kakeibo.api.contract.mailimport.MailImportDtos.RunHistoryResponse;
 import kakeibo.api.contract.mailimport.MailImportDtos.RunResponse;
+import kakeibo.api.contract.mailimport.MailImportDtos.SuggestCategoriesRequest;
+import kakeibo.api.contract.mailimport.MailImportDtos.SuggestCategoriesResponse;
 import kakeibo.api.contract.mailimport.MailImportDtos.UpdateDefaultAccountRequest;
 import kakeibo.api.contract.mailimport.MailImportDtos.VerificationCheckResponse;
 import kakeibo.contexts.imports.mail.application.MailCandidateCommandService;
+import kakeibo.contexts.imports.mail.application.MailCategorySuggestionService;
 import kakeibo.contexts.imports.mail.application.MailConnectionCommandService;
 import kakeibo.contexts.imports.mail.application.MailImportQueryService;
 import kakeibo.contexts.imports.mail.application.MailRunCommandService;
@@ -34,6 +37,7 @@ import kakeibo.contexts.imports.mail.domain.run.MailImportRange;
 import kakeibo.platform.observability.MutationAction;
 import kakeibo.platform.security.UserPrincipal;
 import kakeibo.sharedkernel.application.NotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -56,16 +60,32 @@ public class MailImportController {
     private final MailRunCommandService runs;
     private final MailCandidateCommandService candidates;
     private final MailImportQueryService queries;
+    private final MailCategorySuggestionService categorySuggestions;
 
+    @Autowired
+    public MailImportController(
+            MailConnectionCommandService connections,
+            MailRunCommandService runs,
+            MailCandidateCommandService candidates,
+            MailImportQueryService queries,
+            MailCategorySuggestionService categorySuggestions) {
+        this.connections = connections;
+        this.runs = runs;
+        this.candidates = candidates;
+        this.queries = queries;
+        this.categorySuggestions = categorySuggestions;
+    }
+
+    /**
+     * Convenience constructor for direct unit tests that exercise non-AI endpoints; leaves
+     * {@code categorySuggestions} unset so {@code suggestCategories} is unavailable.
+     */
     public MailImportController(
             MailConnectionCommandService connections,
             MailRunCommandService runs,
             MailCandidateCommandService candidates,
             MailImportQueryService queries) {
-        this.connections = connections;
-        this.runs = runs;
-        this.candidates = candidates;
-        this.queries = queries;
+        this(connections, runs, candidates, queries, null);
     }
 
     @GetMapping("/connection")
@@ -250,6 +270,24 @@ public class MailImportController {
         return bulkResponse(candidates.bulkDiscard(principal.id(), actions(request)));
     }
 
+    @PostMapping("/candidates/ai-suggest-categories")
+    @MutationAction("mail-import.candidates.ai-suggest-categories")
+    public SuggestCategoriesResponse suggestCategories(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody SuggestCategoriesRequest request) {
+        if (request.candidateIds() == null
+                || request.candidateIds().isEmpty()
+                || request.candidateIds().size() > MAX_CANDIDATE_LIMIT) {
+            throw new IllegalArgumentException("MAIL_IMPORT_LIMIT_EXCEEDED");
+        }
+        var result = categorySuggestions.suggestCategories(principal.id(), request.candidateIds());
+        return new SuggestCategoriesResponse(
+                result.suggestedCount(),
+                result.skippedLowConfidenceCount(),
+                result.unchangedCount(),
+                result.candidates().stream().map(this::candidateResponse).toList());
+    }
+
     private void requireBulkLimit(BulkCandidateRequest request) {
         if (request.actions() == null
                 || request.actions().isEmpty()
@@ -326,7 +364,9 @@ public class MailImportController {
                 view.merchant(),
                 view.accountId(),
                 view.categoryId(),
-                view.note());
+                view.note(),
+                view.categorySuggestionSource(),
+                view.categorySuggestionConfidence());
     }
 
     private CandidateStatus status(String value) {

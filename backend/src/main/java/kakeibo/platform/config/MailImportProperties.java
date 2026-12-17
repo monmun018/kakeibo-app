@@ -22,6 +22,7 @@ public class MailImportProperties {
     private String oauthClientSecret = "";
     private String oauthRefreshToken = "";
     private List<String> verificationAllowedHosts = new ArrayList<>();
+    private AiCategorization aiCategorization = new AiCategorization();
 
     public boolean isEnabled() {
         return enabled;
@@ -83,6 +84,98 @@ public class MailImportProperties {
 
     public void setVerificationAllowedHosts(List<String> verificationAllowedHosts) {
         this.verificationAllowedHosts = new ArrayList<>(verificationAllowedHosts);
+    }
+
+    public AiCategorization getAiCategorization() {
+        return aiCategorization;
+    }
+
+    public void setAiCategorization(AiCategorization aiCategorization) {
+        this.aiCategorization =
+                aiCategorization == null ? new AiCategorization() : aiCategorization;
+    }
+
+    /** Configuration for on-demand Gemini Decisions API category suggestions. */
+    public static class AiCategorization {
+        private static final String DEFAULT_ENDPOINT =
+                "https://generativelanguage.googleapis.com/v1beta/decisions";
+        private static final String DEFAULT_MODEL = "gemini-decision-2";
+        private static final double DEFAULT_CONFIDENCE_THRESHOLD = 0.70d;
+        private static final int DEFAULT_TIMEOUT_SECONDS = 30;
+        private static final int DEFAULT_MAX_HISTORY_HINTS = 40;
+
+        private boolean enabled = true;
+        private String geminiApiKey = "";
+        private String geminiEndpoint = DEFAULT_ENDPOINT;
+        private String geminiModel = DEFAULT_MODEL;
+        private double confidenceThreshold = DEFAULT_CONFIDENCE_THRESHOLD;
+        private int timeoutSeconds = DEFAULT_TIMEOUT_SECONDS;
+        private int maxHistoryHints = DEFAULT_MAX_HISTORY_HINTS;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getGeminiApiKey() {
+            return geminiApiKey;
+        }
+
+        public void setGeminiApiKey(String geminiApiKey) {
+            this.geminiApiKey = geminiApiKey == null ? "" : geminiApiKey;
+        }
+
+        public String getGeminiEndpoint() {
+            return geminiEndpoint;
+        }
+
+        public void setGeminiEndpoint(String geminiEndpoint) {
+            this.geminiEndpoint =
+                    geminiEndpoint == null || geminiEndpoint.isBlank()
+                            ? DEFAULT_ENDPOINT
+                            : geminiEndpoint.trim();
+        }
+
+        public String getGeminiModel() {
+            return geminiModel;
+        }
+
+        public void setGeminiModel(String geminiModel) {
+            this.geminiModel =
+                    geminiModel == null || geminiModel.isBlank() ? DEFAULT_MODEL : geminiModel.trim();
+        }
+
+        public double getConfidenceThreshold() {
+            return confidenceThreshold;
+        }
+
+        public void setConfidenceThreshold(double confidenceThreshold) {
+            this.confidenceThreshold =
+                    confidenceThreshold > 0.0d && confidenceThreshold < 1.0d
+                            ? confidenceThreshold
+                            : DEFAULT_CONFIDENCE_THRESHOLD;
+        }
+
+        public int getTimeoutSeconds() {
+            return timeoutSeconds;
+        }
+
+        public void setTimeoutSeconds(int timeoutSeconds) {
+            this.timeoutSeconds =
+                    timeoutSeconds > 0 ? timeoutSeconds : DEFAULT_TIMEOUT_SECONDS;
+        }
+
+        public int getMaxHistoryHints() {
+            return maxHistoryHints;
+        }
+
+        public void setMaxHistoryHints(int maxHistoryHints) {
+            this.maxHistoryHints =
+                    maxHistoryHints >= 0 ? maxHistoryHints : DEFAULT_MAX_HISTORY_HINTS;
+        }
     }
 
     /** Rejects partial opt-in configuration before any mailbox adapter can start. */

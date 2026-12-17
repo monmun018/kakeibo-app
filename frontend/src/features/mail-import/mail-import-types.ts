@@ -56,6 +56,8 @@ export interface MailCandidate {
   accountId: string | null;
   categoryId: string | null;
   note: string | null;
+  categorySuggestionSource?: string | null;
+  categorySuggestionConfidence?: number | null;
 }
 export interface BulkConfirmOptions {
   accountId?: string;
@@ -93,4 +95,10 @@ export interface BulkCandidateOutcome {
 }
 export interface BulkCandidateResponse {
   outcomes: BulkCandidateOutcome[];
+}
+export interface SuggestCategoriesResponse {
+  suggestedCount: number;
+  skippedLowConfidenceCount: number;
+  unchangedCount: number;
+  candidates: MailCandidate[];
 }

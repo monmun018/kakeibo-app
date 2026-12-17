@@ -19,6 +19,7 @@ import kakeibo.contexts.identity.auth.application.RefreshGrantException;
 import kakeibo.contexts.identity.reauth.application.InvalidReauthCredentialException;
 import kakeibo.contexts.identity.reauth.application.ReauthMethodNotAllowedException;
 import kakeibo.contexts.imports.mail.application.MailImportAccountCurrencyMismatchException;
+import kakeibo.contexts.imports.mail.application.MailImportAiUnavailableException;
 import kakeibo.contexts.imports.mail.application.MailImportCandidateNotReviewableException;
 import kakeibo.contexts.imports.mail.application.MailImportCandidateVersionConflictException;
 import kakeibo.contexts.imports.mail.application.MailImportConnectionNotReadyException;
@@ -285,6 +286,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleMailImportDisabled(
             MailImportFeatureDisabledException ex, HttpServletRequest request) {
         return handleFeatureDisabled(new FeatureTemporarilyDisabledException(ex.getMessage()), request);
+    }
+
+    @ExceptionHandler(MailImportAiUnavailableException.class)
+    public ResponseEntity<ApiErrorResponse> handleMailImportAiUnavailable(
+            MailImportAiUnavailableException ex, HttpServletRequest request) {
+        return stableMailImportError(
+                request, HttpStatus.SERVICE_UNAVAILABLE, "MAIL_IMPORT_AI_UNAVAILABLE", ex);
     }
 
     @ExceptionHandler(MailImportConnectionNotReadyException.class)

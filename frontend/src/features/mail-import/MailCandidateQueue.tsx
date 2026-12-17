@@ -15,6 +15,7 @@ import {
   listCandidates,
   listExpenseCategories,
   mailImportErrorMessage,
+  suggestCategories,
 } from "./api";
 import { MailQueueDesktopTable } from "./desktop/CandidateQueueTable";
 import { MailCandidateConfirmDialog } from "./MailCandidateConfirmDialog";
@@ -60,6 +61,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
   const [outcomes, setOutcomes] = useState<BulkCandidateOutcome[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [aiSuggesting, setAiSuggesting] = useState(false);
   const [error, setError] = useState("");
   const [discardPending, setDiscardPending] = useState(false);
   const [confirmPending, setConfirmPending] = useState(false);
@@ -136,6 +138,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
         setOutcomes([]);
         if (activeRequestsRef.current > 0) {
           setBusy(false);
+          setAiSuggesting(false);
         }
       }
       const targetViewVersion = viewVersionRef.current;
@@ -280,14 +283,24 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
         version: draft.baseVersion,
         accountId: draft.hasAccountEdit ? draft.accountId : item.accountId,
         categoryId: draft.hasCategoryEdit ? draft.categoryId : item.categoryId,
+        categorySuggestionSource: draft.hasCategoryEdit ? null : item.categorySuggestionSource,
+        categorySuggestionConfidence: draft.hasCategoryEdit ? null : item.categorySuggestionConfidence,
       };
     });
   }, [page, drafts]);
+
+  const isReviewableTab = status === "PENDING_REVIEW" || status === "DEFERRED";
 
   const selectedCandidates = useMemo(
     () => current.filter((item) => selected.has(item.id)),
     [current, selected],
   );
+
+  const aiEligibleIds = useMemo(() => {
+    if (!isReviewableTab) return [];
+    const pool = selectedCandidates.length > 0 ? selectedCandidates : current;
+    return pool.filter((item) => !item.categoryId).map((item) => item.id);
+  }, [isReviewableTab, selectedCandidates, current]);
 
   const hasMissingAccount = useMemo(
     () => selectedCandidates.some((item) => !item.accountId),
@@ -497,6 +510,86 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
     }
   };
 
+  const runAiSuggest = async () => {
+    if (!aiEligibleIds.length || aiSuggesting || busy) return;
+    const originViewVersion = viewVersionRef.current;
+    const targetIds = aiEligibleIds.slice(0, 50);
+    setAiSuggesting(true);
+    setError("");
+    activeRequestsRef.current += 1;
+    try {
+      const response = await suggestCategories(targetIds);
+      if (originViewVersion !== viewVersionRef.current) return;
+      if (response.candidates.length > 0) {
+        const updatedById = new Map(response.candidates.map((candidate) => [candidate.id, candidate]));
+        for (const candidate of response.candidates) {
+          savedSnapshotsRef.current[candidate.id] = candidate;
+        }
+        setPage((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            items: prev.items.map((item) => {
+              const updated = updatedById.get(item.id);
+              if (!updated) return item;
+              return {
+                ...item,
+                version: updated.version,
+                categoryId: updated.categoryId,
+                categorySuggestionSource: updated.categorySuggestionSource,
+                categorySuggestionConfidence: updated.categorySuggestionConfidence,
+              };
+            }),
+          };
+        });
+        setDrafts((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const [id, updated] of updatedById) {
+            const existing = next[id];
+            if (existing) {
+              if (existing.hasCategoryEdit) {
+                next[id] = {
+                  ...existing,
+                  baseVersion: updated.version,
+                };
+              } else if (existing.hasAccountEdit) {
+                next[id] = {
+                  ...existing,
+                  baseVersion: updated.version,
+                  categoryId: updated.categoryId,
+                };
+              } else {
+                delete next[id];
+              }
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      }
+      if (response.suggestedCount > 0) {
+        notification.success(
+          t("mailImport.queue.aiSuggestSuccess", {
+            suggested: response.suggestedCount,
+            total: targetIds.length,
+          }),
+        );
+      } else {
+        notification.info(t("mailImport.queue.aiSuggestNone"));
+      }
+    } catch (reason) {
+      if (originViewVersion === viewVersionRef.current) {
+        notification.error(mailImportErrorMessage(reason, t, "mailImport.queue.aiSuggestError"));
+      }
+    } finally {
+      activeRequestsRef.current = Math.max(0, activeRequestsRef.current - 1);
+      if (originViewVersion === viewVersionRef.current) {
+        setAiSuggesting(false);
+      }
+    }
+  };
+
   if (loading && !page) return <LoadingState label={t("mailImport.queue.loading")} />;
 
   return (
@@ -553,11 +646,33 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
 
         {page && current.length > 0 ? (
           <Surface padding="md">
-            <div className="flex flex-wrap items-center justify-end gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                {isReviewableTab ? (
+                  <Button
+                    variant="secondary"
+                    loading={aiSuggesting}
+                    disabled={busy || aiSuggesting || aiEligibleIds.length === 0}
+                    onClick={() => void runAiSuggest()}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 20 20"
+                      fill="currentColor"
+                      className="mr-1.5 h-4 w-4 text-[var(--color-primary-600)]"
+                    >
+                      <path d="M10.868 2.884c-.321-.772-1.415-.772-1.736 0l-1.83 4.401-4.753.381c-.833.067-1.171 1.107-.536 1.651l3.62 3.102-1.106 4.637c-.194.813.691 1.456 1.405 1.02L10 15.591l4.069 2.485c.713.436 1.598-.207 1.404-1.02l-1.106-4.637 3.62-3.102c.635-.544.297-1.584-.536-1.65l-4.752-.382-1.831-4.401Z" />
+                    </svg>
+                    {aiEligibleIds.length > 0
+                      ? t("mailImport.queue.aiSupport", { count: aiEligibleIds.length })
+                      : t("mailImport.queue.aiSupportEmpty")}
+                  </Button>
+                ) : null}
+              </div>
               <div className="flex flex-wrap gap-2">
                 <Button
                   loading={busy}
-                  disabled={!selectedCandidates.length}
+                  disabled={aiSuggesting || !selectedCandidates.length}
                   onClick={() => setConfirmPending(true)}
                 >
                   {t("mailImport.queue.confirm", { count: selectedCandidates.length })}
@@ -565,7 +680,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
                 <Button
                   variant="secondary"
                   loading={busy}
-                  disabled={!selectedCandidates.length}
+                  disabled={aiSuggesting || !selectedCandidates.length}
                   onClick={() => void runBulk("defer")}
                 >
                   {t("mailImport.queue.defer", { count: selectedCandidates.length })}
@@ -573,7 +688,7 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
                 <Button
                   variant="secondary"
                   loading={busy}
-                  disabled={!selectedCandidates.length}
+                  disabled={aiSuggesting || !selectedCandidates.length}
                   onClick={() => setDiscardPending(true)}
                 >
                   {t("mailImport.queue.discard", { count: selectedCandidates.length })}
