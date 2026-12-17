@@ -66,6 +66,14 @@ app:
     oauth-client-secret: ${MAIL_IMPORT_OAUTH_CLIENT_SECRET:}
     oauth-refresh-token: ${MAIL_IMPORT_OAUTH_REFRESH_TOKEN:}
     verification-allowed-hosts: ${MAIL_IMPORT_VERIFICATION_ALLOWED_HOSTS:mail.google.com,mail-settings.google.com,accounts.google.com}
+    ai-categorization:
+      enabled: ${MAIL_IMPORT_AI_CATEGORIZATION_ENABLED:true}
+      gemini-api-key: ${MAIL_IMPORT_GEMINI_API_KEY:${GEMINI_API_KEY:}}
+      gemini-endpoint: ${MAIL_IMPORT_GEMINI_ENDPOINT:https://generativelanguage.googleapis.com/v1beta/decisions}
+      gemini-model: ${MAIL_IMPORT_GEMINI_MODEL:gemini-decision-2}
+      confidence-threshold: ${MAIL_IMPORT_AI_CONFIDENCE_THRESHOLD:0.70}
+      timeout-seconds: ${MAIL_IMPORT_GEMINI_TIMEOUT_SECONDS:30}
+      max-history-hints: ${MAIL_IMPORT_AI_MAX_HISTORY_HINTS:40}
   bank-imports:
     mongo:
       uri: ${MONGODB_URI:mongodb://localhost:27017}

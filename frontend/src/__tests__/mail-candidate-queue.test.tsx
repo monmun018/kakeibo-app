@@ -9,14 +9,18 @@ const api = vi.hoisted(() => ({
   patchCandidate: vi.fn(),
   candidateAction: vi.fn(),
   bulkAction: vi.fn(),
+  suggestCategories: vi.fn(),
   listAccounts: vi.fn(),
   listExpenseCategories: vi.fn(),
   getConnection: vi.fn(),
-  mailImportErrorMessage: vi.fn((reason: { code?: string }) => `apiErrors.codes.${reason?.code || "UNKNOWN"}.title`),
+  mailImportErrorMessage: vi.fn(
+    (reason: { code?: string }) => `apiErrors.codes.${reason?.code || "UNKNOWN"}.title`,
+  ),
 }));
 const notifications = vi.hoisted(() => ({
   success: vi.fn(),
   warning: vi.fn(),
+  info: vi.fn(),
   error: vi.fn(),
 }));
 const t = (key: string, params?: Record<string, number | string>) => {
@@ -28,6 +32,14 @@ const t = (key: string, params?: Record<string, number | string>) => {
     "mailImport.queue.confirm": `Confirm ${params?.count}`,
     "mailImport.queue.defer": `Defer ${params?.count}`,
     "mailImport.queue.discard": `Discard ${params?.count}`,
+    "mailImport.queue.aiSupport": `AI Support (${params?.count})`,
+    "mailImport.queue.aiSupportEmpty": "AI Support",
+    "mailImport.queue.aiSuggestSuccess": `AI suggested ${params?.suggested}/${params?.total}`,
+    "mailImport.queue.aiSuggestNone": "AI found no confident match",
+    "mailImport.queue.aiSuggestError": "AI unavailable",
+    "mailImport.queue.aiBadge": "AI suggested",
+    "mailImport.queue.aiBadgeWithConfidence": `AI · ${params?.percent}%`,
+    "mailImport.queue.aiBadgeTooltip": "Pre-selected by Gemini Decisions API",
     "mailImport.detail.title": "Review email candidate",
     "mailImport.detail.confirm": "Confirm",
     "mailImport.detail.defer": "Defer",
@@ -221,9 +233,7 @@ describe("Mail candidate queue", () => {
     expect(deferButtons.length).toBeGreaterThan(0);
 
     await user.click(deferButtons[0]);
-    await waitFor(() =>
-      expect(api.candidateAction).toHaveBeenCalledWith("one", "defer", 1),
-    );
+    await waitFor(() => expect(api.candidateAction).toHaveBeenCalledWith("one", "defer", 1));
     expect(notifications.success).toHaveBeenCalled();
   });
 
@@ -243,9 +253,7 @@ describe("Mail candidate queue", () => {
     expect(api.candidateAction).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Discard permanently" }));
-    await waitFor(() =>
-      expect(api.candidateAction).toHaveBeenCalledWith("one", "discard", 1),
-    );
+    await waitFor(() => expect(api.candidateAction).toHaveBeenCalledWith("one", "discard", 1));
     expect(notifications.success).toHaveBeenCalled();
   });
 
@@ -387,10 +395,7 @@ describe("Mail candidate queue", () => {
 
   it("prefills defaultAccountId as initial account only when candidate has no valid account", async () => {
     api.listCandidates.mockResolvedValue({
-      items: [
-        candidate("one", 1, { accountId: "" }),
-        candidate("two", 2, { accountId: "account-2" }),
-      ],
+      items: [candidate("one", 1, { accountId: "" }), candidate("two", 2, { accountId: "account-2" })],
       nextCursor: null,
       total: 2,
     });
@@ -435,9 +440,7 @@ describe("Mail candidate queue", () => {
           total: 2,
         })
         .mockResolvedValue({
-          items: [
-            candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
-          ],
+          items: [candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null })],
           nextCursor: null,
           total: 1,
         });
@@ -533,9 +536,7 @@ describe("Mail candidate queue", () => {
           total: 2,
         })
         .mockResolvedValue({
-          items: [
-            candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null }),
-          ],
+          items: [candidate("cand-b", 2, { merchant: "Rakuten", accountId: "account-1", categoryId: null })],
           nextCursor: null,
           total: 1,
         });
@@ -732,7 +733,9 @@ describe("Mail candidate queue", () => {
     api.listCandidates.mockRejectedValueOnce({ code: "INTERNAL_ERROR" });
 
     await user.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
-    await waitFor(() => expect(screen.getByText(/apiErrors\.codes\.INTERNAL_ERROR\.title/)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText(/apiErrors\.codes\.INTERNAL_ERROR\.title/)).toBeInTheDocument(),
+    );
 
     expect(screen.queryByLabelText("Account (Mercari)")).not.toBeInTheDocument();
     expect(screen.getAllByLabelText("Account (Rakuten)")[0]).toHaveValue("account-2");
@@ -882,7 +885,11 @@ describe("Mail candidate queue", () => {
 
   it("does not allow a slow queue refresh started before modal Save to overwrite the saved snapshot and version", async () => {
     const user = userEvent.setup();
-    let resolveSlowRefresh!: (page: { items: ReturnType<typeof candidate>[]; nextCursor: null; total: number }) => void;
+    let resolveSlowRefresh!: (page: {
+      items: ReturnType<typeof candidate>[];
+      nextCursor: null;
+      total: number;
+    }) => void;
 
     api.listCandidates
       .mockResolvedValueOnce({
@@ -951,7 +958,11 @@ describe("Mail candidate queue", () => {
   it("ignores obsolete modal Save completion after closing the modal and navigating to another tab without reopening modal or invalidating the active view load", async () => {
     const user = userEvent.setup();
     let resolvePatch!: (res: { candidateId: string; status: "PENDING_REVIEW"; version: number }) => void;
-    let resolveDeferredLoad!: (page: { items: ReturnType<typeof candidate>[]; nextCursor: null; total: number }) => void;
+    let resolveDeferredLoad!: (page: {
+      items: ReturnType<typeof candidate>[];
+      nextCursor: null;
+      total: number;
+    }) => void;
 
     api.listCandidates
       .mockResolvedValueOnce({
@@ -1020,11 +1031,17 @@ describe("Mail candidate queue", () => {
   it("does not clobber a newly navigated tab or its in-flight load when an earlier action from the previous tab finishes afterward", async () => {
     const user = userEvent.setup();
     let resolveConfirmAction!: (res: { candidateId: string; status: "CONFIRMED"; version: number }) => void;
-    let resolveDeferredLoad!: (page: { items: ReturnType<typeof candidate>[]; nextCursor: null; total: number }) => void;
+    let resolveDeferredLoad!: (page: {
+      items: ReturnType<typeof candidate>[];
+      nextCursor: null;
+      total: number;
+    }) => void;
 
     api.listCandidates
       .mockResolvedValueOnce({
-        items: [candidate("cand-pending", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null })],
+        items: [
+          candidate("cand-pending", 1, { merchant: "Mercari", accountId: "account-1", categoryId: null }),
+        ],
         nextCursor: null,
         total: 1,
       })
@@ -1052,9 +1069,7 @@ describe("Mail candidate queue", () => {
     // Switch to Deferred tab before the Pending confirm resolves
     await user.click(screen.getByRole("tab", { name: "mailImport.queue.deferred" }));
     await waitFor(() =>
-      expect(api.listCandidates).toHaveBeenLastCalledWith(
-        expect.objectContaining({ status: "DEFERRED" }),
-      ),
+      expect(api.listCandidates).toHaveBeenLastCalledWith(expect.objectContaining({ status: "DEFERRED" })),
     );
 
     // While Deferred load is still in flight, stale Pending rows ("Mercari") must not remain rendered/actionable
@@ -1112,7 +1127,9 @@ describe("Mail candidate queue", () => {
     const user = userEvent.setup();
     api.listCandidates
       .mockResolvedValueOnce({
-        items: [candidate("page1-cand", 1, { merchant: "PageOneShop", accountId: "account-1", categoryId: null })],
+        items: [
+          candidate("page1-cand", 1, { merchant: "PageOneShop", accountId: "account-1", categoryId: null }),
+        ],
         nextCursor: "cursor-page-2",
         total: 3,
       })
@@ -1177,7 +1194,9 @@ describe("Mail candidate queue", () => {
     const user = userEvent.setup();
     api.listCandidates
       .mockResolvedValueOnce({
-        items: [candidate("page1-cand", 1, { merchant: "PageOneShop", accountId: "account-1", categoryId: null })],
+        items: [
+          candidate("page1-cand", 1, { merchant: "PageOneShop", accountId: "account-1", categoryId: null }),
+        ],
         nextCursor: "cursor-page-2",
         total: 3,
       })
@@ -1232,7 +1251,11 @@ describe("Mail candidate queue", () => {
 
   it("does not republish stale bulk outcomes into a newly selected view when navigating while the post-bulk reload is in flight", async () => {
     const user = userEvent.setup();
-    let resolvePostBulkLoad!: (page: { items: ReturnType<typeof candidate>[]; nextCursor: null; total: number }) => void;
+    let resolvePostBulkLoad!: (page: {
+      items: ReturnType<typeof candidate>[];
+      nextCursor: null;
+      total: number;
+    }) => void;
 
     api.listCandidates
       .mockResolvedValueOnce({
@@ -1287,5 +1310,41 @@ describe("Mail candidate queue", () => {
 
     // Verify stale bulk outcomes ("Partial results") are NOT published into the Deferred view
     expect(screen.queryByText("Partial results")).not.toBeInTheDocument();
+  });
+
+  it("runs AI Support to pre-select categories, shows AI badge, and clears badge on manual override", async () => {
+    const user = userEvent.setup();
+    api.listCandidates.mockResolvedValue({
+      items: [candidate("one", 1, { categoryId: null })],
+      nextCursor: null,
+      total: 1,
+    });
+    api.suggestCategories.mockResolvedValue({
+      suggestedCount: 1,
+      skippedLowConfidenceCount: 0,
+      unchangedCount: 0,
+      candidates: [
+        candidate("one", 2, {
+          categoryId: "category-1",
+          categorySuggestionSource: "GEMINI_DECISION",
+          categorySuggestionConfidence: 0.96,
+        }),
+      ],
+    });
+
+    render(<MailCandidateQueue />);
+    const aiButton = await screen.findByRole("button", { name: "AI Support (1)" });
+    await user.click(aiButton);
+
+    await waitFor(() => expect(api.suggestCategories).toHaveBeenCalledWith(["one"]));
+    expect(await screen.findByText("AI · 96%")).toBeInTheDocument();
+    expect(notifications.success).toHaveBeenCalledWith("AI suggested 1/1");
+
+    const categorySelect = screen.getAllByLabelText("Category (Mercari)")[0];
+    expect(categorySelect).toHaveValue("category-1");
+
+    // Manual override immediately removes the AI badge
+    await user.selectOptions(categorySelect, "");
+    expect(screen.queryByText("AI · 96%")).not.toBeInTheDocument();
   });
 });

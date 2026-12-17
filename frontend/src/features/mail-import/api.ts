@@ -14,6 +14,7 @@ import type {
   MailImportConnection,
   MailImportRange,
   MailImportRun,
+  SuggestCategoriesResponse,
   VerificationCheck,
 } from "./mail-import-types";
 
@@ -92,6 +93,12 @@ export const bulkAction = (
       ...(action === "confirm" && options?.accountId ? { accountId: options.accountId } : {}),
       ...(action === "confirm" && options?.categoryId ? { categoryId: options.categoryId } : {}),
     },
+  });
+
+export const suggestCategories = (candidateIds: string[]) =>
+  bffRequest<SuggestCategoriesResponse>("/mail-import/candidates/ai-suggest-categories", {
+    method: "POST",
+    json: { candidateIds: candidateIds.slice(0, 50) },
   });
 
 export const listAccounts = async (): Promise<AccountOption[]> => {

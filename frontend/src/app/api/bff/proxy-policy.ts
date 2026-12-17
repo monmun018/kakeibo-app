@@ -128,7 +128,7 @@ export function isAllowed(method: string, path: readonly string[]): boolean {
     path[0] === "mail-import" &&
     path[1] === "candidates" &&
     path.length === 3 &&
-    ["bulk-confirm", "bulk-defer", "bulk-discard"].includes(path[2])
+    ["bulk-confirm", "bulk-defer", "bulk-discard", "ai-suggest-categories"].includes(path[2])
   )
     return normalizedMethod === "POST";
   if (path[0] === "mail-import" && path[1] === "candidates" && path.length === 3 && isId(path[2]))

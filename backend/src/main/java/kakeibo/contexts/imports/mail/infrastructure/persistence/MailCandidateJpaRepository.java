@@ -20,6 +20,25 @@ public interface MailCandidateJpaRepository extends JpaRepository<MailImportCand
 
     Optional<MailImportCandidateEntity> findByIdAndUserId(UUID id, UUID userId);
 
+    List<MailImportCandidateEntity> findByUserIdAndIdIn(UUID userId, Collection<UUID> ids);
+
+    /** Returns the user's most frequent confirmed merchant-to-category pairs for AI hinting. */
+    @Query(
+            value =
+                    """
+                    SELECT merchant, category_id, COUNT(*) AS match_count
+                    FROM mail_import_candidates
+                    WHERE user_id = :userId
+                      AND status = 'CONFIRMED'
+                      AND category_id IS NOT NULL
+                    GROUP BY merchant, category_id
+                    ORDER BY match_count DESC, MAX(transaction_date) DESC
+                    LIMIT :limit
+                    """,
+            nativeQuery = true)
+    List<Object[]> findTopConfirmedMerchantCategoryPairs(
+            @Param("userId") UUID userId, @Param("limit") int limit);
+
     Optional<MailImportCandidateEntity>
             findByUserIdAndProviderAndProviderMessageTypeAndProviderTransactionId(
                     UUID userId, String provider, String providerMessageType, String providerTransactionId);

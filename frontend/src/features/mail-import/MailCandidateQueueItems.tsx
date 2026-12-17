@@ -21,6 +21,35 @@ export type CandidateRowProps = {
   t: (key: string, params?: Record<string, string | number>) => string;
 };
 
+function AiCategoryBadge({
+  item,
+  t,
+}: {
+  item: MailCandidate;
+  t: (key: string, params?: Record<string, string | number>) => string;
+}) {
+  if (!item.categoryId || item.categorySuggestionSource !== "GEMINI_DECISION") {
+    return null;
+  }
+  const confidencePercent =
+    typeof item.categorySuggestionConfidence === "number"
+      ? Math.round(item.categorySuggestionConfidence * 100)
+      : null;
+  const label =
+    confidencePercent !== null
+      ? t("mailImport.queue.aiBadgeWithConfidence", { percent: confidencePercent })
+      : t("mailImport.queue.aiBadge");
+  return (
+    <Badge
+      tone="info"
+      className="text-[10px] py-0 px-1.5 shrink-0"
+      title={t("mailImport.queue.aiBadgeTooltip")}
+    >
+      {label}
+    </Badge>
+  );
+}
+
 export function CandidateRow({
   item,
   selected,
@@ -82,19 +111,22 @@ export function CandidateRow({
       </td>
       <td className="py-3">
         {isReviewable ? (
-          <select
-            aria-label={`${t("mailImport.detail.category")} (${item.merchant})`}
-            value={item.categoryId || ""}
-            onChange={(e) => onCategoryChange(e.target.value || null)}
-            className="h-8 w-full rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 text-[12px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
-          >
-            <option value="">{t("common.none")}</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-col gap-1">
+            <select
+              aria-label={`${t("mailImport.detail.category")} (${item.merchant})`}
+              value={item.categoryId || ""}
+              onChange={(e) => onCategoryChange(e.target.value || null)}
+              className="h-8 w-full rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 text-[12px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+            >
+              <option value="">{t("common.none")}</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+            <AiCategoryBadge item={item} t={t} />
+          </div>
         ) : (
           <span className="text-[12px] text-[var(--color-text-muted)] truncate block">
             {categories.find((c) => c.id === item.categoryId)?.name || "-"}
@@ -284,9 +316,12 @@ export function CandidateMobileCard({
             </select>
           </div>
           <div>
-            <label className="text-[11px] font-medium text-[var(--color-text-muted)] block mb-1">
-              {t("mailImport.detail.category")}
-            </label>
+            <div className="flex items-center justify-between gap-1.5 mb-1">
+              <label className="text-[11px] font-medium text-[var(--color-text-muted)] block">
+                {t("mailImport.detail.category")}
+              </label>
+              <AiCategoryBadge item={item} t={t} />
+            </div>
             <select
               aria-label={`${t("mailImport.detail.category")} (${item.merchant})`}
               value={item.categoryId || ""}

@@ -72,6 +72,12 @@ public class MailImportCandidateEntity {
     @Column(name = "category_id")
     private UUID categoryId;
 
+    @Column(name = "category_suggestion_source")
+    private String categorySuggestionSource;
+
+    @Column(name = "category_suggestion_confidence")
+    private Double categorySuggestionConfidence;
+
     @Column(name = "posting_status", nullable = false)
     private String postingStatus;
 

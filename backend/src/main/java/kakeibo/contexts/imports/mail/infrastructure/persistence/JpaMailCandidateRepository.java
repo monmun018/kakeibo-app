@@ -1,6 +1,7 @@
 package kakeibo.contexts.imports.mail.infrastructure.persistence;
 
 import jakarta.persistence.EntityManager;
+import java.util.Objects;
 import java.util.UUID;
 import kakeibo.contexts.imports.mail.application.MailCandidateRepository;
 import kakeibo.contexts.imports.mail.application.port.CandidateReviewUpdate;
@@ -43,6 +44,10 @@ public class JpaMailCandidateRepository implements MailCandidateRepository {
         candidate.setTransactionDate(update.transactionDate());
         candidate.setMerchant(update.merchant());
         candidate.setAccountId(update.accountId());
+        if (!Objects.equals(candidate.getCategoryId(), update.categoryId())) {
+            candidate.setCategorySuggestionSource(null);
+            candidate.setCategorySuggestionConfidence(null);
+        }
         candidate.setCategoryId(update.categoryId());
         candidate.setNote(update.note());
         candidate.setActiveTransactionId(transactionId);
@@ -74,6 +79,10 @@ public class JpaMailCandidateRepository implements MailCandidateRepository {
         candidate.setTransactionDate(update.transactionDate());
         candidate.setMerchant(update.merchant());
         candidate.setAccountId(update.accountId());
+        if (!Objects.equals(candidate.getCategoryId(), update.categoryId())) {
+            candidate.setCategorySuggestionSource(null);
+            candidate.setCategorySuggestionConfidence(null);
+        }
         candidate.setCategoryId(update.categoryId());
         candidate.setNote(update.note());
         candidate.setUpdatedAt(updatedAt);

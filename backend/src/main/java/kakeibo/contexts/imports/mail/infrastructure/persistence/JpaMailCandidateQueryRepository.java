@@ -99,6 +99,8 @@ public class JpaMailCandidateQueryRepository implements MailCandidateQueryReposi
                 candidate.getMerchant(),
                 candidate.getAccountId(),
                 candidate.getCategoryId(),
-                candidate.getNote());
+                candidate.getNote(),
+                candidate.getCategorySuggestionSource(),
+                candidate.getCategorySuggestionConfidence());
     }
 }
