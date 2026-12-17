@@ -1552,6 +1552,12 @@ export const viTranslations: Record<string, any> = {
       amountInvalid: "Số tiền phải lớn hơn 0.",
       accountJpyRequired: "Hãy chọn tài khoản JPY.",
       expenseCategoryRequired: "Hãy chọn danh mục chi tiêu.",
+      bulkMissingAccount:
+        "Có {count} giao dịch đang chọn chưa có tài khoản JPY. Vui lòng chọn trước khi xác nhận.",
+      bulkMissingCategory:
+        "Có {count} giao dịch đang chọn chưa có danh mục. Vui lòng chọn danh mục (hoặc bấm AI Support) trước khi xác nhận.",
+      bulkMissingAccountAndCategory:
+        "Có {accountCount} giao dịch chưa chọn tài khoản JPY và {categoryCount} giao dịch chưa chọn danh mục. Vui lòng bổ sung trước khi xác nhận.",
       defaultAccount: "Không thể cập nhật tài khoản mặc định.",
     },
     settings: {

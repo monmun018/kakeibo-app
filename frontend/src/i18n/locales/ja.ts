@@ -1553,6 +1553,11 @@ export const jaTranslations: Record<string, any> = {
       amountInvalid: "金額は 0 より大きくしてください。",
       accountJpyRequired: "JPY 口座を選択してください。",
       expenseCategoryRequired: "支出カテゴリを選択してください。",
+      bulkMissingAccount: "選択中の {count} 件で JPY 口座が未選択です。確定前に口座を選択してください。",
+      bulkMissingCategory:
+        "選択中の {count} 件でカテゴリが未選択です。確定前にカテゴリを選択（またはAIサポートを実行）してください。",
+      bulkMissingAccountAndCategory:
+        "選択中の {accountCount} 件で JPY 口座、{categoryCount} 件でカテゴリが未選択です。確定前に入力してください。",
       defaultAccount: "デフォルト口座を更新できませんでした。",
     },
     settings: {
