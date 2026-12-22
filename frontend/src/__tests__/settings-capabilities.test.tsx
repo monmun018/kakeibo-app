@@ -1,11 +1,17 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../components/i18n-provider";
 import { QueryProvider } from "../components/query-provider";
 import { getQueryClient } from "../lib/query-client";
+import { AppShell } from "../components/app-shell";
 import SettingsPage from "../app/(protected)/settings/page";
+
+vi.mock("next/navigation", async () => ({
+  usePathname: () => "/settings",
+  useSearchParams: (await import("./settings-navigation")).useTestSearchParams,
+}));
 
 vi.mock("../components/protected-shell", () => ({
   ProtectedShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -25,6 +31,58 @@ describe("Settings capability states", () => {
       "fetch",
       vi.fn().mockResolvedValue(new Response(JSON.stringify({ baseCurrency: "VND" }), { status: 200 })),
     );
+  });
+
+  it("follows same-route changes of the section parameter and resets search", () => {
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <SettingsPage />
+        </I18nProvider>
+      </QueryProvider>,
+    );
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "currency" } });
+    act(() => window.history.replaceState(null, "", "/settings?section=account"));
+    expect(screen.getByRole("link", { name: /manage profile/i })).toBeInTheDocument();
+    act(() => window.history.replaceState(null, "", "/settings?section=invalid"));
+    expect(screen.getByRole("combobox", { name: /base currency/i })).toBeInTheDocument();
+  });
+
+  it("discards unsaved passwords when leaving mobile security", () => {
+    window.history.replaceState(null, "", "/settings?section=security");
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <AppShell device="mobile">
+            <SettingsPage />
+          </AppShell>
+        </I18nProvider>
+      </QueryProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "synthetic-draft" } });
+    fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Settings" }));
+    expect(screen.queryByLabelText("Current password")).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Security" })[0]);
+    expect(screen.getByLabelText("Current password")).toHaveValue("");
+  });
+
+  it.each([
+    ["vi", "Xóa tìm kiếm"],
+    ["ja", "検索をクリア"],
+    ["en", "Clear search"],
+  ])("localizes the clear button in %s", (lang, label) => {
+    localStorage.setItem("lang", lang);
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <SettingsPage />
+        </I18nProvider>
+      </QueryProvider>,
+    );
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "x".repeat(80) } });
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(search).toHaveValue("");
   });
 
   it("keeps supported preferences active inline and unsupported capabilities inert across sections", async () => {

@@ -368,6 +368,7 @@ export function NewTransactionScreen() {
       description: t("transactions.rapid.habit3"),
     },
   ];
+  const summaryCurrency = recentCaptures[0]?.currency || accounts[0]?.currency || "VND";
   const summaryIncome = recentCaptures
     .filter((item) => item.type === "income")
     .reduce((sum, item) => sum + item.amount, 0);
@@ -586,7 +587,7 @@ export function NewTransactionScreen() {
                         <div className="shrink-0 text-right">
                           <p className={`text-sm font-semibold ${amountClass}`}>
                             {amountPrefix}
-                            {formatMoney(item.amount, item.currency || "VND")}
+                            {formatMoney(item.amount, item.currency || "VND", { locale })}
                           </p>
                           <div className="mt-1">{rapidStateBadge(item)}</div>
                         </div>
@@ -629,14 +630,13 @@ export function NewTransactionScreen() {
               <div>
                 <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.expense")}</p>
                 <p className="mt-1 text-[15px] font-bold text-[var(--color-error-700)]">
-                  -
-                  {formatMoney(summaryExpense, recentCaptures[0]?.currency || accounts[0]?.currency || "VND")}
+                  -{formatMoney(summaryExpense, summaryCurrency, { locale })}
                 </p>
               </div>
               <div>
                 <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.income")}</p>
                 <p className="mt-1 text-[15px] font-bold text-[var(--color-success-700)]">
-                  +{formatMoney(summaryIncome, recentCaptures[0]?.currency || accounts[0]?.currency || "VND")}
+                  +{formatMoney(summaryIncome, summaryCurrency, { locale })}
                 </p>
               </div>
             </div>
@@ -646,10 +646,7 @@ export function NewTransactionScreen() {
                 className={`font-bold ${summaryNet >= 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-error-700)]"}`}
               >
                 {summaryNet >= 0 ? "+" : "-"}
-                {formatMoney(
-                  Math.abs(summaryNet),
-                  recentCaptures[0]?.currency || accounts[0]?.currency || "VND",
-                )}
+                {formatMoney(Math.abs(summaryNet), summaryCurrency, { locale })}
               </span>
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-[var(--color-text-muted)]">

@@ -1,7 +1,7 @@
 import React from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DeviceProvider } from "../components/device-provider";
@@ -73,6 +73,14 @@ vi.mock("recharts", () => ({
 
 describe("ProtectedShell", () => {
   beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     const qc = getQueryClient();
     qc.clear();
     qc.setDefaultOptions({ queries: { retry: false } });
@@ -145,6 +153,34 @@ describe("ProtectedShell", () => {
 
     await waitFor(() => expect(screen.getByText("Body")).toBeInTheDocument());
     expect(screen.getByRole("link", { name: /tools|công cụ/i })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("moves through account actions with the keyboard and dismisses on Escape or Tab", async () => {
+    const user = userEvent.setup();
+    render(
+      <I18nProvider>
+        <AppShell>
+          <input aria-label="Next control" />
+        </AppShell>
+      </I18nProvider>,
+    );
+    const trigger = screen.getByRole("button", { name: "Account" });
+    act(() => trigger.focus());
+    await user.keyboard("{ArrowDown}");
+    const menu = await screen.findByRole("menu");
+    const [profile, settings] = within(menu).getAllByRole("menuitem");
+    expect(profile).toHaveAttribute("href", "/settings?section=account");
+    await waitFor(() => expect(menu).toHaveAttribute("aria-activedescendant", profile.id));
+    await user.keyboard("{ArrowDown}");
+    expect(menu).toHaveAttribute("aria-activedescendant", settings.id);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("menu");
+    await user.tab();
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(screen.getByRole("textbox")).toHaveFocus();
   });
 
   it("logs out through the BFF without reading browser tokens", async () => {

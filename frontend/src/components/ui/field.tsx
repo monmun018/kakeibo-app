@@ -201,9 +201,13 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
           {...props}
           ref={ref}
           id={controlId}
-          aria-labelledby={label ? labelId(controlId) : undefined}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy(controlId, helperText, error)}
+          aria-labelledby={props["aria-labelledby"] ?? (label ? labelId(controlId) : undefined)}
+          aria-invalid={error ? true : props["aria-invalid"]}
+          aria-describedby={
+            [props["aria-describedby"], describedBy(controlId, helperText, error)]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           className={cn(
             fieldControlClassName,
             "kakeibo-select appearance-none font-medium",

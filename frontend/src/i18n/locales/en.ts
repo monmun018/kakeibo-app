@@ -490,6 +490,7 @@ export const enTranslations: Record<string, any> = {
     currencySaved: "Base currency updated.",
     currencyError: "Could not update the base currency.",
     languageSaved: "Language updated on this device.",
+    clearSearch: "Clear search",
     searchPlaceholder: "Search settings",
     searchEmpty: "No matching settings found.",
     comingSoonBadge: "Coming soon",

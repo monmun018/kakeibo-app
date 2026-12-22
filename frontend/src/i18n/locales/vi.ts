@@ -487,6 +487,7 @@ export const viTranslations: Record<string, any> = {
     currencySaved: "Đã cập nhật tiền tệ cơ sở.",
     currencyError: "Không thể cập nhật tiền tệ cơ sở.",
     languageSaved: "Đã cập nhật ngôn ngữ trên thiết bị này.",
+    clearSearch: "Xóa tìm kiếm",
     searchPlaceholder: "Tìm cài đặt",
     searchEmpty: "Không tìm thấy mục cài đặt phù hợp.",
     comingSoonBadge: "Coming soon",

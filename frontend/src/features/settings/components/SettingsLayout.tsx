@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ChevronRight, Search, X } from "lucide-react";
+import { TextField } from "../../../components/ui/field";
 import { cn } from "../../../lib/cn";
 
 export type SettingsSectionId =
@@ -35,6 +36,7 @@ type SettingsLayoutProps = {
   searchQuery: string;
   onSearchChange: (value: string) => void;
   searchPlaceholder: string;
+  clearSearchLabel: string;
   navAriaLabel: string;
   children: ReactNode;
 };
@@ -51,6 +53,7 @@ export function SettingsLayout({
   searchQuery,
   onSearchChange,
   searchPlaceholder,
+  clearSearchLabel,
   navAriaLabel,
   children,
 }: SettingsLayoutProps) {
@@ -63,19 +66,20 @@ export function SettingsLayout({
         className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
         aria-hidden="true"
       />
-      <input
+      <TextField
+        size="sm"
         type="search"
         value={searchQuery}
         onChange={(event) => onSearchChange(event.target.value)}
         placeholder={searchPlaceholder}
         aria-label={searchPlaceholder}
-        className="h-9 w-full rounded-[10px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/75 pl-9 pr-8 text-sm text-[var(--color-text-strong)] placeholder:text-[var(--color-text-muted)] outline-none transition focus:border-[var(--color-primary-500)] focus:bg-[var(--color-surface-default)] focus:ring-2 focus:ring-[var(--focus-ring)]"
+        controlClassName="border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/75 pl-9 pr-8 text-sm focus:bg-[var(--color-surface-default)] [&::-webkit-search-cancel-button]:appearance-none"
       />
       {searchQuery ? (
         <button
           type="button"
           onClick={() => onSearchChange("")}
-          aria-label="Clear search"
+          aria-label={clearSearchLabel}
           className="absolute right-2 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-surface-default)] hover:text-[var(--color-text-strong)]"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -212,7 +216,9 @@ export function SettingsPaneHeader({ title, description }: { title: string; desc
       <h2 className="hidden text-xl font-bold tracking-tight text-[var(--color-text-strong)] lg:block">
         {title}
       </h2>
-      {description ? <p className="text-sm text-[var(--color-text-muted)] lg:mt-1">{description}</p> : null}
+      {description ? (
+        <p className="wrap-anywhere text-sm text-[var(--color-text-muted)] lg:mt-1">{description}</p>
+      ) : null}
     </div>
   );
 }

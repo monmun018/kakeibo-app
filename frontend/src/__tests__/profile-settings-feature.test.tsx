@@ -35,7 +35,8 @@ const mockRedirect = vi.fn((url: string) => {
   throw new Error("NEXT_REDIRECT");
 });
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
+  useSearchParams: (await import("./settings-navigation")).useTestSearchParams,
   usePathname: () => mockPathname,
   useRouter: () => ({
     replace: vi.fn(),

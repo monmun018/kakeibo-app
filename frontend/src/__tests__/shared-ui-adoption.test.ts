@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 function collectTsxFiles(dir: string): string[] {
@@ -13,6 +14,18 @@ function collectTsxFiles(dir: string): string[] {
     }
   }
   return results;
+}
+
+function hasNativeSelect(content: string) {
+  if (!content.includes("<select")) return false;
+  const file = ts.createSourceFile("component.tsx", content, ts.ScriptTarget.Latest);
+  function visit(node: ts.Node): boolean {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      if (ts.isIdentifier(node.tagName) && node.tagName.text === "select") return true;
+    }
+    return ts.forEachChild(node, visit) ?? false;
+  }
+  return visit(file);
 }
 
 function source(path: string) {
@@ -67,12 +80,20 @@ describe("Phase 3 shared UI adoption", () => {
     expect(legacyPaths.filter((path) => existsSync(join(process.cwd(), path)))).toEqual([]);
   });
 
+  it("only flags native select JSX, ignoring strings, comments and shared controls", () => {
+    expect(hasNativeSelect("<select />")).toBe(true);
+    expect(hasNativeSelect("<select><option /></select>")).toBe(true);
+    expect(hasNativeSelect('// <select>\nconst tag = "<select>"; const field = <SelectField />;')).toBe(
+      false,
+    );
+  });
+
   it("enforces SelectField instead of raw <select> elements across features/", () => {
     const featuresDir = join(process.cwd(), "src/features");
     const offenders: string[] = [];
     for (const file of collectTsxFiles(featuresDir)) {
       const content = readFileSync(file, "utf8");
-      if (/<select\b/.test(content)) {
+      if (hasNativeSelect(content)) {
         offenders.push(file.replace(process.cwd() + "/", ""));
       }
     }

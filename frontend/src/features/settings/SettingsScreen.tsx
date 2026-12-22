@@ -11,6 +11,7 @@ import {
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
@@ -51,13 +52,11 @@ const validSections = new Set<SettingsSectionId>([
   "data",
 ]);
 
-function readInitialSectionParam(): SettingsSectionId | null {
-  if (typeof window === "undefined") return null;
-  const raw = new URLSearchParams(window.location.search).get("section");
-  if (raw && validSections.has(raw as SettingsSectionId)) {
-    return raw as SettingsSectionId;
-  }
-  return null;
+function replaceSection(section: SettingsSectionId | null) {
+  const url = new URL(window.location.href);
+  if (section) url.searchParams.set("section", section);
+  else url.searchParams.delete("section");
+  window.history.replaceState(null, "", url);
 }
 
 type SearchEntry = {
@@ -73,6 +72,8 @@ type SearchEntry = {
  * with inline controls, search filter, and integrated account/security/categories panels.
  */
 export function SettingsScreen() {
+  const raw = useSearchParams()?.get("section");
+  const section = raw && validSections.has(raw as SettingsSectionId) ? (raw as SettingsSectionId) : null;
   const device = useDevice();
   const { lang, setLang, t } = useI18n();
   const notification = useNotification();
@@ -95,11 +96,13 @@ export function SettingsScreen() {
 
   const [baseCurrency, setBaseCurrency] = useState(settings.preferredCurrency);
   const [savingCurrency, setSavingCurrency] = useState(false);
-  const [activeSection, setActiveSection] = useState<SettingsSectionId>(
-    () => readInitialSectionParam() ?? "preferences",
-  );
-  const [mobileDetailOpen, setMobileDetailOpen] = useState<boolean>(() => readInitialSectionParam() !== null);
-  const [searchQuery, setSearchQuery] = useState("");
+  const activeSection = section ?? "preferences";
+  const mobileDetailOpen = section !== null;
+  const [search, setSearch] = useState({ section, query: "" });
+  // A sidebar link can navigate within Settings without remounting the screen.
+  if (search.section !== section) setSearch({ section, query: "" });
+  const searchQuery = search.query;
+  const setSearchQuery = (query: string) => setSearch({ section, query });
 
   // Synchronize profile baseCurrency into local state when loaded (including cached mount).
   const [prevProfile, setPrevProfile] = useState<typeof profile>(undefined);
@@ -111,24 +114,7 @@ export function SettingsScreen() {
     }
   }
 
-  const handleSelectSection = (section: SettingsSectionId) => {
-    setActiveSection(section);
-    setMobileDetailOpen(true);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      url.searchParams.set("section", section);
-      window.history.replaceState(null, "", url.pathname + url.search);
-    }
-  };
-
-  const handleBackToMobileList = useCallback(() => {
-    setMobileDetailOpen(false);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("section");
-      window.history.replaceState(null, "", url.pathname + url.search);
-    }
-  }, []);
+  const handleBackToMobileList = useCallback(() => replaceSection(null), []);
 
   const sectionTitleMap: Record<SettingsSectionId, string> = {
     account: t("settingsPage.nav.account"),
@@ -360,7 +346,7 @@ export function SettingsScreen() {
                       type="button"
                       onClick={() => {
                         setSearchQuery("");
-                        handleSelectSection(entry.section);
+                        replaceSection(entry.section);
                       }}
                       className="flex w-full items-center justify-between gap-4 py-3 text-left transition hover:bg-[var(--color-surface-muted)]/50"
                     >
@@ -538,13 +524,14 @@ export function SettingsScreen() {
       groups={navGroups}
       activeSection={activeSection}
       mobileDetailOpen={mobileDetailOpen}
-      onSelectSection={handleSelectSection}
+      onSelectSection={replaceSection}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
       searchPlaceholder={t("settingsPage.searchPlaceholder")}
+      clearSearchLabel={t("settingsPage.clearSearch")}
       navAriaLabel={t("nav.settings")}
     >
-      {renderContent()}
+      {device === "mobile" && !mobileDetailOpen && !normalizedQuery ? null : renderContent()}
     </SettingsLayout>
   );
 }

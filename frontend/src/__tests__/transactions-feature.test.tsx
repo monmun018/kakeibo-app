@@ -2002,6 +2002,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
       renderNewTransactionScreen();
 
       const createAccountLink = await screen.findByRole("link", { name: /create account|tạo tài khoản/i });
+      expect(screen.getByRole("combobox", { name: /^account$/i })).toHaveAccessibleDescription(
+        /create account/i,
+      );
       expect(createAccountLink).toHaveAttribute("href", "/accounts?create=1");
       expect(screen.getByRole("button", { name: /save & next/i })).toBeDisabled();
       expect(screen.queryByText(/account is required/i)).not.toBeInTheDocument();

@@ -494,6 +494,7 @@ export const jaTranslations: Record<string, any> = {
     currencySaved: "基準通貨を更新しました。",
     currencyError: "基準通貨を更新できませんでした。",
     languageSaved: "この端末の言語を更新しました。",
+    clearSearch: "検索をクリア",
     searchPlaceholder: "設定を検索",
     searchEmpty: "一致する設定が見つかりません。",
     comingSoonBadge: "Coming soon",
