@@ -274,7 +274,7 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     });
 
     // Switch to week view
-    const weekBtn = screen.getByRole("button", { name: /^week$/i });
+    const weekBtn = screen.getByRole("tab", { name: /^week$/i });
     fireEvent.click(weekBtn);
 
     // Week header should be rendered
@@ -283,11 +283,11 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     });
 
     // Switch to day view
-    const dayBtn = screen.getByRole("button", { name: /^day$/i });
+    const dayBtn = screen.getByRole("tab", { name: /^day$/i });
     fireEvent.click(dayBtn);
 
     // Switch back to month view
-    const monthBtn = screen.getByRole("button", { name: /^month$/i });
+    const monthBtn = screen.getByRole("tab", { name: /^month$/i });
     fireEvent.click(monthBtn);
 
     await waitFor(() => {

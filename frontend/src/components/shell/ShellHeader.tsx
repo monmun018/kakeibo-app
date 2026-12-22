@@ -16,6 +16,8 @@ export function ShellHeader({ variant }: { variant: DeviceType }) {
   const { t } = useI18n();
 
   const headerTitle = useHeaderStore((s) => s.title);
+  const headerLeading = useHeaderStore((s) => s.leading);
+  const headerCenteredTitle = useHeaderStore((s) => s.centeredTitle);
   const headerControls = useHeaderStore((s) => s.controls);
   const headerActions = useHeaderStore((s) => s.actions);
   const stackControlsOnMobile = useHeaderStore((s) => s.stackControlsOnMobile);
@@ -25,28 +27,52 @@ export function ShellHeader({ variant }: { variant: DeviceType }) {
   const fallbackTitle = fallbackTitleKey ? t(fallbackTitleKey) : null;
   const resolvedTitle = headerTitle ?? fallbackTitle;
 
-  const hasHeaderContent = Boolean(resolvedTitle || headerControls || headerActions);
+  const hasHeaderContent = Boolean(
+    resolvedTitle || headerLeading || headerCenteredTitle || headerControls || headerActions,
+  );
   if (headerHidden || !hasHeaderContent) {
     return null;
   }
 
   const isDesktop = variant === "desktop";
 
-  const stacked = !isDesktop && stackControlsOnMobile && Boolean(headerControls);
+  if (!isDesktop && headerCenteredTitle) {
+    return (
+      <header
+        data-testid="app-shell-top-header"
+        className="app-shell-header sticky top-0 z-20 flex h-[56px] shrink-0 items-center border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/90 backdrop-blur-md transition-colors"
+      >
+        <div className="mx-auto grid w-full max-w-7xl grid-cols-[44px_minmax(0,1fr)_44px] items-center">
+          <div className="flex items-center justify-start">{headerLeading}</div>
+          {resolvedTitle ? (
+            <h1 className="truncate text-center text-base font-semibold tracking-tight text-[var(--color-text-strong)]">
+              {resolvedTitle}
+            </h1>
+          ) : (
+            <span />
+          )}
+          <div className="flex items-center justify-end">{headerActions}</div>
+        </div>
+      </header>
+    );
+  }
+
+  const stacked = !isDesktop && !headerCenteredTitle && stackControlsOnMobile && Boolean(headerControls);
 
   return (
     <header
       data-testid="app-shell-top-header"
-      className={`app-shell-header sticky top-0 z-20 flex shrink-0 items-center border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/85 backdrop-blur-md transition-colors ${stacked ? "py-2" : "h-[72px]"}`}
+      className={`app-shell-header sticky top-0 z-20 flex shrink-0 items-center border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)]/90 backdrop-blur-md transition-colors ${stacked ? "py-2" : "h-[56px]"}`}
     >
       <div
         className={`mx-auto w-full max-w-7xl items-center ${stacked ? "grid grid-cols-[minmax(0,1fr)_auto] gap-y-1" : "flex justify-between"}`}
       >
-        <div className={`flex min-w-0 flex-1 items-center ${isDesktop ? "gap-4" : "gap-2"}`}>
+        <div className={`flex min-w-0 flex-1 items-center ${isDesktop ? "gap-3.5" : "gap-2"}`}>
+          {headerLeading}
           {resolvedTitle ? (
             <h1
-              className={`shrink-0 whitespace-nowrap font-bold tracking-normal text-[var(--color-text-strong)] ${
-                isDesktop ? "text-2xl" : "text-lg"
+              className={`shrink-0 whitespace-nowrap font-semibold tracking-tight text-[var(--color-text-strong)] ${
+                isDesktop ? "text-lg" : "text-base"
               }`}
             >
               {resolvedTitle}

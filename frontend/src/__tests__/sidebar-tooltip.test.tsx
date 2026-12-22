@@ -89,7 +89,7 @@ describe("collapsed sidebar labels", () => {
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(screen.queryByRole("tooltip", { name: "Settings" })).not.toBeInTheDocument();
   });
-  it("uses consistent tooltips for notifications and logout", () => {
+  it("uses consistent tooltips for notifications and account menu", () => {
     render(
       <QueryProvider>
         <I18nProvider>
@@ -99,7 +99,7 @@ describe("collapsed sidebar labels", () => {
         </I18nProvider>
       </QueryProvider>,
     );
-    for (const name of ["Notifications", "Logout"]) {
+    for (const name of ["Notifications", "Account"]) {
       const button = screen.getByRole("button", { name });
       expect(button).not.toHaveAttribute("title");
       fireEvent.mouseEnter(button);
@@ -128,18 +128,18 @@ describe("collapsed sidebar labels", () => {
         expect(computed.paddingInline).toBe("0px");
         expect(computed.justifyContent).toBe("center");
       }
-      const logout = screen.getByRole("button", { name: "Logout" });
-      expect(logout).toHaveClass("app-sidebar-link", "app-sidebar-link-danger", "app-sidebar-link-collapsed");
-      const logoutComputed = getComputedStyle(logout);
-      expect(logoutComputed.gap).toBe("0px");
-      expect(logoutComputed.paddingInline).toBe("0px");
-      expect(logoutComputed.justifyContent).toBe("center");
+      const account = screen.getByRole("button", { name: "Account" });
+      expect(account).toHaveClass("app-sidebar-link", "app-sidebar-link-collapsed");
+      const accountComputed = getComputedStyle(account);
+      expect(accountComputed.gap).toBe("0px");
+      expect(accountComputed.paddingInline).toBe("0px");
+      expect(accountComputed.justifyContent).toBe("center");
     } finally {
       style.remove();
     }
   });
 
-  it("aligns expanded logout button and notification bell with sidebar navigation items", () => {
+  it("aligns expanded account menu button and notification bell with sidebar navigation items", () => {
     const style = document.createElement("style");
     style.textContent = readFileSync(join(process.cwd(), "src/app/desktop.css"), "utf8");
     document.head.append(style);
@@ -154,22 +154,21 @@ describe("collapsed sidebar labels", () => {
         </QueryProvider>,
       );
       const settings = screen.getByRole("link", { name: "Settings" });
-      const logout = screen.getByRole("button", { name: "Logout" });
+      const account = screen.getByRole("button", { name: "Account" });
       const notifications = screen.getByRole("button", { name: /notifications/i });
 
       expect(settings).toHaveClass("app-sidebar-link");
-      expect(logout).toHaveClass("app-sidebar-link", "app-sidebar-link-danger");
-      expect(logout).not.toHaveClass("app-sidebar-link-collapsed");
+      expect(account).toHaveClass("app-sidebar-link");
+      expect(account).not.toHaveClass("app-sidebar-link-collapsed");
 
       const settingsComputed = getComputedStyle(settings);
-      const logoutComputed = getComputedStyle(logout);
-      expect(logoutComputed.paddingInline).toBe(settingsComputed.paddingInline);
-      expect(logoutComputed.gap).toBe(settingsComputed.gap);
-      expect(logoutComputed.borderRadius).toBe(settingsComputed.borderRadius);
-      expect(logoutComputed.fontSize).toBe(settingsComputed.fontSize);
+      const accountComputed = getComputedStyle(account);
+      expect(accountComputed.paddingInline).toBe(settingsComputed.paddingInline);
+      expect(accountComputed.gap).toBe(settingsComputed.gap);
+      expect(accountComputed.borderRadius).toBe(settingsComputed.borderRadius);
+      expect(accountComputed.fontSize).toBe(settingsComputed.fontSize);
 
-      expect(logout.querySelector("svg")).toHaveClass("h-[18px]", "w-[18px]");
-      expect(notifications).toHaveClass("rounded-[14px]", "px-4", "gap-3");
+      expect(notifications).toHaveClass("app-sidebar-link");
       expect(notifications.querySelector(".h-6.w-6")).not.toBeNull();
     } finally {
       style.remove();

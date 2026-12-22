@@ -4,6 +4,7 @@ import { Dialog, Transition } from "@headlessui/react";
 import { X } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Button } from "../../components/button";
+import { SelectField } from "../../components/ui/field";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { MailCandidateDiscardDialog } from "./MailCandidateDiscardDialog";
@@ -22,7 +23,10 @@ export interface MailCandidateReviewDialogProps {
   accounts: MailImportAccount[];
   categories: MailImportCategory[];
   onSaved?: (candidate: MailCandidate) => void;
-  onActionSuccess?: (action: "confirm" | "defer" | "discard" | "reopen", result: CandidateActionResponse) => void;
+  onActionSuccess?: (
+    action: "confirm" | "defer" | "discard" | "reopen",
+    result: CandidateActionResponse,
+  ) => void;
 }
 
 /**
@@ -222,39 +226,37 @@ export function MailCandidateReviewDialog({
                     </label>
 
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <label className="body-sm text-[var(--color-text-muted)]">
-                        {t("mailImport.detail.account")}
-                        <select
-                          aria-label={t("mailImport.detail.account")}
-                          value={formState.accountId || ""}
-                          onChange={(event) => update("accountId", event.target.value)}
-                          className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
-                        >
-                          <option value="">{t("mailImport.detail.chooseAccount")}</option>
-                          {jpyAccounts.map((account) => (
-                            <option key={account.id} value={account.id}>
-                              {account.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      <SelectField
+                        size="md"
+                        label={t("mailImport.detail.account")}
+                        labelClassName="body-sm font-medium text-[var(--color-text-muted)] normal-case tracking-normal"
+                        aria-label={t("mailImport.detail.account")}
+                        value={formState.accountId || ""}
+                        onChange={(event) => update("accountId", event.target.value)}
+                      >
+                        <option value="">{t("mailImport.detail.chooseAccount")}</option>
+                        {jpyAccounts.map((account) => (
+                          <option key={account.id} value={account.id}>
+                            {account.name}
+                          </option>
+                        ))}
+                      </SelectField>
 
-                      <label className="body-sm text-[var(--color-text-muted)]">
-                        {t("mailImport.detail.category")}
-                        <select
-                          aria-label={t("mailImport.detail.category")}
-                          value={formState.categoryId || ""}
-                          onChange={(event) => update("categoryId", event.target.value || null)}
-                          className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
-                        >
-                          <option value="">{t("common.none")}</option>
-                          {categories.map((category) => (
-                            <option key={category.id} value={category.id}>
-                              {category.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      <SelectField
+                        size="md"
+                        label={t("mailImport.detail.category")}
+                        labelClassName="body-sm font-medium text-[var(--color-text-muted)] normal-case tracking-normal"
+                        aria-label={t("mailImport.detail.category")}
+                        value={formState.categoryId || ""}
+                        onChange={(event) => update("categoryId", event.target.value || null)}
+                      >
+                        <option value="">{t("common.none")}</option>
+                        {categories.map((category) => (
+                          <option key={category.id} value={category.id}>
+                            {category.name}
+                          </option>
+                        ))}
+                      </SelectField>
                     </div>
 
                     <label className="body-sm block text-[var(--color-text-muted)]">
@@ -266,7 +268,6 @@ export function MailCandidateReviewDialog({
                         className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
                       />
                     </label>
-
                   </div>
 
                   {/* Footer Actions */}

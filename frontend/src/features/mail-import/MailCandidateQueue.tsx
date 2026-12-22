@@ -6,6 +6,7 @@ import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
+import { SelectField } from "../../components/ui/field";
 import { Surface } from "../../components/ui/surface";
 import {
   bulkAction,
@@ -641,9 +642,10 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
           ))}
         </div>
 
-        <label className="body-sm block text-[var(--color-text-muted)]">
-          {t("mailImport.queue.sort")}
-          <select
+        <div className="flex items-center gap-2 body-sm text-[var(--color-text-muted)]">
+          <span>{t("mailImport.queue.sort")}</span>
+          <SelectField
+            size="sm"
             aria-label={t("mailImport.queue.sort")}
             value={sort}
             onChange={(event) => {
@@ -653,12 +655,12 @@ export function MailCandidateQueue({ queueReloadVersion }: { queueReloadVersion?
               setBack([]);
               void load(status, undefined, next, { resetState: true });
             }}
-            className="ml-2 rounded border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1 text-[var(--color-text-strong)]"
+            wrapperClassName="w-auto min-w-[144px]"
           >
             <option value="transactionDate,desc">{t("mailImport.queue.sortNewest")}</option>
             <option value="transactionDate,asc">{t("mailImport.queue.sortOldest")}</option>
-          </select>
-        </label>
+          </SelectField>
+        </div>
 
         {error ? (
           <ErrorState

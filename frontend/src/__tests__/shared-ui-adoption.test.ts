@@ -1,6 +1,19 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+
+function collectTsxFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) {
+      results.push(...collectTsxFiles(full));
+    } else if (full.endsWith(".tsx")) {
+      results.push(full);
+    }
+  }
+  return results;
+}
 
 function source(path: string) {
   return readFileSync(join(process.cwd(), path), "utf8");
@@ -52,5 +65,17 @@ describe("Phase 3 shared UI adoption", () => {
     ];
 
     expect(legacyPaths.filter((path) => existsSync(join(process.cwd(), path)))).toEqual([]);
+  });
+
+  it("enforces SelectField instead of raw <select> elements across features/", () => {
+    const featuresDir = join(process.cwd(), "src/features");
+    const offenders: string[] = [];
+    for (const file of collectTsxFiles(featuresDir)) {
+      const content = readFileSync(file, "utf8");
+      if (/<select\b/.test(content)) {
+        offenders.push(file.replace(process.cwd() + "/", ""));
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 });

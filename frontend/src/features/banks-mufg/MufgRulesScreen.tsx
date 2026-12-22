@@ -13,6 +13,7 @@ import {
   ToggleRight,
 } from "lucide-react";
 import { Surface } from "../../components/ui/surface";
+import { SelectField } from "../../components/ui/field";
 import { Button } from "../../components/ui/button";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { listMufgRules, createMufgRule, updateMufgRule, deleteMufgRule } from "./api";
@@ -82,7 +83,11 @@ export function MufgRulesScreen() {
     },
     [loadData],
   );
-  useSyncExternalStore(subscribeInitLoad, () => null, () => null);
+  useSyncExternalStore(
+    subscribeInitLoad,
+    () => null,
+    () => null,
+  );
 
   const mufgSourceAccounts = useMemo(
     () => accounts.filter((account) => account.providerCode === 101),
@@ -251,7 +256,8 @@ export function MufgRulesScreen() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
                         <span className="font-mono bg-[var(--color-surface-muted)] px-1.5 py-0.5 rounded text-[11px]">
-                          {rule.condition?.field ?? "details"} {rule.condition?.operator ?? "contains"} &ldquo;
+                          {rule.condition?.field ?? "details"} {rule.condition?.operator ?? "contains"}{" "}
+                          &ldquo;
                           {rule.condition?.value ?? ""}&rdquo;
                         </span>
                         <span>➔</span>
@@ -305,31 +311,31 @@ export function MufgRulesScreen() {
                   <label htmlFor="mufg-rule-field" className="font-bold text-[var(--color-text-strong)]">
                     対象フィールド
                   </label>
-                  <select
+                  <SelectField
                     id="mufg-rule-field"
+                    size="sm"
                     value={field}
                     onChange={(e) => setField(e.target.value as any)}
-                    className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
                   >
                     <option value="details">摘要内容 (details)</option>
                     <option value="summary">摘要 (summary)</option>
-                  </select>
+                  </SelectField>
                 </div>
 
                 <div className="space-y-1">
                   <label htmlFor="mufg-rule-operator" className="font-bold text-[var(--color-text-strong)]">
                     判定条件
                   </label>
-                  <select
+                  <SelectField
                     id="mufg-rule-operator"
+                    size="sm"
                     value={operator}
                     onChange={(e) => setOperator(e.target.value as any)}
-                    className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
                   >
                     <option value="contains">を含む (contains)</option>
                     <option value="equals">と完全一致 (equals)</option>
                     <option value="startsWith">で始まる (startsWith)</option>
-                  </select>
+                  </SelectField>
                 </div>
               </div>
 
@@ -352,15 +358,15 @@ export function MufgRulesScreen() {
                 <label htmlFor="mufg-rule-action-kind" className="font-bold text-[var(--color-text-strong)]">
                   アクション種別
                 </label>
-                <select
+                <SelectField
                   id="mufg-rule-action-kind"
+                  size="sm"
                   value={actionKind}
                   onChange={(e) => setActionKind(e.target.value as any)}
-                  className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
                 >
                   <option value="category">カテゴリ自動提案</option>
                   <option value="transfer_target">振替口座の指定</option>
-                </select>
+                </SelectField>
               </div>
 
               {actionKind === "category" ? (
@@ -371,13 +377,13 @@ export function MufgRulesScreen() {
                   >
                     提案カテゴリ
                   </label>
-                  <select
+                  <SelectField
                     id="mufg-rule-suggested-category"
+                    size="sm"
                     aria-label="提案カテゴリ"
                     value={selectedCategoryId}
                     onChange={(e) => setSelectedCategoryId(e.target.value)}
                     required
-                    className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
                   >
                     <option value="" disabled>
                       カテゴリを選択してください
@@ -387,7 +393,7 @@ export function MufgRulesScreen() {
                         {cat.name} ({cat.type === "expense" ? "支出" : "収入"})
                       </option>
                     ))}
-                  </select>
+                  </SelectField>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -398,8 +404,9 @@ export function MufgRulesScreen() {
                     >
                       対象MUFG口座
                     </label>
-                    <select
+                    <SelectField
                       id="mufg-rule-source-account"
+                      size="sm"
                       aria-label="対象MUFG口座"
                       value={selectedSourceAccountId}
                       onChange={(e) => {
@@ -414,7 +421,6 @@ export function MufgRulesScreen() {
                         setSelectedTargetAccountId(firstTarget?.id ?? "");
                       }}
                       required
-                      className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
                     >
                       <option value="" disabled>
                         MUFG口座を選択してください
@@ -424,7 +430,7 @@ export function MufgRulesScreen() {
                           {account.name} ({account.currency})
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
                   </div>
 
                   <div className="space-y-1">
@@ -434,13 +440,13 @@ export function MufgRulesScreen() {
                     >
                       振替先口座
                     </label>
-                    <select
+                    <SelectField
                       id="mufg-rule-suggested-target-account"
+                      size="sm"
                       aria-label="振替先口座"
                       value={selectedTargetAccountId}
                       onChange={(e) => setSelectedTargetAccountId(e.target.value)}
                       required
-                      className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)]"
                     >
                       <option value="" disabled>
                         振替先口座を選択してください
@@ -450,7 +456,7 @@ export function MufgRulesScreen() {
                           {account.name} ({account.currency})
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
                   </div>
                 </div>
               )}

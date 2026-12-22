@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useI18n } from "../../../components/i18n-provider";
+import { SelectField } from "../../../components/ui/field";
 import { useAccounts, type AccountOption } from "../../accounts";
 import { useCategories, type CategoryOption } from "../../categories";
 
@@ -236,12 +237,12 @@ export function TransactionsFilter({
             aria-label={accountLabel}
             className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-xs text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)] placeholder:text-[var(--color-text-muted)]"
           />
-          <select
+          <SelectField
             id="filter-account-select"
+            size="sm"
             aria-label={accountLabel}
             value={accountId}
             onChange={(e) => setAccountId(e.target.value)}
-            className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)]"
           >
             <option value="">{t("filters.all")}</option>
             {displayAccounts.map((opt) => (
@@ -249,7 +250,7 @@ export function TransactionsFilter({
                 {opt.name}
               </option>
             ))}
-          </select>
+          </SelectField>
         </div>
         <div className="flex flex-col gap-1.5 text-sm text-[var(--color-text-base)]">
           <label htmlFor="filter-category-select" className="font-semibold text-[var(--color-text-strong)]">
@@ -264,13 +265,13 @@ export function TransactionsFilter({
             aria-label={categoryLabel}
             className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-xs text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)] placeholder:text-[var(--color-text-muted)] disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]"
           />
-          <select
+          <SelectField
             id="filter-category-select"
+            size="sm"
             aria-label={categoryLabel}
             value={type === "transfer" ? "" : categoryId}
             disabled={type === "transfer"}
             onChange={(e) => setCategoryId(e.target.value)}
-            className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]"
           >
             <option value="">{t("filters.all")}</option>
             {displayCategories.map((opt) => (
@@ -278,7 +279,7 @@ export function TransactionsFilter({
                 {opt.name}
               </option>
             ))}
-          </select>
+          </SelectField>
         </div>
       </div>
 

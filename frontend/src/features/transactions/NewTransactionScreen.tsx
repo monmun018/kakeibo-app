@@ -507,7 +507,7 @@ export function NewTransactionScreen() {
           </form>
         </div>
 
-        <aside className="flex min-h-[520px] flex-col overflow-hidden rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] xl:min-h-[calc(100vh-73px)] xl:rounded-none xl:border-y-0 xl:border-r-0">
+        <aside className="flex min-h-[520px] flex-col overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] xl:min-h-[calc(100vh-57px)] xl:rounded-none xl:border-y-0 xl:border-r-0">
           <div className="border-b border-[var(--color-border-subtle)] px-4 py-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -611,63 +611,54 @@ export function NewTransactionScreen() {
             )}
           </div>
 
-          <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3">
-            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-[var(--color-text-base)]">
-                    {t("transactions.rapid.sessionTitle")}
-                  </p>
-                  <p className="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
-                    {t("transactions.rapid.sessionDescription")}
-                  </p>
-                </div>
-                <span className="rounded-full bg-[var(--color-bg-subtle)] px-2 py-1 text-[11px] font-bold text-[var(--color-text-muted)]">
-                  {savedCount}/{recentCaptures.length}
-                </span>
+          <div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/60 px-4 py-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[var(--color-text-base)]">
+                  {t("transactions.rapid.sessionTitle")}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
+                  {t("transactions.rapid.sessionDescription")}
+                </p>
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                <div>
-                  <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.expense")}</p>
-                  <p className="mt-1 text-[15px] font-bold text-[var(--color-error-700)]">
-                    -
-                    {formatMoney(
-                      summaryExpense,
-                      recentCaptures[0]?.currency || accounts[0]?.currency || "VND",
-                    )}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.income")}</p>
-                  <p className="mt-1 text-[15px] font-bold text-[var(--color-success-700)]">
-                    +
-                    {formatMoney(
-                      summaryIncome,
-                      recentCaptures[0]?.currency || accounts[0]?.currency || "VND",
-                    )}
-                  </p>
-                </div>
+              <span className="rounded-full bg-[var(--color-bg-subtle)] px-2 py-1 text-[11px] font-bold text-[var(--color-text-muted)]">
+                {savedCount}/{recentCaptures.length}
+              </span>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.expense")}</p>
+                <p className="mt-1 text-[15px] font-bold text-[var(--color-error-700)]">
+                  -
+                  {formatMoney(summaryExpense, recentCaptures[0]?.currency || accounts[0]?.currency || "VND")}
+                </p>
               </div>
-              <div className="mt-4 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3 text-xs">
-                <span className="text-[var(--color-text-muted)]">{t("transactions.rapid.sessionNet")}</span>
-                <span
-                  className={`font-bold ${summaryNet >= 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-error-700)]"}`}
-                >
-                  {summaryNet >= 0 ? "+" : "-"}
-                  {formatMoney(
-                    Math.abs(summaryNet),
-                    recentCaptures[0]?.currency || accounts[0]?.currency || "VND",
-                  )}
-                </span>
+              <div>
+                <p className="text-xs text-[var(--color-text-muted)]">{t("calendar.type.income")}</p>
+                <p className="mt-1 text-[15px] font-bold text-[var(--color-success-700)]">
+                  +{formatMoney(summaryIncome, recentCaptures[0]?.currency || accounts[0]?.currency || "VND")}
+                </p>
               </div>
-              <div className="mt-2 flex items-center justify-between text-xs text-[var(--color-text-muted)]">
-                <span>
-                  {t("calendar.type.transfer")}: {summaryTransferCount}
-                </span>
-                <span>
-                  {t("transactions.rapid.state.error")}: {errorCount}
-                </span>
-              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3 text-xs">
+              <span className="text-[var(--color-text-muted)]">{t("transactions.rapid.sessionNet")}</span>
+              <span
+                className={`font-bold ${summaryNet >= 0 ? "text-[var(--color-success-700)]" : "text-[var(--color-error-700)]"}`}
+              >
+                {summaryNet >= 0 ? "+" : "-"}
+                {formatMoney(
+                  Math.abs(summaryNet),
+                  recentCaptures[0]?.currency || accounts[0]?.currency || "VND",
+                )}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center justify-between text-xs text-[var(--color-text-muted)]">
+              <span>
+                {t("calendar.type.transfer")}: {summaryTransferCount}
+              </span>
+              <span>
+                {t("transactions.rapid.state.error")}: {errorCount}
+              </span>
             </div>
           </div>
         </aside>

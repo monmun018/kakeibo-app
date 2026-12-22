@@ -20,9 +20,10 @@ export async function updateProfile(input: UpdateProfileInput): Promise<Profile>
   });
 }
 
-export async function updatePassword(input: UpdatePasswordInput): Promise<void> {
+export async function updatePassword(input: UpdatePasswordInput, grantId?: string): Promise<void> {
   await bffRequest<void>("/users/me/password", {
     method: "POST",
+    headers: reauthHeaders(grantId),
     json: input,
   });
 }
@@ -46,10 +47,13 @@ export async function listBrowserSessions(signal?: AbortSignal): Promise<Browser
 }
 
 export function revokeBrowserSession(deviceId: string, grantId?: string) {
-  return bffRequest<{ revokedCurrentSession: boolean }>(`${sessionsPath}/${encodeURIComponent(deviceId)}/revoke`, {
-    method: "POST",
-    headers: reauthHeaders(grantId),
-  });
+  return bffRequest<{ revokedCurrentSession: boolean }>(
+    `${sessionsPath}/${encodeURIComponent(deviceId)}/revoke`,
+    {
+      method: "POST",
+      headers: reauthHeaders(grantId),
+    },
+  );
 }
 
 export function revokeAllBrowserSessions(grantId?: string) {

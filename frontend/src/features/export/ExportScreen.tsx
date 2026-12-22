@@ -4,6 +4,7 @@ import React, { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, FileText, History, Loader2, RefreshCw } from "lucide-react";
 import { useNotification } from "../../components/notification-provider";
+import { SelectField } from "../../components/ui/field";
 import { useSafeQueryClient } from "../../lib/query-client";
 import { listAccounts } from "../accounts";
 import { listCategories } from "../categories";
@@ -124,9 +125,9 @@ export function ExportScreen() {
 
   const isJobRunning = Boolean(
     activeJob &&
-      activeJob.status !== "COMPLETED" &&
-      activeJob.status !== "FAILED" &&
-      activeJob.status !== "EXPIRED",
+    activeJob.status !== "COMPLETED" &&
+    activeJob.status !== "FAILED" &&
+    activeJob.status !== "EXPIRED",
   );
 
   useQuery(
@@ -169,7 +170,8 @@ export function ExportScreen() {
 
       notification.success("Đã tải xuống file export thành công.");
     } catch (error) {
-      if (!(error instanceof ReauthCancelledError)) notification.error("Không thể tải file export. Vui lòng thử lại.");
+      if (!(error instanceof ReauthCancelledError))
+        notification.error("Không thể tải file export. Vui lòng thử lại.");
     } finally {
       setDownloadingJobId(null);
     }
@@ -194,7 +196,8 @@ export function ExportScreen() {
       notification.info("Đã tạo yêu cầu xuất dữ liệu. Hệ thống đang tạo file...");
       loadHistory();
     } catch (error) {
-      if (!(error instanceof ReauthCancelledError)) notification.error("Không thể tạo yêu cầu xuất dữ liệu. Vui lòng thử lại.");
+      if (!(error instanceof ReauthCancelledError))
+        notification.error("Không thể tạo yêu cầu xuất dữ liệu. Vui lòng thử lại.");
     } finally {
       setSubmitting(false);
     }
@@ -275,16 +278,12 @@ export function ExportScreen() {
 
       {/* Main Export Configuration Card */}
       <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm">
-        <h2 className="text-base font-semibold text-zinc-900">
-          Cấu hình xuất dữ liệu giao dịch
-        </h2>
+        <h2 className="text-base font-semibold text-zinc-900">Cấu hình xuất dữ liệu giao dịch</h2>
 
         <form onSubmit={handleSubmitExport} className="mt-6 space-y-6">
           {/* Format Selector */}
           <div>
-            <label className="block text-sm font-medium text-zinc-700">
-              Định dạng file
-            </label>
+            <label className="block text-sm font-medium text-zinc-700">Định dạng file</label>
             <div className="mt-2 grid grid-cols-2 gap-3 sm:w-80">
               <button
                 type="button"
@@ -316,9 +315,7 @@ export function ExportScreen() {
 
           {/* Date Range & Presets */}
           <div>
-            <label className="block text-sm font-medium text-zinc-700">
-              Khoảng thời gian
-            </label>
+            <label className="block text-sm font-medium text-zinc-700">Khoảng thời gian</label>
             <div className="mt-2 flex flex-wrap gap-2">
               {[
                 { key: "this-month", label: "Tháng này" },
@@ -375,12 +372,13 @@ export function ExportScreen() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {/* Account filter */}
             <div>
-              <label className="block text-sm font-medium text-zinc-700">Tài khoản</label>
-              <select
+              <SelectField
+                size="sm"
+                label="Tài khoản"
+                labelClassName="text-sm font-medium text-[var(--color-text-base)] normal-case tracking-normal"
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
                 disabled={loadingRefs}
-                className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
               >
                 <option value="">Tất cả tài khoản</option>
                 {accounts.map((acc) => (
@@ -388,17 +386,18 @@ export function ExportScreen() {
                     {acc.name} ({acc.currency})
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </div>
 
             {/* Category filter */}
             <div>
-              <label className="block text-sm font-medium text-zinc-700">Danh mục</label>
-              <select
+              <SelectField
+                size="sm"
+                label="Danh mục"
+                labelClassName="text-sm font-medium text-[var(--color-text-base)] normal-case tracking-normal"
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
                 disabled={loadingRefs}
-                className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
               >
                 <option value="">Tất cả danh mục</option>
                 {categories.map((cat) => (
@@ -406,24 +405,23 @@ export function ExportScreen() {
                     {cat.name} ({cat.type === "expense" ? "Chi tiêu" : "Thu nhập"})
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </div>
 
             {/* Transaction Type filter */}
             <div>
-              <label className="block text-sm font-medium text-zinc-700">
-                Loại giao dịch
-              </label>
-              <select
+              <SelectField
+                size="sm"
+                label="Loại giao dịch"
+                labelClassName="text-sm font-medium text-[var(--color-text-base)] normal-case tracking-normal"
                 value={type}
                 onChange={(e) => setType(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
               >
                 <option value="">Tất cả loại giao dịch</option>
                 <option value="expense">Chi tiêu (Expense)</option>
                 <option value="income">Thu nhập (Income)</option>
                 <option value="transfer">Chuyển khoản (Transfer)</option>
-              </select>
+              </SelectField>
             </div>
           </div>
 
@@ -479,9 +477,7 @@ export function ExportScreen() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <History className="h-5 w-5 text-zinc-400" />
-            <h2 className="text-base font-semibold text-zinc-900">
-              Lịch sử các lần xuất gần đây
-            </h2>
+            <h2 className="text-base font-semibold text-zinc-900">Lịch sử các lần xuất gần đây</h2>
           </div>
 
           <button

@@ -42,7 +42,7 @@ describe("SettingsPage BFF transport errors", () => {
 
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(view.queryByText(/raw settings read exploded/i)).not.toBeInTheDocument();
-    expect(view.getByRole("button", { name: /base currency|tiền tệ cơ sở/i })).toBeInTheDocument();
+    expect(view.getByRole("combobox", { name: /base currency|tiền tệ cơ sở/i })).toBeInTheDocument();
   });
 
   it("localizes a rejected settings currency mutation without exposing raw TypeError text", async () => {
@@ -62,8 +62,8 @@ describe("SettingsPage BFF transport errors", () => {
     );
 
     const view = renderSettingsPage();
-    await user.click(view.getByRole("button", { name: /base currency|tiền tệ cơ sở/i }));
-    await user.click(await view.findByRole("button", { name: "USD" }));
+    const currencySelect = view.getByRole("combobox", { name: /base currency|tiền tệ cơ sở/i });
+    await user.selectOptions(currencySelect, "USD");
 
     await waitFor(() =>
       expect(notificationError).toHaveBeenCalledWith(expect.stringMatching(/cannot connect to the system/i)),

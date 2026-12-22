@@ -598,3 +598,67 @@ pre {
     transform: scaleX(0);
   }
 }
+
+/* Progressive branded select picker (Chrome 135+, Edge 135+, Safari 27+).
+   Falls back gracefully to the styled trigger + native OS picker elsewhere. */
+@supports (appearance: base-select) {
+  .kakeibo-select,
+  .kakeibo-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .kakeibo-select {
+    display: flex;
+    align-items: center;
+  }
+
+  .kakeibo-select::picker-icon {
+    display: none;
+  }
+
+  .kakeibo-select::picker(select) {
+    border-radius: 14px;
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-default);
+    box-shadow: var(--shadow-raised);
+    padding: 4px;
+    margin-block: 4px;
+    min-inline-size: anchor-size(width);
+    max-block-size: min(320px, 60vh);
+    overflow-y: auto;
+  }
+
+  .kakeibo-select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-text-base);
+    cursor: pointer;
+    transition:
+      background-color 120ms ease-out,
+      color 120ms ease-out;
+  }
+
+  .kakeibo-select option:hover,
+  .kakeibo-select option:focus-visible {
+    background: var(--color-surface-muted);
+    color: var(--color-text-strong);
+    outline: none;
+  }
+
+  .kakeibo-select option:checked {
+    background: var(--color-primary-50);
+    color: var(--color-primary-900);
+    font-weight: 600;
+  }
+
+  .kakeibo-select option::checkmark {
+    color: var(--color-primary-700);
+    margin-inline-start: auto;
+    order: 2;
+  }
+}

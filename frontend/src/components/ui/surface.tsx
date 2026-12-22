@@ -13,7 +13,7 @@ type SurfaceProps<T extends ElementType> = {
 
 const variantClasses: Record<SurfaceVariant, string> = {
   default:
-    "border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-[var(--shadow-card)]",
+    "border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]",
   muted: "border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] shadow-none",
   raised:
     "border-[var(--color-border-default)] bg-[var(--color-surface-raised)] shadow-[var(--shadow-raised)]",

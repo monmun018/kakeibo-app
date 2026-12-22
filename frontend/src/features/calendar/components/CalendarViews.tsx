@@ -2,6 +2,8 @@
 
 import { Button } from "../../../components/button";
 import { useI18n } from "../../../components/i18n-provider";
+import { SelectField } from "../../../components/ui/field";
+import { SegmentedTabs } from "../../../components/ui/segmented-tabs";
 import { toDateKey } from "../../../lib/date-utils";
 import type { Account } from "../../accounts";
 import type { Category } from "../../categories";
@@ -49,29 +51,24 @@ export function CalendarFilterBar({
   const { t } = useI18n();
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-3 shadow-[var(--shadow-soft)]">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-2.5 shadow-[var(--shadow-soft)]">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-[10px] bg-[var(--color-bg-subtle)] p-0.5">
-          {(["month", "week", "day"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => onViewModeChange(mode)}
-              className={`rounded-[8px] px-2.5 py-1 text-xs font-semibold transition ${
-                viewMode === mode
-                  ? "bg-white text-[var(--color-text-strong)] shadow-xs"
-                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text-strong)]"
-              }`}
-            >
-              {t(`calendar.view.${mode}`)}
-            </button>
-          ))}
-        </div>
+        <SegmentedTabs
+          size="sm"
+          value={viewMode}
+          onChange={onViewModeChange}
+          options={(["month", "week", "day"] as const).map((mode) => ({
+            value: mode,
+            label: t(`calendar.view.${mode}`),
+          }))}
+        />
 
-        <select
+        <SelectField
+          size="sm"
+          aria-label={t("calendar.filters.allAccounts")}
           value={accountId}
           onChange={(e) => onAccountIdChange(e.target.value)}
-          className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+          wrapperClassName="w-auto min-w-[144px]"
         >
           <option value="">{t("calendar.filters.allAccounts")}</option>
           {accounts.map((acct) => (
@@ -79,24 +76,28 @@ export function CalendarFilterBar({
               {acct.name}
             </option>
           ))}
-        </select>
+        </SelectField>
 
-        <select
+        <SelectField
+          size="sm"
+          aria-label={t("calendar.filters.allTypes")}
           value={type}
           onChange={(e) => onTypeChange(e.target.value as CalendarTypeFilter)}
-          className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+          wrapperClassName="w-auto min-w-[132px]"
         >
           <option value="">{t("calendar.filters.allTypes")}</option>
           <option value="expense">{t("calendar.type.expense")}</option>
           <option value="income">{t("calendar.type.income")}</option>
           <option value="transfer">{t("calendar.type.transfer")}</option>
-        </select>
+        </SelectField>
 
-        <select
+        <SelectField
+          size="sm"
+          aria-label={t("calendar.filters.allCategories")}
           value={categoryId}
           onChange={(e) => onCategoryIdChange(e.target.value)}
           disabled={type === "transfer"}
-          className="h-9 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[13px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)] disabled:opacity-50"
+          wrapperClassName="w-auto min-w-[144px]"
         >
           <option value="">{t("calendar.filters.allCategories")}</option>
           {categoryOptions.map((cat) => (
@@ -104,7 +105,7 @@ export function CalendarFilterBar({
               {cat.name}
             </option>
           ))}
-        </select>
+        </SelectField>
 
         {(accountId || type || categoryId) && (
           <Button type="button" variant="ghost" size="sm" onClick={onClearFilters}>

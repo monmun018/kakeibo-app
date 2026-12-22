@@ -3,6 +3,8 @@ import { create } from "zustand";
 
 export type HeaderSlotConfig = {
   title?: ReactNode;
+  leading?: ReactNode;
+  centeredTitle?: boolean;
   controls?: ReactNode;
   actions?: ReactNode;
   stackControlsOnMobile?: boolean;
@@ -17,6 +19,8 @@ export type HeaderStore = HeaderSlotConfig & {
 
 export const useHeaderStore = create<HeaderStore>((set) => ({
   title: null,
+  leading: null,
+  centeredTitle: false,
   controls: null,
   actions: null,
   stackControlsOnMobile: false,
@@ -25,6 +29,8 @@ export const useHeaderStore = create<HeaderStore>((set) => ({
   setHeader: (config) =>
     set({
       title: config.title ?? null,
+      leading: config.leading ?? null,
+      centeredTitle: config.centeredTitle ?? false,
       controls: config.controls ?? null,
       actions: config.actions ?? null,
       stackControlsOnMobile: config.stackControlsOnMobile ?? false,
@@ -39,6 +45,8 @@ export const useHeaderStore = create<HeaderStore>((set) => ({
       }
       return {
         title: null,
+        leading: null,
+        centeredTitle: false,
         controls: null,
         actions: null,
         stackControlsOnMobile: false,

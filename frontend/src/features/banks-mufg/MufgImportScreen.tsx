@@ -16,6 +16,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { Surface } from "../../components/ui/surface";
+import { SelectField } from "../../components/ui/field";
 import { Button } from "../../components/ui/button";
 import { useIsPhone } from "../../hooks/use-is-phone";
 import { usePageHeader } from "../../hooks/use-page-header";
@@ -490,18 +491,18 @@ export function MufgImportScreen() {
                 >
                   取込先 MUFG 口座
                 </label>
-                <select
+                <SelectField
                   id="mufg-account-select"
+                  size="md"
                   value={selectedAccountId}
                   onChange={(e) => setSelectedAccountId(e.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-base sm:text-sm text-[var(--color-text-strong)]"
                 >
                   {setup?.eligibleAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
                       {acc.name} ({acc.currency})
                     </option>
                   ))}
-                </select>
+                </SelectField>
               </div>
 
               <div className="space-y-1.5">
@@ -511,15 +512,15 @@ export function MufgImportScreen() {
                 >
                   重複明細の処理
                 </label>
-                <select
+                <SelectField
                   id="mufg-dedupe-strategy"
+                  size="md"
                   value={dedupeStrategy}
                   onChange={(e) => setDedupeStrategy(e.target.value as "SKIP" | "ABORT")}
-                  className="min-h-11 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-base sm:text-sm text-[var(--color-text-strong)]"
                 >
                   <option value="SKIP">重複をスキップして続行</option>
                   <option value="ABORT">重複があれば全体を中止</option>
-                </select>
+                </SelectField>
               </div>
 
               <Button

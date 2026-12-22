@@ -4,6 +4,7 @@ import { Dialog, Transition } from "@headlessui/react";
 import { Dispatch, Fragment, FormEvent, SetStateAction } from "react";
 import { Trash2, X } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
+import { SelectField } from "../../../components/ui/field";
 import { formatMoney, getMoneyFractionDigits } from "../../../lib/money-format";
 import type { AccountOption } from "../../accounts";
 import type { CategoryOption } from "../../categories";
@@ -330,108 +331,94 @@ export function TransactionsFormDialog({
                 </Dialog.Description>
 
                 <form className="mt-4 grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
-                  <label className="flex flex-col gap-2">
-                    <span className="text-sm font-semibold text-[var(--color-text-strong)]">
-                      {t("transactions.type") || t("transactions.modal.type")}
-                    </span>
-                    <select
-                      value={form.type}
-                      onChange={(e) => {
-                        const nextType = e.target.value as TransactionType;
-                        const firstMatch = categories.find((c) =>
-                          nextType === "income" ? c.type === "income" : c.type === "expense",
-                        );
-                        setForm((f) => ({
-                          ...f,
-                          type: nextType,
-                          categoryId: nextType === "transfer" ? "" : firstMatch?.id || "",
-                        }));
-                      }}
-                      className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
-                    >
-                      {typeOptions.map((tOpt) => (
-                        <option key={tOpt} value={tOpt}>
-                          {tOpt}
+                  <SelectField
+                    size="md"
+                    label={t("transactions.type") || t("transactions.modal.type")}
+                    labelClassName="text-sm font-semibold text-[var(--color-text-strong)] normal-case tracking-normal"
+                    value={form.type}
+                    onChange={(e) => {
+                      const nextType = e.target.value as TransactionType;
+                      const firstMatch = categories.find((c) =>
+                        nextType === "income" ? c.type === "income" : c.type === "expense",
+                      );
+                      setForm((f) => ({
+                        ...f,
+                        type: nextType,
+                        categoryId: nextType === "transfer" ? "" : firstMatch?.id || "",
+                      }));
+                    }}
+                  >
+                    {typeOptions.map((tOpt) => (
+                      <option key={tOpt} value={tOpt}>
+                        {tOpt}
+                      </option>
+                    ))}
+                  </SelectField>
+
+                  <SelectField
+                    size="md"
+                    label={t("transactions.account") || t("transactions.modal.account")}
+                    labelClassName="text-sm font-semibold text-[var(--color-text-strong)] normal-case tracking-normal"
+                    value={form.accountId}
+                    onChange={(e) => {
+                      const nextAccountId = e.target.value;
+                      setForm((f) => ({
+                        ...f,
+                        accountId: nextAccountId,
+                        currency: accountCurrency(nextAccountId) || "",
+                        toAccountId: f.toAccountId === nextAccountId ? "" : f.toAccountId,
+                      }));
+                    }}
+                    required
+                  >
+                    <option value="">Select account</option>
+                    {accounts
+                      .filter((a) => !a.archivedAt || a.id === form.accountId)
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
                         </option>
                       ))}
-                    </select>
-                  </label>
+                  </SelectField>
 
-                  <label className="flex flex-col gap-2">
-                    <span className="text-sm font-semibold text-[var(--color-text-strong)]">
-                      {t("transactions.account") || t("transactions.modal.account")}
-                    </span>
-                    <select
-                      value={form.accountId}
-                      onChange={(e) => {
-                        const nextAccountId = e.target.value;
-                        setForm((f) => ({
-                          ...f,
-                          accountId: nextAccountId,
-                          currency: accountCurrency(nextAccountId) || "",
-                          toAccountId: f.toAccountId === nextAccountId ? "" : f.toAccountId,
-                        }));
-                      }}
-                      className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
-                      required
+                  {form.type === "transfer" && (
+                    <SelectField
+                      size="md"
+                      label={t("transactions.toAccount") || t("transactions.modal.toAccount")}
+                      labelClassName="text-sm font-semibold text-[var(--color-text-strong)] normal-case tracking-normal"
+                      value={form.toAccountId}
+                      onChange={(e) => setForm((f) => ({ ...f, toAccountId: e.target.value }))}
                     >
-                      <option value="">Select account</option>
+                      <option value="">{t("transactions.modal.toAccountPlaceholder")}</option>
                       {accounts
-                        .filter((a) => !a.archivedAt || a.id === form.accountId)
+                        .filter(
+                          (a) => a.id !== form.accountId && (!a.archivedAt || a.id === form.toAccountId),
+                        )
                         .map((a) => (
                           <option key={a.id} value={a.id}>
                             {a.name}
                           </option>
                         ))}
-                    </select>
-                  </label>
-
-                  {form.type === "transfer" && (
-                    <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">
-                        {t("transactions.toAccount") || t("transactions.modal.toAccount")}
-                      </span>
-                      <select
-                        value={form.toAccountId}
-                        onChange={(e) => setForm((f) => ({ ...f, toAccountId: e.target.value }))}
-                        className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
-                      >
-                        <option value="">{t("transactions.modal.toAccountPlaceholder")}</option>
-                        {accounts
-                          .filter(
-                            (a) => a.id !== form.accountId && (!a.archivedAt || a.id === form.toAccountId),
-                          )
-                          .map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
+                    </SelectField>
                   )}
 
                   {form.type !== "transfer" && (
-                    <label className="flex flex-col gap-2">
-                      <span className="text-sm font-semibold text-[var(--color-text-strong)]">
-                        {t("transactions.category") || t("transactions.modal.category")}
-                      </span>
-                      <select
-                        value={form.categoryId}
-                        onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
-                        className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[var(--color-text-strong)] shadow-sm outline-none focus:border-[var(--color-primary-400)] focus:ring-2 focus:ring-[var(--focus-ring)]"
-                      >
-                        <option value="">{t("transactions.modal.categoryPlaceholder")}</option>
-                        {categories
-                          .filter((c) =>
-                            form.type === "income" ? c.type === "income" : c.type === "expense",
-                          )
-                          .map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
+                    <SelectField
+                      size="md"
+                      label={t("transactions.category") || t("transactions.modal.category")}
+                      labelClassName="text-sm font-semibold text-[var(--color-text-strong)] normal-case tracking-normal"
+                      value={form.categoryId}
+                      onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
+                    >
+                      <option value="">{t("transactions.modal.categoryPlaceholder")}</option>
+                      {categories
+                        .filter((c) => (form.type === "income" ? c.type === "income" : c.type === "expense"))
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                    </SelectField>
                   )}
 
                   <label className="flex flex-col gap-2">
