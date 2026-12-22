@@ -136,8 +136,14 @@ Màn hình consumer `MUST NOT` vay mượn ngôn ngữ operational nếu nhiệm
 
 ### 10. Radius và shadow phải có vai trò
 
-- Radius và shadow không phải decoration mặc định.
-- Block chính có thể dùng radius lớn hơn; block phụ dùng radius vừa; row/list dùng radius nhỏ hoặc không dùng card.
+- Radius và shadow tuân theo thang **Kakeibo Calm + Soft-Rounded Brand** để giữ sự yên tĩnh nhưng vẫn rõ bản sắc thương hiệu:
+  - `8px`: mục sub-nav cấp 2 (menu con bên trong `/settings`) và item bên trong popover/menu.
+  - `12px`: control gọn trên toolbar/filter (`Button`, `SelectField size="sm"`, `SegmentedTabs`, `MonthNavigator`, `TextField size="sm"` — đồng nhất chiều cao `36px`).
+  - `14px`: pill điều hướng chính thương hiệu ở sidebar (nền xanh mint dịu + viền mint mảnh + inset highlight) và form field chính (`TextField`, `SelectField size="md"`, `TextareaField` — chiều cao `44px`).
+  - `18px`: card/panel chính và dialog.
+- Điều hướng chuẩn 2 nền tảng:
+  - **Desktop**: bố cục 2 vùng (sidebar trắng sạch ngăn cách bằng hairline `--color-border-subtle` + canvas trắng + top header `56px`).
+  - **Mobile**: pattern iOS Master-Detail cho các màn hình phân tầng như `/settings` (màn hình con gộp nút Back tròn + tiêu đề căn giữa vào `ShellHeader`).
 - Phần tử đã có border và surface riêng thường không cần shadow mạnh.
 
 ### 11. Hierarchy hành động
