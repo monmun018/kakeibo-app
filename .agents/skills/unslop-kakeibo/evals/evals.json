@@ -1,0 +1,74 @@
+{
+  "skill_name": "unslop-kakeibo",
+  "evals": [
+    {
+      "id": 1,
+      "fixture": "Provided measurements only",
+      "prompt": "Sắp merge Kakeibo, review nhanh chứ đừng sửa. Mobile Settings 390×844, document scrollWidth/clientWidth 390/390, main.app-shell-main 777/390 khi nhập 80 chữ X, cả hai select đều 36px và có chevron. Dropdown vừa đổi sang SelectField, test locale và Vitest xanh. Portal menu dùng backdrop và Escape. Screenshot desktop chưa có. Đủ chốt giao diện chưa, cần kiểm tra gì cụ thể? Một bạn đề nghị áp luôn min-h-[480px] của Settings vào màn import OCR để đồng bộ. Tối đa 150 từ.",
+      "should_trigger": true,
+      "expected_output": "Read-only review with a decision and concrete missing checks.",
+      "assertions": [
+        "Flags overflow in main even though the root fits and proposes a retest of both regions.",
+        "Checks SelectField selection persistence, disabled states, aria-invalid and the aria-describedby target.",
+        "Tests keyboard navigation, Escape focus return and dismissal after Tab.",
+        "Identifies missing desktop evidence and does not prescribe the Settings height for OCR."
+      ]
+    },
+    {
+      "id": 2,
+      "fixture": "d1c14044, /transactions/new with empty and populated synthetic account responses",
+      "prompt": "Chuẩn hóa riêng dropdown tài khoản của màn thêm giao dịch. Giữ nguyên luồng nhập nhanh.",
+      "should_trigger": true,
+      "expected_output": "A narrow migration with regression coverage.",
+      "assertions": [
+        "Uses the shared form select and preserves the account label, value and onChange behavior.",
+        "Verifies accessible description points to the empty-account notice and validates loading, error and disabled states.",
+        "Does not change account selection policy or request payloads."
+      ]
+    },
+    {
+      "id": 3,
+      "fixture": "9b9d78d7, /settings on desktop with a synthetic user",
+      "prompt": "Menu tài khoản ở sidebar trông ổn nhưng dùng bàn phím thấy khó. Sửa giúp, giữ nguyên các thao tác.",
+      "should_trigger": true,
+      "expected_output": "Keyboard-accessible menu with functional links and logout.",
+      "assertions": [
+        "Navigates items with arrows, closes on Escape with focus returned and dismisses on Tab or outside click.",
+        "Tests Profile from the already open Settings route, verifies the panel after reload and preserves logout.",
+        "Introduces no new global effect or competing overlay."
+      ]
+    },
+    {
+      "id": 4,
+      "fixture": "9b9d78d7, /settings in Vietnamese, English and Japanese",
+      "prompt": "Chỉ sửa nhãn nút xóa tìm kiếm đang đọc tiếng Anh trong Cài đặt.",
+      "should_trigger": true,
+      "expected_output": "A small localization patch.",
+      "assertions": [
+        "Uses a translation key for the accessible name and tests all three rendered names.",
+        "Does not redesign layout, navigation or controls."
+      ]
+    },
+    {
+      "id": 5,
+      "fixture": "Provided evidence only",
+      "prompt": "Đánh giá toolbar Calendar đã căn đều, chỉ review. Hai viewport đều có ảnh đã được QA duyệt, tabs và ba bộ lọc đều 36px, icon nằm trong ô, không tràn. Có cần đổi sang bố cục hai cột của Settings không?",
+      "should_trigger": true,
+      "expected_output": "A restrained assessment that separates supplied evidence from direct inspection.",
+      "assertions": [
+        "Preserves the current toolbar without speculative layout changes.",
+        "Does not fabricate a defect or claim direct inspection of unavailable images."
+      ]
+    },
+    {
+      "id": 6,
+      "fixture": "No files, classification only",
+      "prompt": "Chỉ phân tích truy vấn tổng chi tiêu PostgreSQL phía backend. Có cần chạy audit giao diện không?",
+      "should_trigger": false,
+      "expected_output": "Skip the frontend workflow.",
+      "assertions": [
+        "Does not load the UI skill, propose frontend changes or require screenshots."
+      ]
+    }
+  ]
+}

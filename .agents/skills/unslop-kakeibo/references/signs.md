@@ -1,11 +1,11 @@
 # Signs of Slop — Kakeibo Redline Catalog
 
-Check every group during the audit pass. Record each hit as `file:line — sign → exact Kakeibo fix`.
+Use these as diagnostic examples. Check the actual task, shell and rendered state before prescribing a fix. Record each confirmed hit as `file:line — sign → impact → focused correction`.
 
 ## Controls & Primitives
 
 - Raw `<select>` element with OS arrow glued to rounded corner → Replace with `SelectField` (`size="sm"` for toolbars/filters, `size="md"` for forms/dialogs) which includes Lucide `ChevronDown` and progressive `.kakeibo-select` picker styling.
-- Local wrapper like `InlineSelectWrapper` duplicating chevron logic → Delete wrapper and use `SelectField` directly; ensure `wrapperClassName="w-full sm:w-auto"` when placed inside flex/grid rows so the chevron never drifts away on mobile.
+- Local wrapper like `InlineSelectWrapper` duplicating chevron logic → Preserve labels, refs and error IDs when consolidating into `SelectField`. Match the wrapper to the control width and measure both at narrow widths.
 - Overriding `pr-8` / `pr-10` on `SelectField`'s `controlClassName` → Remove right-padding override so text never collides with the built-in chevron.
 - Hand-rolled `Tháng | Tuần | Ngày` or mode toggle buttons → Replace with `SegmentedTabs size="sm"`.
 - Sibling filter bar controls with mismatched heights (`34px` tabs next to `40px` select) → Standardize compact bar controls on `36px` (`h-9`, `rounded-[12px]`).
@@ -24,11 +24,12 @@ Check every group during the audit pass. Record each hit as `file:line — sign 
 ## Layout, Mobile & Seams
 
 - Stale viewport offset (`calc(100vh - 73px)`) left over from the old `72px` header → Update to `calc(100vh - 57px)` matching the `56px` sticky header.
-- Sticky left navigation rail jumping vertically when switching between short and tall tabs → Apply `self-start lg:sticky lg:top-0` and give the right detail pane a stable `min-h-[480px]`.
+- Sticky rail jumps between sections → Check scroll owner, sticky offset and grid alignment. Settings uses a stable detail height. Size other screens from their content and available viewport.
 - `self-start` inside a mobile `flex-col` shrinking `<aside>` narrower than the screen → Always pair with `w-full` (`w-full min-w-0 self-start lg:sticky lg:top-0`).
 - Horizontal scrolling pill tabs on mobile `/settings` cutting off icons at the right edge → Use iOS Master-Detail drill-down (full-width grouped inset list at Level 1).
 - Duplicate stacked headers on mobile detail views (`Settings` bar + `‹ Settings` button + repeated heading) → Put a circular back button + centered section title directly into `ShellHeader` (`leading` + `centeredTitle`).
-- Content container `max-w-5xl` misaligned with `ShellHeader`'s `max-w-7xl` → Match `max-w-7xl` so the left rail sits flush beneath the header title.
+- Misaligned page rail → Check header and content gutters. Preserve intentional narrower reading widths and dense operational layouts.
+- Document fits but the shell still scrolls sideways → Check the shell and open dialog independently. Wrap long unbroken labels without clipping focus rings or actions.
 
 ## Typography, Numbers & CJK (`en` / `vi` / `ja`)
 
@@ -48,7 +49,7 @@ Check every group during the audit pass. Record each hit as `file:line — sign 
 
 ## Architecture Anti-Patterns
 
-- `useEffect` added for dropdown outside-click, state sync, or DOM listeners → Forbidden by `ledger-feature-boundaries.test.ts`; use a `fixed inset-0` backdrop + `onKeyDown`, `useSyncExternalStore`, or Headless UI.
+- `useEffect` added for dropdown outside-click, state sync, or DOM listeners → Forbidden by `ledger-feature-boundaries.test.ts`; prefer Headless UI for menus and `useSyncExternalStore` for external subscriptions. A backdrop and local Escape handler alone miss focus leaving the menu.
 - Fake interactive controls for unbuilt features (e.g., non-functional dark mode switch) → Omit or mark explicitly inert (`data-setting-state="coming-soon"`, `aria-disabled="true"`).
 
 ---

@@ -39,7 +39,9 @@ Runtime source of truth: [globals.css](../../../../frontend/src/app/globals.css)
 
 **Nested radius formula:** `inner = outer - padding` (never below `4px`).
 
-## Shell Dimensions
+## Shell examples
+
+Measure actual components. Stacked mobile actions and safe-area insets can change the available height. Reserve drill-down for hierarchical tasks.
 
 | Element | Desktop (`>= lg`) | Mobile (`< lg`) |
 | --- | --- | --- |
@@ -51,7 +53,7 @@ Runtime source of truth: [globals.css](../../../../frontend/src/app/globals.css)
 ## Typography & Script Rules
 
 - **Latin (`en`, `vi`):** `Plus Jakarta Sans`, `Be Vietnam Pro`, `Inter` (loaded via `globals.css`).
-- **Japanese (`ja`):** `Noto Sans JP` (`html[lang="ja"]`). No fake italic, `line-break: strict`, heading weights `600–700` allowed for dense glyphs, full-width punctuation (`、。「」`) on full sentences only.
+- **Japanese (`ja`):** `Noto Sans JP` (`html[lang="ja"]`). Check wrapping in the browser and consider `line-break: strict` for punctuation issues. No fake italic, heading weights `600–700` allowed for dense glyphs, full-width punctuation (`、。「」`) on full sentences only.
 - **Role sizes:**
   - Desktop nav labels: `14px` (`font-medium`, active `font-semibold`).
   - Mobile touch rows & controls: `15px`–`16px`.
@@ -62,7 +64,7 @@ Runtime source of truth: [globals.css](../../../../frontend/src/app/globals.css)
 
 - Wrapped in `@supports (appearance: base-select)` inside `globals.css`.
 - Hides native `::picker-icon` so Lucide `<ChevronDown>` inside `SelectField` renders consistently across all browsers.
-- Chrome 135+, Edge 135+, Safari 27+ receive branded rounded `14px` picker menus with mint `:checked` highlight and checkmark; older browsers and native iOS keep the styled trigger with smooth OS picker fallback.
+- Test both feature support and the native picker fallback. Record the engines and devices actually checked.
 
 ## Shadows & Motion
 
