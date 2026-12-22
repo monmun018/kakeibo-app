@@ -1,6 +1,6 @@
 ---
 name: unslop-kakeibo
-description: Use when auditing, polishing, or redesigning Kakeibo frontend screens or components that look generic, AI-generated, or visually inconsistent — such as raw native dropdowns, mismatched control heights or radii, nested cards, heavy shadows, legacy blue colors, uneven spacing, mixed locales, or mobile layout overflow.
+description: Use when auditing, polishing, or redesigning Kakeibo frontend screens or components that look generic, AI-generated, or visually inconsistent — such as raw native dropdowns, mismatched control heights or radii, nested cards, heavy shadows, legacy blue colors, uneven spacing, mixed locales, Japanese typography issues, unclear financial hierarchy, ambiguous review states, or mobile layout overflow.
 license: CC-BY-4.0
 ---
 
@@ -16,6 +16,13 @@ Preserve the task, data and interactions while improving Kakeibo UI. Use the sma
 2. Read the target code, [UI policy](../../../docs/40_standards/frontend/ui-ux-language-policy.md), [shared UI and i18n](../../../docs/40_standards/frontend/shared-ui-and-i18n-policy.md) and [frontend architecture](../../../knowledge/architecture/frontend-and-bff.md). Check [runtime CSS](../../../frontend/src/app/globals.css) and component implementations before using [design tokens](references/tokens.md). Repository policy wins over examples.
 3. Inspect the rendered route before editing, using synthetic data at 1440×900 and 390×844. Open the screenshots. Record the route, state, locale and measurements. If a preview or viewport is unavailable, report the specific gap and continue source review. Never infer rendered success from JSX.
 4. Compare against [signs](references/signs.md). Report reproducible issues with file and line when available, impact and a focused correction. A cohesive screen can have zero findings. Run only relevant passes for isolated issues, all seven for widespread inconsistencies.
+
+## Pick the relevant guidance
+
+- For visual reviews and redesigns, use [design direction](references/design-direction.md) to name the financial question, the reading order and one useful product detail. A narrow fix should preserve an effective layout.
+- For hierarchy, money or import states, use [screen patterns](references/screen-patterns.md). Distinguish consumer browsing from operational review. Check that financial meaning and confirmation rules survive the change.
+- For Japanese text, use [Japanese typography](references/japanese-typography.md) before choosing weights or changing wrapping. Verify the font used for the affected glyphs.
+- For a description-only review, work from the supplied evidence and identify what remains unverified. Skip implementation and browser work when the request excludes them.
 
 ## Seven passes
 
@@ -35,6 +42,7 @@ For each affected row, give observed results or mark the check unverified. Inclu
 | --- | --- |
 | Responsive layout | Measure **both document and the actual scroll owner** (usually main[data-testid="app-shell"]). Paste an 80-character unbroken query, test long localized data and inspect clipping. Each non-horizontal region must satisfy `scrollWidth <= clientWidth + 1`. Exclude deliberate inner horizontal scrollers from that rule. |
 | Select migration | Confirm the expected count before measuring. Check absolute height and sibling difference ≤2px, .kakeibo-select and all four chevron edges. Exercise keyboard selection and verify the saved value. In loading, empty and invalid states verify disabled, aria-invalid and that aria-describedby references the visible notice or error. |
+| Review rows | Move the pointer on and off a focused, selected row with an AI suggestion. Check that keyboard focus, selection and the suggestion remain distinguishable. Distinguish a suggestion from confirmation. Verify row errors and the affected count after filtering. |
 | Menu | Open with Enter, navigate with arrows, Escape back to trigger, reopen and Tab out. Confirm dismissal on Tab and outside click, no lingering overlay and working actions. Prefer Headless UI. |
 | Navigation | Open the same route with a changed query, reload the deep link, check content, URL and hydration errors. Test Back, reset sensitive drafts and compare sticky rail position across long and short sections. |
 

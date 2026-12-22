@@ -52,13 +52,13 @@ Measure actual components. Stacked mobile actions and safe-area insets can chang
 
 ## Typography & Script Rules
 
-- **Latin (`en`, `vi`):** `Plus Jakarta Sans`, `Be Vietnam Pro`, `Inter` (loaded via `globals.css`).
-- **Japanese (`ja`):** `Noto Sans JP` (`html[lang="ja"]`). Check wrapping in the browser and consider `line-break: strict` for punctuation issues. No fake italic, heading weights `600–700` allowed for dense glyphs, full-width punctuation (`、。「」`) on full sentences only.
+- **Latin (`en`, `vi`):** [layout.tsx](../../../../frontend/src/app/layout.tsx) loads Plus Jakarta Sans. The locale stacks in `globals.css` also name fallback families. Check rendered glyphs before assuming a fallback is installed.
+- **Japanese (`ja`):** See [Japanese typography](japanese-typography.md) for configured weights, glyph verification, punctuation and wrapping.
 - **Role sizes:**
   - Desktop nav labels: `14px` (`font-medium`, active `font-semibold`).
   - Mobile touch rows & controls: `15px`–`16px`.
   - Section headings: `18px+`.
-  - Financial figures: `tabular-nums` + `formatMoney(value, currency)` in one consistent format per screen.
+  - Financial figures: `tabular-nums` + `formatMoney(value, currency, { locale })` in one consistent format per screen.
 
 ## Progressive Branded Select (`.kakeibo-select`)
 

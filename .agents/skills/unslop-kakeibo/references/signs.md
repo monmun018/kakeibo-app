@@ -38,7 +38,7 @@ Use these as diagnostic examples. Check the actual task, shell and rendered stat
 - Mixed currency/number formatting or jumping column widths → Use `formatMoney` with `tabular-nums`.
 - Uppercase wide-tracked labels plastered over every heading → Use sentence case; reserve uppercase subtle headers only for compact form labels or iOS group eyebrows.
 - Italic Japanese text (browsers synthesize slanted glyphs) → Remove italic; differentiate with weight or text role color.
-- Unbalanced CJK line wraps or misplaced punctuation → Keep `line-break: strict` for `ja`, full-width punctuation (`、。「」`) only inside full sentences (no trailing period on labels/buttons).
+- Unbalanced Japanese line wraps or misplaced punctuation → Inspect the rendered glyphs and compare breaks at the failing width using [Japanese typography](japanese-typography.md).
 
 ## Icons, Copy & Motion
 
