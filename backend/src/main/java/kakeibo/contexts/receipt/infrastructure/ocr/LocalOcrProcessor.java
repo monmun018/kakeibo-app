@@ -6,12 +6,17 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import kakeibo.contexts.receipt.application.ReceiptFieldMatcher;
 import kakeibo.contexts.receipt.application.ReceiptProcessingException;
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.EvidenceResult;
 import kakeibo.contexts.receipt.infrastructure.ReceiptProcessingProgress;
@@ -213,6 +218,7 @@ public class LocalOcrProcessor implements OcrProcessor {
                                                             ev.xmax(),
                                                             ev.extractedText(),
                                                             ev.confidenceScore()))
+                                    .filter(ReceiptFieldMatcher::isUsableEvidence)
                                     .toList();
             return new FileExtraction(result.text() == null ? "" : result.text(), evidence);
         }
@@ -319,30 +325,28 @@ public class LocalOcrProcessor implements OcrProcessor {
         return Math.max(0, Math.min(1000, Math.round(value / dimension * 1000)));
     }
 
-    /** Assigns evidence only to fields whose source line and coordinates were both observed. */
+    /** Assigns ranked merchant/date candidates and total evidence only from observed PDF geometry. */
     private List<EvidenceResult> pdfEvidence(String sourceObjectKey, List<PdfLine> lines) {
         List<EvidenceResult> evidence = new ArrayList<>();
-        boolean merchantSeen = false;
-        boolean dateSeen = false;
+        record ScoredMerchant(PdfLine line, int index, int score) {}
+        List<ScoredMerchant> merchantCandidates = new ArrayList<>();
+        List<EvidenceResult> primaryDates = new ArrayList<>();
+        List<EvidenceResult> secondaryDates = new ArrayList<>();
+        Set<LocalDate> seenDates = new HashSet<>();
         boolean totalSeen = false;
-        for (PdfLine line : lines) {
+
+        for (int index = 0; index < lines.size(); index++) {
+            PdfLine line = lines.get(index);
             String value = line.text();
-            if (!merchantSeen && value.length() > 2) {
-                evidence.add(
-                        new EvidenceResult(
-                                sourceObjectKey,
-                                "merchantName",
-                                line.pageNumber(),
-                                line.ymin(),
-                                line.xmin(),
-                                line.ymax(),
-                                line.xmax(),
-                                value,
-                                null));
-                merchantSeen = true;
+            if (index < 12 && !ReceiptFieldMatcher.isMerchantNoiseLine(value)) {
+                int boxHeight = Math.max(0, line.ymax() - line.ymin());
+                merchantCandidates.add(
+                        new ScoredMerchant(
+                                line, index, ReceiptFieldMatcher.scoreMerchantLine(value, index, boxHeight)));
             }
-            if (!dateSeen && DATE_ISO.matcher(value).find()) {
-                evidence.add(
+            Optional<LocalDate> parsedDate = ReceiptFieldMatcher.extractValidDate(value);
+            if (parsedDate.isPresent() && seenDates.add(parsedDate.get())) {
+                EvidenceResult dateEvidence =
                         new EvidenceResult(
                                 sourceObjectKey,
                                 "transactionDate",
@@ -352,8 +356,12 @@ public class LocalOcrProcessor implements OcrProcessor {
                                 line.ymax(),
                                 line.xmax(),
                                 value,
-                                null));
-                dateSeen = true;
+                                null);
+                if (ReceiptFieldMatcher.isNonPurchaseDateLine(value)) {
+                    secondaryDates.add(dateEvidence);
+                } else {
+                    primaryDates.add(dateEvidence);
+                }
             }
             if (!totalSeen
                     && List.of("total", "合計", "お買上計", "請求額").stream()
@@ -373,37 +381,50 @@ public class LocalOcrProcessor implements OcrProcessor {
                 totalSeen = true;
             }
         }
+
+        merchantCandidates.sort(
+                Comparator.comparingInt(ScoredMerchant::score)
+                        .reversed()
+                        .thenComparingInt(ScoredMerchant::index));
+        Set<String> seenMerchants = new HashSet<>();
+        int merchantAdded = 0;
+        for (ScoredMerchant candidate : merchantCandidates) {
+            String key = ReceiptFieldMatcher.dedupeKey(candidate.line().text());
+            if (key.isEmpty() || !seenMerchants.add(key)) {
+                continue;
+            }
+            PdfLine line = candidate.line();
+            evidence.add(
+                    new EvidenceResult(
+                            sourceObjectKey,
+                            "merchantName",
+                            line.pageNumber(),
+                            line.ymin(),
+                            line.xmin(),
+                            line.ymax(),
+                            line.xmax(),
+                            line.text(),
+                            null));
+            merchantAdded++;
+            if (merchantAdded >= 5) {
+                break;
+            }
+        }
+
+        List<EvidenceResult> allDates = new ArrayList<>(primaryDates);
+        allDates.addAll(secondaryDates);
+        for (int i = 0; i < Math.min(3, allDates.size()); i++) {
+            evidence.add(allDates.get(i));
+        }
         return evidence;
     }
 
     private String detectMerchant(String text) {
-        String[] lines = text.split("\\r?\\n");
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.isEmpty()) {
-                continue;
-            }
-            if (trimmed.length() < 2) {
-                continue;
-            }
-            return trimmed.length() > 160 ? trimmed.substring(0, 160) : trimmed;
-        }
-        return null;
+        return ReceiptFieldMatcher.detectMerchant(text);
     }
 
     private LocalDate detectDate(String text) {
-        Matcher m = DATE_ISO.matcher(text);
-        if (m.find()) {
-            int y = Integer.parseInt(m.group(1));
-            int mon = Integer.parseInt(m.group(2));
-            int day = Integer.parseInt(m.group(3));
-            try {
-                return LocalDate.of(y, mon, day);
-            } catch (Exception ignored) {
-                return null;
-            }
-        }
-        return null;
+        return ReceiptFieldMatcher.detectPurchaseDate(text);
     }
 
     private BigDecimal detectTotal(String text) {

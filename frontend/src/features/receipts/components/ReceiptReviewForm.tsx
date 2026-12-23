@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, ScanSearch } from "lucide-react";
+import { Calendar, Check, CircleAlert, ScanSearch, ScanText, Store, X } from "lucide-react";
 
 import React, {
   useState,
@@ -10,8 +10,13 @@ import React, {
   useCallback,
   useSyncExternalStore,
 } from "react";
-import { matchesMerchantEvidence } from "../evidence";
-import type { ReceiptDraft, ReceiptSnapshot, ReceiptDraftItem } from "../model";
+import {
+  extractDateCandidates,
+  extractMerchantCandidates,
+  matchesDateEvidence,
+  matchesMerchantEvidence,
+} from "../evidence";
+import type { ReceiptDraft, ReceiptDraftItem, ReceiptEvidenceItem, ReceiptSnapshot } from "../model";
 import { useReceiptAutosave, AutosaveStatus } from "../hooks/useReceiptAutosave";
 import { Button } from "../../../components/ui/button";
 import { TextField, SelectField } from "../../../components/ui/field";
@@ -49,6 +54,7 @@ export interface ReceiptReviewFormProps {
   onDefer?: () => void;
   onFocusField?: (fieldPath: string, value?: string) => void;
   onShowEvidence?: (fieldPath: string) => void;
+  onPreviewEvidence?: (item: ReceiptEvidenceItem | null) => void;
   activeField?: string | null;
 }
 
@@ -59,7 +65,17 @@ export interface ReceiptReviewFormHandle {
 
 export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptReviewFormProps>(
   function ReceiptReviewForm(
-    { draft, accounts, categories, onSaveDraft, onConfirm, onDefer, onFocusField, onShowEvidence },
+    {
+      draft,
+      accounts,
+      categories,
+      onSaveDraft,
+      onConfirm,
+      onDefer,
+      onFocusField,
+      onShowEvidence,
+      onPreviewEvidence,
+    },
     ref,
   ) {
     const { t } = useOptionalI18n();
@@ -96,6 +112,48 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     const localRevisionRef = useRef(0);
     const hasInvalidInputRef = useRef(false);
     const [remoteConflictDraft, setRemoteConflictDraft] = useState<ReceiptDraft | null>(null);
+    const [merchantOpen, setMerchantOpen] = useState(false);
+    const [merchantFilterActive, setMerchantFilterActive] = useState(false);
+    const [merchantHiIndex, setMerchantHiIndex] = useState(-1);
+    const [datePopoverOpen, setDatePopoverOpen] = useState(false);
+    const merchantWrapRef = useRef<HTMLDivElement>(null);
+    const merchantInputRef = useRef<HTMLInputElement>(null);
+    const dateWrapRef = useRef<HTMLDivElement>(null);
+
+    const merchantCandidates = extractMerchantCandidates(draft.evidence, 5);
+    const dateCandidates = extractDateCandidates(draft.evidence, 3);
+    const normalizedQuery = merchantName.trim().toLocaleLowerCase();
+    const isExactMerchantMatch = merchantCandidates.some(
+      (c) => c.value.toLocaleLowerCase() === normalizedQuery,
+    );
+    const filteredMerchantCandidates =
+      !merchantFilterActive || !normalizedQuery || isExactMerchantMatch
+        ? merchantCandidates
+        : merchantCandidates.filter((c) => c.value.toLocaleLowerCase().includes(normalizedQuery));
+    const showMerchantDropdown = merchantOpen && merchantCandidates.length > 0 && !isSubmitting;
+    const showDatePopover = datePopoverOpen && dateCandidates.length > 1 && !isSubmitting;
+
+    const subscribeOutsideClick = useCallback(() => {
+      const handlePointerDown = (event: MouseEvent) => {
+        const target = event.target as Node | null;
+        if (merchantWrapRef.current && target && !merchantWrapRef.current.contains(target)) {
+          setMerchantOpen(false);
+          setMerchantHiIndex(-1);
+          onPreviewEvidence?.(null);
+        }
+        if (dateWrapRef.current && target && !dateWrapRef.current.contains(target)) {
+          setDatePopoverOpen(false);
+          onPreviewEvidence?.(null);
+        }
+      };
+      document.addEventListener("mousedown", handlePointerDown);
+      return () => document.removeEventListener("mousedown", handlePointerDown);
+    }, [onPreviewEvidence]);
+    useSyncExternalStore(
+      subscribeOutsideClick,
+      () => null,
+      () => null,
+    );
 
     // Suggested recent account only if it matches currency
     const recentAccount = accounts.find((a) => a.isRecent && (!currency || a.currency === currency));
@@ -526,8 +584,8 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
           })()}
 
         <div className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 @min-[28rem]:grid-cols-2">
-          {/* Merchant Name */}
-          <div className="@min-[28rem]:col-span-2">
+          {/* Merchant Name (zero-layout-shift floating combobox) */}
+          <div className="@min-[28rem]:col-span-2" ref={merchantWrapRef}>
             <div className="mb-1 flex min-h-11 min-w-0 items-center justify-start gap-2 lg:min-h-9">
               <label
                 htmlFor="field-merchantName"
@@ -555,20 +613,215 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                   </Button>
                 )}
             </div>
-            <TextField
-              id="field-merchantName"
-              type="text"
-              value={merchantName}
-              disabled={isSubmitting}
-              onChange={(e) => handleFieldChange("merchantName", e.target.value)}
-              onFocus={() => onFocusField?.("merchantName", merchantName)}
-              placeholder={t("receiptOcr.review.merchant")}
-              controlClassName="h-[50px] min-w-0 text-base"
-            />
+            <div className="relative h-[50px]">
+              <div
+                className={
+                  showMerchantDropdown
+                    ? "absolute inset-x-0 top-0 z-30 rounded-2xl bg-[var(--color-surface-elevated)] shadow-[var(--shadow-card-hover)] ring-1 ring-[var(--color-border-subtle)]"
+                    : "relative rounded-[14px] border border-[var(--color-border-strong)] bg-[var(--color-surface-default)] transition-[border-color,box-shadow] focus-within:border-[var(--color-primary)] focus-within:ring-4 focus-within:ring-[var(--focus-ring)]"
+                }
+              >
+                <div className="flex h-[50px] items-center gap-2 pl-3 pr-2">
+                  <Store
+                    aria-hidden="true"
+                    className={`size-4 shrink-0 ${
+                      showMerchantDropdown
+                        ? "text-[var(--color-primary-800)]"
+                        : "text-[var(--color-text-muted)]"
+                    }`}
+                  />
+                  <input
+                    ref={merchantInputRef}
+                    id="field-merchantName"
+                    type="text"
+                    role="combobox"
+                    autoComplete="off"
+                    aria-expanded={showMerchantDropdown}
+                    aria-controls="merchant-candidate-listbox"
+                    aria-autocomplete="list"
+                    value={merchantName}
+                    disabled={isSubmitting}
+                    placeholder={t("receiptOcr.review.merchant")}
+                    onFocus={() => {
+                      setDatePopoverOpen(false);
+                      setMerchantOpen(true);
+                      setMerchantFilterActive(false);
+                      setMerchantHiIndex(-1);
+                      onFocusField?.("merchantName", merchantName);
+                    }}
+                    onChange={(e) => {
+                      const nextValue = e.target.value;
+                      handleFieldChange("merchantName", nextValue);
+                      setMerchantOpen(true);
+                      setMerchantFilterActive(true);
+                      setMerchantHiIndex(0);
+                      onFocusField?.("merchantName", nextValue);
+                      onPreviewEvidence?.(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (!showMerchantDropdown) return;
+                      const count = Math.max(1, filteredMerchantCandidates.length);
+                      if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        const next = (merchantHiIndex + 1) % count;
+                        setMerchantHiIndex(next);
+                        onPreviewEvidence?.(filteredMerchantCandidates[next]?.evidence ?? null);
+                      } else if (e.key === "ArrowUp") {
+                        e.preventDefault();
+                        const next = (merchantHiIndex - 1 + count) % count;
+                        setMerchantHiIndex(next);
+                        onPreviewEvidence?.(filteredMerchantCandidates[next]?.evidence ?? null);
+                      } else if (
+                        e.key === "Enter" &&
+                        merchantHiIndex >= 0 &&
+                        filteredMerchantCandidates[merchantHiIndex]
+                      ) {
+                        e.preventDefault();
+                        const chosen = filteredMerchantCandidates[merchantHiIndex].value;
+                        handleFieldChange("merchantName", chosen);
+                        onFocusField?.("merchantName", chosen);
+                        setMerchantOpen(false);
+                        setMerchantFilterActive(false);
+                        setMerchantHiIndex(-1);
+                        onPreviewEvidence?.(null);
+                      } else if (e.key === "Escape") {
+                        setMerchantOpen(false);
+                        setMerchantFilterActive(false);
+                        setMerchantHiIndex(-1);
+                        onPreviewEvidence?.(null);
+                      }
+                    }}
+                    className="h-full min-w-0 flex-1 bg-transparent text-base text-[var(--color-text-strong)] outline-none placeholder:text-[var(--color-text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                  {merchantName && !isSubmitting && (showMerchantDropdown || merchantOpen) && (
+                    <button
+                      type="button"
+                      aria-label={t("receiptOcr.review.clearMerchant")}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleFieldChange("merchantName", "");
+                        onFocusField?.("merchantName", "");
+                        setMerchantOpen(true);
+                        setMerchantFilterActive(false);
+                        setMerchantHiIndex(-1);
+                        onPreviewEvidence?.(null);
+                        merchantInputRef.current?.focus();
+                      }}
+                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)]"
+                    >
+                      <X aria-hidden="true" className="size-4" />
+                    </button>
+                  )}
+                </div>
+
+                {showMerchantDropdown && (
+                  <>
+                    <div className="mx-3 h-px bg-[var(--color-border-subtle)]" />
+                    <ul
+                      id="merchant-candidate-listbox"
+                      role="listbox"
+                      aria-label={t("receiptOcr.detail.fields.merchant")}
+                      className="py-1.5"
+                    >
+                      {filteredMerchantCandidates.length > 0 ? (
+                        filteredMerchantCandidates.map((cand, idx) => {
+                          const isSelected = cand.value.toLocaleLowerCase() === normalizedQuery;
+                          const isHighlighted = idx === merchantHiIndex;
+                          const confText =
+                            cand.confidenceScore !== null
+                              ? `${Math.round(cand.confidenceScore * 100)}%`
+                              : null;
+                          const subLabel =
+                            idx === 0 && !normalizedQuery
+                              ? confText
+                                ? `${t("receiptOcr.review.suggested")} · ${confText}`
+                                : t("receiptOcr.review.suggested")
+                              : confText
+                                ? `${t("receiptOcr.review.ocrCandidate")} · ${confText}`
+                                : t("receiptOcr.review.ocrCandidate");
+                          return (
+                            <li
+                              key={`${cand.evidence.id}-${cand.value}`}
+                              role="option"
+                              aria-selected={isSelected}
+                            >
+                              <button
+                                type="button"
+                                onMouseEnter={() => {
+                                  setMerchantHiIndex(idx);
+                                  onPreviewEvidence?.(cand.evidence);
+                                }}
+                                onMouseLeave={() => onPreviewEvidence?.(null)}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  handleFieldChange("merchantName", cand.value);
+                                  onFocusField?.("merchantName", cand.value);
+                                  setMerchantOpen(false);
+                                  setMerchantFilterActive(false);
+                                  setMerchantHiIndex(-1);
+                                  onPreviewEvidence?.(null);
+                                }}
+                                className={`flex min-h-[42px] w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm transition-colors ${
+                                  isHighlighted
+                                    ? "bg-[var(--color-surface-muted)]"
+                                    : "hover:bg-[var(--color-surface-muted)]"
+                                }`}
+                              >
+                                <ScanText
+                                  aria-hidden="true"
+                                  className="size-4 shrink-0 text-[var(--color-text-muted)]"
+                                />
+                                <span className="min-w-0 flex-1 truncate">
+                                  <span className="font-medium text-[var(--color-text-strong)]">
+                                    {cand.value}
+                                  </span>{" "}
+                                  <span className="text-xs text-[var(--color-text-muted)]">— {subLabel}</span>
+                                </span>
+                                {isSelected && (
+                                  <Check
+                                    aria-hidden="true"
+                                    className="size-4 shrink-0 text-[var(--color-primary-800)]"
+                                  />
+                                )}
+                              </button>
+                            </li>
+                          );
+                        })
+                      ) : (
+                        <li role="option" aria-selected="true">
+                          <button
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setMerchantOpen(false);
+                              setMerchantHiIndex(-1);
+                              onPreviewEvidence?.(null);
+                            }}
+                            className="flex min-h-[42px] w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-muted)]"
+                          >
+                            <Check
+                              aria-hidden="true"
+                              className="size-4 shrink-0 text-[var(--color-text-muted)]"
+                            />
+                            <span className="min-w-0 flex-1 truncate">
+                              {t("receiptOcr.review.useCustom", { value: merchantName.trim() })}
+                            </span>
+                          </button>
+                        </li>
+                      )}
+                    </ul>
+                    <div className="flex items-center justify-between border-t border-[var(--color-border-subtle)] px-3.5 py-1.5 text-[11px] text-[var(--color-text-muted)]">
+                      <span>{t("receiptOcr.review.candidatesKeyboardHint")}</span>
+                      <span>{filteredMerchantCandidates.length}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Transaction Date */}
-          <div className="min-w-0 @min-[28rem]:col-span-2">
+          <div className="min-w-0 @min-[28rem]:col-span-2" ref={dateWrapRef}>
             <div className="mb-1 flex min-h-11 min-w-0 items-center justify-start gap-2 lg:min-h-9">
               <label
                 htmlFor="field-transactionDate"
@@ -576,34 +829,96 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
               >
                 {t("receiptOcr.detail.fields.date")}
               </label>
-              {onShowEvidence && draft.evidence?.some((item) => item.fieldPath === "transactionDate") && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={isSubmitting}
-                  className="h-11 w-11 !px-0 !text-[var(--color-primary-800)] lg:h-9 lg:w-9"
-                  aria-label={t("receiptOcr.review.evidence")}
-                  title={t("receiptOcr.review.evidence")}
-                  onClick={() => onShowEvidence("transactionDate")}
+              {onShowEvidence &&
+                draft.evidence?.some(
+                  (item) =>
+                    item.fieldPath === "transactionDate" &&
+                    matchesDateEvidence(item.extractedText, transactionDate),
+                ) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={isSubmitting}
+                    className="h-11 w-11 !px-0 !text-[var(--color-primary-800)] lg:h-9 lg:w-9"
+                    aria-label={t("receiptOcr.review.evidence")}
+                    title={t("receiptOcr.review.evidence")}
+                    onClick={() => onShowEvidence("transactionDate")}
+                  >
+                    <ScanSearch aria-hidden="true" className="size-4" />
+                  </Button>
+                )}
+            </div>
+            <div className="relative">
+              <TextField
+                id="field-transactionDate"
+                error={inlineFieldError(fieldErrors.transactionDate)}
+                aria-required="true"
+                type="date"
+                wrapperClassName="min-w-0 max-w-full"
+                style={{ WebkitAppearance: "none", minWidth: 0, maxWidth: "100%" }}
+                value={transactionDate}
+                disabled={isSubmitting}
+                onChange={(e) => {
+                  const nextValue = e.target.value;
+                  handleFieldChange("transactionDate", nextValue);
+                  onFocusField?.("transactionDate", nextValue);
+                  setDatePopoverOpen(false);
+                  onPreviewEvidence?.(null);
+                }}
+                onFocus={() => {
+                  setMerchantOpen(false);
+                  setMerchantHiIndex(-1);
+                  setDatePopoverOpen(dateCandidates.length > 1);
+                  onFocusField?.("transactionDate", transactionDate);
+                }}
+                controlClassName={`h-[50px] min-w-0 text-base ${fieldErrors.transactionDate ? invalidFieldClass : ""}`}
+              />
+              {showDatePopover && (
+                <div
+                  role="listbox"
+                  aria-label={t("receiptOcr.review.dateCandidates")}
+                  className="absolute inset-x-0 top-[54px] z-30 rounded-2xl bg-[var(--color-surface-elevated)] py-1.5 shadow-[var(--shadow-card-hover)] ring-1 ring-[var(--color-border-subtle)]"
                 >
-                  <ScanSearch aria-hidden="true" className="size-4" />
-                </Button>
+                  {dateCandidates.map((cand) => {
+                    const isSelected = transactionDate === cand.isoDate;
+                    return (
+                      <button
+                        key={`${cand.evidence.id}-${cand.isoDate}`}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onMouseEnter={() => onPreviewEvidence?.(cand.evidence)}
+                        onMouseLeave={() => onPreviewEvidence?.(null)}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleFieldChange("transactionDate", cand.isoDate);
+                          onFocusField?.("transactionDate", cand.isoDate);
+                          setDatePopoverOpen(false);
+                          onPreviewEvidence?.(null);
+                        }}
+                        className="flex min-h-[42px] w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm transition-colors hover:bg-[var(--color-surface-muted)]"
+                      >
+                        <Calendar
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-[var(--color-text-muted)]"
+                        />
+                        <span className="min-w-0 flex-1 truncate">
+                          <span className="font-medium text-[var(--color-text-strong)]">{cand.isoDate}</span>{" "}
+                          <span className="text-xs text-[var(--color-text-muted)]">— {cand.displayText}</span>
+                        </span>
+                        {isSelected && (
+                          <Check
+                            aria-hidden="true"
+                            className="size-4 shrink-0 text-[var(--color-primary-800)]"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
-            <TextField
-              id="field-transactionDate"
-              error={inlineFieldError(fieldErrors.transactionDate)}
-              aria-required="true"
-              type="date"
-              wrapperClassName="min-w-0 max-w-full"
-              style={{ WebkitAppearance: "none", minWidth: 0, maxWidth: "100%" }}
-              value={transactionDate}
-              disabled={isSubmitting}
-              onChange={(e) => handleFieldChange("transactionDate", e.target.value)}
-              onFocus={() => onFocusField?.("transactionDate")}
-              controlClassName={`h-[50px] min-w-0 text-base ${fieldErrors.transactionDate ? invalidFieldClass : ""}`}
-            />
           </div>
 
           {/* Total Amount */}

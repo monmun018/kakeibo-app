@@ -25,6 +25,7 @@ try:
 except ImportError:
     pass
 
+from app.evidence_helpers import EvidenceLineInput, rank_date_candidates, rank_merchant_candidates
 from app.ocr_engine import configure_runtime_environment, create_ocr_engine, env_bool, validate_runtime_model_dirs
 from app.ocr_normalization import (
     cluster_lines_by_y,
@@ -452,11 +453,9 @@ def build_image_evidence(line_details: list[dict[str, Any]], image_bytes: bytes)
     except Exception:
         width, height = 1000, 1000
 
-    date_pattern = re.compile(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})")
     amount_pattern = re.compile(r"(?:[¥$₫]\s*|\b)(\d{1,3}(?:[,\s]\d{3})*(?:\.\d{2})?|\d+)")
+    evidence_entries: list[EvidenceLineInput] = []
     evidence: list[ImageOcrEvidence] = []
-    merchant_seen = False
-    date_seen = False
     total_seen = False
 
     for index, detail in enumerate(line_details):
@@ -465,40 +464,51 @@ def build_image_evidence(line_details: list[dict[str, Any]], image_bytes: bytes)
         if not source_box or not text:
             continue
         ymin, xmin, ymax, xmax = [float(value) for value in source_box]
-        box = BoundingBoxSchema(
-            ymin=max(0, min(1000, int(ymin / height * 1000))) if height else 0,
-            xmin=max(0, min(1000, int(xmin / width * 1000))) if width else 0,
-            ymax=max(0, min(1000, int(ymax / height * 1000))) if height else 1000,
-            xmax=max(0, min(1000, int(xmax / width * 1000))) if width else 1000,
-        )
+        norm_ymin = max(0, min(1000, int(ymin / height * 1000))) if height else 0
+        norm_xmin = max(0, min(1000, int(xmin / width * 1000))) if width else 0
+        norm_ymax = max(0, min(1000, int(ymax / height * 1000))) if height else 1000
+        norm_xmax = max(0, min(1000, int(xmax / width * 1000))) if width else 1000
         score = detail.get("score")
-        if not merchant_seen and index < 3 and len(text) > 2:
-            evidence.append(ImageOcrEvidence(
-                fieldPath="merchantName",
-                pageNumber=int(detail.get("page_number", 1)),
-                boundingBox=box,
-                extractedText=text,
-                confidenceScore=score,
-            ))
-            merchant_seen = True
-        if not date_seen and date_pattern.search(text):
-            evidence.append(ImageOcrEvidence(
-                fieldPath="transactionDate",
-                pageNumber=int(detail.get("page_number", 1)),
-                boundingBox=box,
-                extractedText=text,
-                confidenceScore=score,
-            ))
-            date_seen = True
+        page_number = int(detail.get("page_number", 1))
+        evidence_entries.append(
+            EvidenceLineInput(
+                text=text,
+                box_1000=(norm_ymin, norm_xmin, norm_ymax, norm_xmax),
+                score=float(score) if score is not None else None,
+                page_number=page_number,
+                line_index=index,
+            )
+        )
         if not total_seen and any(keyword in text for keyword in ("合計", "Total", "TOTAL", "Tổng", "AMOUNT", "小計")) and amount_pattern.search(text):
+            box = BoundingBoxSchema(ymin=norm_ymin, xmin=norm_xmin, ymax=norm_ymax, xmax=norm_xmax)
             evidence.append(ImageOcrEvidence(
                 fieldPath="totalAmount",
-                pageNumber=int(detail.get("page_number", 1)),
+                pageNumber=page_number,
                 boundingBox=box,
                 extractedText=text,
                 confidenceScore=score,
             ))
             total_seen = True
+
+    for entry in rank_merchant_candidates(evidence_entries, max_candidates=5):
+        ymin, xmin, ymax, xmax = entry.box_1000
+        evidence.append(ImageOcrEvidence(
+            fieldPath="merchantName",
+            pageNumber=entry.page_number,
+            boundingBox=BoundingBoxSchema(ymin=ymin, xmin=xmin, ymax=ymax, xmax=xmax),
+            extractedText=entry.text,
+            confidenceScore=entry.score,
+        ))
+
+    for _, entry in rank_date_candidates(evidence_entries, max_candidates=3):
+        ymin, xmin, ymax, xmax = entry.box_1000
+        evidence.append(ImageOcrEvidence(
+            fieldPath="transactionDate",
+            pageNumber=entry.page_number,
+            boundingBox=BoundingBoxSchema(ymin=ymin, xmin=xmin, ymax=ymax, xmax=xmax),
+            extractedText=entry.text,
+            confidenceScore=entry.score,
+        ))
     return evidence
 
 

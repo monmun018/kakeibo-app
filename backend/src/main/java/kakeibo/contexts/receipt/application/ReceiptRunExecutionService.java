@@ -349,18 +349,7 @@ public class ReceiptRunExecutionService {
     /** Rejects unbounded or incomplete source geometry before it can reach the non-null DB boxes. */
     private boolean hasUsableEvidence(EvidenceResult source) {
         return source != null
-                && source.fieldPath() != null
-                && !source.fieldPath().isBlank()
-                && source.ymin() != null
-                && source.xmin() != null
-                && source.ymax() != null
-                && source.xmax() != null
-                && source.ymin() >= 0
-                && source.xmin() >= 0
-                && source.ymax() <= 1000
-                && source.xmax() <= 1000
-                && source.ymax() > source.ymin()
-                && source.xmax() > source.xmin();
+                && ReceiptFieldMatcher.isUsableEvidence(source);
     }
 
     /** Creates missing page identities from OCR page numbers without inventing evidence geometry. */

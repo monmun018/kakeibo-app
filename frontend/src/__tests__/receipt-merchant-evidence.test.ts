@@ -1,7 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { matchesMerchantEvidence } from "../features/receipts/evidence";
+import {
+  extractDateCandidates,
+  extractIsoDateFromEvidence,
+  extractMerchantCandidates,
+  matchesDateEvidence,
+  matchesMerchantEvidence,
+} from "../features/receipts/evidence";
+import type { ReceiptEvidenceItem } from "../features/receipts/model";
 
-describe("receipt merchant evidence", () => {
+function ev(
+  id: string,
+  fieldPath: string,
+  extractedText: string,
+  confidenceScore?: number,
+): ReceiptEvidenceItem {
+  return {
+    id,
+    fieldPath,
+    pageNumber: 1,
+    boundingBox: { ymin: 100, xmin: 100, ymax: 140, xmax: 800 },
+    extractedText,
+    confidenceScore: confidenceScore ?? null,
+  };
+}
+
+describe("receipt evidence helpers", () => {
   it("does not associate a different OCR line with the merchant field", () => {
     expect(matchesMerchantEvidence("2025/12/20 PA持ち帰り", "VA")).toBe(false);
     expect(matchesMerchantEvidence(null, "VA")).toBe(false);
@@ -11,5 +34,49 @@ describe("receipt merchant evidence", () => {
   it("accepts the same value after Unicode and whitespace normalization", () => {
     expect(matchesMerchantEvidence(" ＦａｍｉｌｙＭａｒｔ ", "familymart")).toBe(true);
     expect(matchesMerchantEvidence("やきとり山長南多摩駅前店", "やきとり山長南多摩駅前店")).toBe(true);
+  });
+
+  it("extracts spaced Japanese dates and rejects receipt numbers and impossible dates", () => {
+    expect(extractIsoDateFromEvidence("2026年 11月 25日 (水) 11:36TM")).toBe("2026-11-25");
+    expect(extractIsoDateFromEvidence("2026/11/5")).toBe("2026-11-05");
+    expect(extractIsoDateFromEvidence("レシートNo:0029-02-8031-00009922")).toBeNull();
+    expect(extractIsoDateFromEvidence("TEL 042-729-3199")).toBeNull();
+    expect(extractIsoDateFromEvidence("2026-02-30")).toBeNull();
+  });
+
+  it("matches date evidence strictly against the active form date", () => {
+    expect(matchesDateEvidence("2026年 11月 25日 (水) 11:36TM", "2026-11-25")).toBe(true);
+    expect(matchesDateEvidence("2026年 11月 25日 (水) 11:36TM", "2026-11-26")).toBe(false);
+    expect(matchesDateEvidence("レシートNo:0029-02-8031-00009922", "2026-11-25")).toBe(false);
+  });
+
+  it("deduplicates and filters noisy merchant candidates up to 5 items", () => {
+    const items = [
+      ev("1", "merchantName", "RR 領収書"),
+      ev("2", "merchantName", "サクラドラッグ駅前店", 0.96),
+      ev("3", "merchantName", "サクラドラッグ", 0.94),
+      ev("4", "merchantName", "サクラドラッグ駅前店", 0.8), // dup
+      ev("5", "merchantName", "さくら薬局", 0.85),
+      ev("6", "merchantName", "みどりマート", 0.82),
+      ev("7", "merchantName", "あおばストア", 0.81),
+      ev("8", "merchantName", "ひまわりカフェ", 0.8),
+    ];
+    expect(extractMerchantCandidates(items, 5).map((c) => c.value)).toEqual([
+      "サクラドラッグ駅前店",
+      "サクラドラッグ",
+      "さくら薬局",
+      "みどりマート",
+      "あおばストア",
+    ]);
+  });
+
+  it("extracts deduplicated valid date candidates", () => {
+    const items = [
+      ev("1", "transactionDate", "レシートNo:0029-02-8031-00009922"),
+      ev("2", "transactionDate", "2026年 11月 25日 (水) 18:42"),
+      ev("3", "transactionDate", "2026/11/25"),
+      ev("4", "transactionDate", "返品期限 2026/12/02 まで"),
+    ];
+    expect(extractDateCandidates(items, 3).map((d) => d.isoDate)).toEqual(["2026-11-25", "2026-12-02"]);
   });
 });
