@@ -1,0 +1,172 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kakeibo}
+      POSTGRES_USER: ${DB_USER:-kakeibo}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+    volumes:
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-kakeibo} -d ${POSTGRES_DB:-kakeibo}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: "no"
+
+  mongo:
+    image: mongo:7.0
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-kakeibo}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Set MONGO_INITDB_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGODB_DATABASE:-kakeibo}
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "-u",
+          "${MONGO_INITDB_ROOT_USERNAME:-kakeibo}",
+          "-p",
+          "${MONGO_INITDB_ROOT_PASSWORD}",
+          "--authenticationDatabase",
+          "admin",
+          "--quiet",
+          "--eval",
+          "db.adminCommand('ping').ok",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: "no"
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-kakeibo}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: "no"
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: "no"
+
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    profiles: ["mail"]
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    expose:
+      - "1025"
+    restart: "no"
+
+  backend:
+    build:
+      context: ${REPO_WORKTREE:?Set REPO_WORKTREE to target branch/worktree}/backend
+    depends_on:
+      db:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    volumes:
+      - receipt_data:/tmp/kakeibo-receipts
+      - export_data:/tmp/kakeibo-exports
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-kakeibo}
+      DB_USER: ${DB_USER:-kakeibo}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DATABASE: ${MONGODB_DATABASE:-kakeibo}
+      MONGODB_USER: ${MONGO_INITDB_ROOT_USERNAME:-kakeibo}
+      MONGODB_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Set MONGO_INITDB_ROOT_PASSWORD}
+      MONGODB_AUTH_SOURCE: admin
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-kakeibo}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      CORS_ALLOWED_ORIGINS: ${APP_ORIGIN:?Set APP_ORIGIN}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_EXP_SECONDS: ${JWT_EXP_SECONDS:-900}
+      JWT_REFRESH_EXP_SECONDS: ${JWT_REFRESH_EXP_SECONDS:-604800}
+      AUTH_TOKEN_ENCRYPTION_KEY: ${AUTH_TOKEN_ENCRYPTION_KEY:?Set 32-byte base64 key}
+      AUTH_TOKEN_ENCRYPTION_KEY_VERSION: ${AUTH_TOKEN_ENCRYPTION_KEY_VERSION:-v1}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      AUTH_MAIL_ENABLED: ${AUTH_MAIL_ENABLED:-false}
+      AUTH_MAIL_HOST: ${AUTH_MAIL_HOST:-mailpit}
+      AUTH_MAIL_PORT: ${AUTH_MAIL_PORT:-1025}
+      AUTH_MAIL_AUTH: ${AUTH_MAIL_AUTH:-false}
+      AUTH_MAIL_STARTTLS: ${AUTH_MAIL_STARTTLS:-false}
+      AUTH_MAIL_FROM: ${AUTH_MAIL_FROM:-no-reply@preview.kakeibo.test}
+      BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:?Set BFF_SHARED_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      MAIL_IMPORT_ENABLED: "false"
+      RECEIPT_OCR_IMAGE_ADAPTER: ${RECEIPT_OCR_IMAGE_ADAPTER:-noop}
+      RECEIPT_OCR_IMAGE_ADAPTER_URL: ${RECEIPT_OCR_IMAGE_ADAPTER_URL:-}
+      KAKEIBO_EXPORT_STORAGE_DIR: /tmp/kakeibo-exports
+      JDK_JAVA_OPTIONS: ${JDK_JAVA_OPTIONS:--XX:+ExitOnOutOfMemoryError -XX:MaxRAMPercentage=75.0}
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "/bin/bash", "-c", "cat < /dev/null > /dev/tcp/127.0.0.1/8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: "no"
+
+  frontend:
+    build:
+      context: ${REPO_WORKTREE:?Set REPO_WORKTREE to target branch/worktree}/frontend
+      args:
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      INTERNAL_API_BASE_URL: http://backend:8080
+      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN}
+      AUTH_REQUIRE_HTTPS: ${AUTH_REQUIRE_HTTPS:-false}
+      BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:?Set BFF_SHARED_SECRET}
+      SESSION_COOKIE_NAME: ${COMPOSE_PROJECT_NAME:?Use preview.py}_session
+      SESSION_STORE_DRIVER: redis
+      REDIS_URL: redis://redis:6379
+      ACCESS_TOKEN_REFRESH_SKEW_SECONDS: ${ACCESS_TOKEN_REFRESH_SKEW_SECONDS:-60}
+      BACKEND_REQUEST_TIMEOUT_MS: ${BACKEND_REQUEST_TIMEOUT_MS:-10000}
+      REFRESH_REQUEST_TIMEOUT_MS: ${REFRESH_REQUEST_TIMEOUT_MS:-10000}
+      AUTH_TRUSTED_ROLLOVER_WINDOW_SECONDS: ${AUTH_TRUSTED_ROLLOVER_WINDOW_SECONDS:-2592000}
+    ports:
+      - "${PREVIEW_BIND_IP:-127.0.0.1}:${PREVIEW_PORT:?Set PREVIEW_PORT}:3000"
+    restart: "no"
+
+volumes:
+  db_data:
+  mongo_data:
+  rabbitmq_data:
+  redis_data:
+  receipt_data:
+  export_data:

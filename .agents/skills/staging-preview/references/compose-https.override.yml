@@ -1,0 +1,36 @@
+services:
+  frontend:
+    ports: !reset []
+    expose:
+      - "3000"
+
+  gateway-init:
+    image: nginx:1.27-alpine
+    profiles: ["init"]
+    entrypoint: ["tar", "-xof", "-", "-C", "/etc/nginx/tls"]
+    volumes:
+      - gateway_config:/etc/nginx/tls
+    restart: "no"
+
+  gateway:
+    image: nginx:1.27-alpine
+    volumes:
+      - gateway_config:/etc/nginx/tls:ro
+    depends_on:
+      frontend:
+        condition: service_started
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST}
+      NGINX_ENVSUBST_TEMPLATE_DIR: /etc/nginx/tls
+      NGINX_ENVSUBST_FILTER: ^PUBLIC_HOST$
+    ports:
+      - "${PREVIEW_BIND_IP:-127.0.0.1}:${PREVIEW_PORT:?Set PREVIEW_PORT}:443"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider --no-check-certificate https://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: "no"
+
+volumes:
+  gateway_config:
