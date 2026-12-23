@@ -3,7 +3,13 @@ package kakeibo.contexts.receipt.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -12,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.AssetDeclaration;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.ReceiptUploadManifest;
 import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
@@ -157,6 +164,8 @@ class ReceiptUploadIntentTest {
     @Autowired private CapturingReceiptMetricsPort metricsPort;
 
     @Autowired private ReceiptObjectStorage objectStorage;
+
+    @Autowired private ReceiptOcrProperties ocrProperties;
 
     @Autowired private JdbcTemplate jdbcTemplate;
 
@@ -565,6 +574,130 @@ class ReceiptUploadIntentTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("size does not match");
         assertThat(objectStorage.exists(intent.stagingKey())).isFalse();
+    }
+
+    @Test
+    @DisplayName("Concurrent staging rewrite and completion always persist matching bytes and SHA-256")
+    void concurrentStagingOverwriteMatchesPersistedSha256() throws Exception {
+        int payloadSize = 64 * 1024;
+        byte[] first = jpeg(payloadSize);
+        byte[] second = jpeg(payloadSize);
+        first[payloadSize - 1] = 0x11;
+        second[payloadSize - 1] = 0x22;
+        String firstHash = sha256Hex(first);
+        String secondHash = sha256Hex(second);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int i = 0; i < 12; i++) {
+                String owner = seedOwner();
+                var manifest =
+                        intentService.registerReceiptUploadManifest(
+                                owner, List.of(new AssetDeclaration("race.jpg", "image/jpeg", payloadSize)));
+                UUID receiptId = manifest.receiptId();
+                var intent = manifest.intents().getFirst();
+                intentService.storeStagingAsset(owner, receiptId, intent.intentId(), first);
+
+                CountDownLatch start = new CountDownLatch(1);
+                Future<?> writer =
+                        pool.submit(
+                                () -> {
+                                    start.await();
+                                    intentService.storeStagingAsset(
+                                            owner,
+                                            receiptId,
+                                            intent.intentId(),
+                                            new ByteArrayInputStream(second));
+                                    return null;
+                                });
+                Future<?> completer =
+                        pool.submit(
+                                () -> {
+                                    start.await();
+                                    intentService.completeAssetUpload(owner, receiptId, intent.intentId());
+                                    return null;
+                                });
+                start.countDown();
+                writer.get(10, TimeUnit.SECONDS);
+                completer.get(10, TimeUnit.SECONDS);
+
+                var row =
+                        jdbcTemplate.queryForMap(
+                                "SELECT object_key, sha256_hash FROM receipt_assets WHERE receipt_id = ?",
+                                receiptId);
+                String objectKey = (String) row.get("object_key");
+                String persistedHash = (String) row.get("sha256_hash");
+                byte[] storedBytes = objectStorage.read(objectKey);
+                assertThat(sha256Hex(storedBytes)).isEqualTo(persistedHash);
+                assertThat(persistedHash).isIn(firstHash, secondHash);
+                assertThat(objectStorage.exists(intent.stagingKey())).isFalse();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        Path storageRoot = Paths.get(ocrProperties.getStorageRoot());
+        try (var stream = Files.walk(storageRoot)) {
+            List<Path> leftovers =
+                    stream.filter(path -> path.getFileName().toString().endsWith(".tmp")).toList();
+            assertThat(leftovers).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("Storage promotion snapshots staging before hashing under concurrent overwrites")
+    void storagePromotionSnapshotsBeforeHashingUnderConcurrentOverwrite() throws Exception {
+        int payloadSize = 128 * 1024;
+        byte[] first = jpeg(payloadSize);
+        byte[] second = jpeg(payloadSize);
+        first[payloadSize - 1] = 0x33;
+        second[payloadSize - 1] = 0x44;
+        String firstHash = sha256Hex(first);
+        String secondHash = sha256Hex(second);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int i = 0; i < 12; i++) {
+                String prefix = "test-toctou/" + UUID.randomUUID();
+                String stagingKey = prefix + "/staging";
+                String targetKey = prefix + "/target";
+                objectStorage.write(stagingKey, first);
+
+                AtomicBoolean stop = new AtomicBoolean(false);
+                Future<?> writer =
+                        pool.submit(
+                                () -> {
+                                    boolean flip = true;
+                                    while (!stop.get()) {
+                                        byte[] payload = flip ? second : first;
+                                        objectStorage.writeStream(
+                                                stagingKey,
+                                                new ByteArrayInputStream(payload),
+                                                "image/jpeg",
+                                                payloadSize);
+                                        flip = !flip;
+                                    }
+                                    return null;
+                                });
+                try {
+                    String returnedHash =
+                            objectStorage.verifyAndPromoteStagingObject(
+                                    stagingKey, targetKey, "image/jpeg", payloadSize);
+                    byte[] targetBytes = objectStorage.read(targetKey);
+                    assertThat(sha256Hex(targetBytes)).isEqualTo(returnedHash);
+                    assertThat(returnedHash).isIn(firstHash, secondHash);
+                } finally {
+                    stop.set(true);
+                    writer.get(10, TimeUnit.SECONDS);
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static String sha256Hex(byte[] bytes) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
 
     private void stageAll(String owner, ReceiptUploadManifest manifest, List<AssetDeclaration> items) {

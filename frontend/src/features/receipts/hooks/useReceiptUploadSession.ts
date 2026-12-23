@@ -117,7 +117,7 @@ export function useReceiptUploadSession(options: UseReceiptUploadSessionOptions 
 
   const manifestKeys = useRef(new Map<string, string>());
   const sessions = useRef(new Map<string, UploadSession>());
-  const preparedCache = useRef(new Map<string, PreparedAsset>());
+  const preparedCache = useRef(new WeakMap<File, PreparedAsset>());
   const optimizerPoolRef = useRef<ReceiptImageOptimizerPool | null>(null);
   const request = useRef<AbortController | null>(null);
 
@@ -147,7 +147,7 @@ export function useReceiptUploadSession(options: UseReceiptUploadSessionOptions 
 
   const prepareAsset = async (item: StagedUploadItem, signal: AbortSignal): Promise<PreparedAsset> => {
     signal.throwIfAborted();
-    const cached = preparedCache.current.get(item.id);
+    const cached = preparedCache.current.get(item.file);
     if (cached && cached.originalBytes === item.file.size) {
       return cached;
     }
@@ -177,7 +177,7 @@ export function useReceiptUploadSession(options: UseReceiptUploadSessionOptions 
       prepareMs,
       hashMs,
     };
-    preparedCache.current.set(item.id, result);
+    preparedCache.current.set(item.file, result);
     return result;
   };
 
@@ -351,7 +351,7 @@ export function useReceiptUploadSession(options: UseReceiptUploadSessionOptions 
 
               activeSession.completed.add(item.id);
               sessionUploadedBytes += prepared.outputBytes;
-              preparedCache.current.delete(item.id);
+              preparedCache.current.delete(item.file);
               updateProgress(item.id, {
                 status: "completed",
                 stage: "completed",

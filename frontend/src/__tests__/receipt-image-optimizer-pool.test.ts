@@ -238,4 +238,103 @@ describe("createReceiptImageOptimizerPool", () => {
     expect(workers.every((w) => w.terminated)).toBe(true);
     expect(pool.activeWorkerCount()).toBe(0);
   });
+
+  it("settles every in-flight job on main thread when one concurrent worker reports unsupported", async () => {
+    const close = vi.fn();
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 3000, height: 4000, close }));
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class MockCanvas {
+        getContext() {
+          return { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() };
+        }
+        convertToBlob() {
+          return Promise.resolve(new Blob([new Uint8Array(250_000)], { type: "image/jpeg" }));
+        }
+      },
+    );
+
+    const workers: FakeWorker[] = [];
+    const posted: Array<{ id: number; worker: FakeWorker }> = [];
+    const pool = createReceiptImageOptimizerPool({
+      concurrency: 2,
+      idleTimeoutMs: 0,
+      workerFactory: () => {
+        const w = new FakeWorker();
+        w.onPost = (req, target) => {
+          posted.push({ id: req.id, worker: target });
+        };
+        workers.push(w);
+        return w;
+      },
+    });
+
+    const f1 = new File([new Uint8Array(2_000_000)], "p1.png", { type: "image/png" });
+    const f2 = new File([new Uint8Array(2_000_000)], "p2.png", { type: "image/png" });
+    const f3 = new File([new Uint8Array(2_000_000)], "p3.png", { type: "image/png" });
+
+    const p1 = pool.optimize(f1);
+    const p2 = pool.optimize(f2);
+    expect(workers).toHaveLength(2);
+    expect(posted).toHaveLength(2);
+
+    // Worker 1 reports unsupported while Worker 2 is still in-flight.
+    posted[0].worker.emitMessage({ id: posted[0].id, unsupported: true });
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1.optimized).toBe(true);
+    expect(r2.optimized).toBe(true);
+    expect(workers.every((w) => w.terminated)).toBe(true);
+    expect(pool.activeWorkerCount()).toBe(0);
+
+    // Subsequent jobs go straight to main thread without spawning new workers.
+    const r3 = await pool.optimize(f3);
+    expect(r3.optimized).toBe(true);
+    expect(workers).toHaveLength(2);
+  });
+
+  it("settles every in-flight job on main thread when one concurrent worker emits an error", async () => {
+    const close = vi.fn();
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 3000, height: 4000, close }));
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class MockCanvas {
+        getContext() {
+          return { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() };
+        }
+        convertToBlob() {
+          return Promise.resolve(new Blob([new Uint8Array(250_000)], { type: "image/jpeg" }));
+        }
+      },
+    );
+
+    const workers: FakeWorker[] = [];
+    const pool = createReceiptImageOptimizerPool({
+      concurrency: 2,
+      idleTimeoutMs: 0,
+      workerFactory: () => {
+        const w = new FakeWorker();
+        workers.push(w);
+        return w;
+      },
+    });
+
+    const controller2 = new AbortController();
+    const f1 = new File([new Uint8Array(2_000_000)], "p1.png", { type: "image/png" });
+    const f2 = new File([new Uint8Array(2_000_000)], "p2.png", { type: "image/png" });
+    const p1 = pool.optimize(f1);
+    const p2 = pool.optimize(f2, undefined, controller2.signal);
+    expect(workers).toHaveLength(2);
+
+    workers[0].emitError();
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1.optimized).toBe(true);
+    expect(r2.optimized).toBe(true);
+    expect(workers.every((w) => w.terminated)).toBe(true);
+    expect(pool.activeWorkerCount()).toBe(0);
+
+    // Aborting after fallback must not invoke the dead worker's listener.
+    expect(() => controller2.abort()).not.toThrow();
+  });
 });

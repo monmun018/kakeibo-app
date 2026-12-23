@@ -205,12 +205,22 @@ export function createReceiptImageOptimizerPool(
 
   const fallbackAllToMainThread = (failedEntry: ManagedWorker | null, jobToRetry: QueuedJob | null) => {
     workerUnavailable = true;
-    if (failedEntry) {
-      terminateWorker(failedEntry);
+    const jobsToRun: QueuedJob[] = [];
+    if (jobToRetry) {
+      jobsToRun.push(jobToRetry);
+    }
+    for (const entry of workers) {
+      if (entry !== failedEntry && entry.job) {
+        const displaced = entry.job;
+        entry.job = null;
+        displaced.cleanupAbort();
+        displaced.cleanupAbort = () => {};
+        jobsToRun.push(displaced);
+      }
     }
     terminateAllWorkers();
-    if (jobToRetry) {
-      void runOnMainThread(jobToRetry);
+    for (const job of jobsToRun) {
+      void runOnMainThread(job);
     }
   };
 

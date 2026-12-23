@@ -95,11 +95,25 @@ export function UploadStagingQueue({
   const size = formatSize(limit);
   const blocked = uploading || disabled;
   const staged = items.filter((item) => item.status === "staged");
-  const retryable = items.filter(
-    (item) => !item.invalid && (item.status === "failed" || item.status === "cancelled"),
-  );
-  const canCombine = maxPages > 1 && staged.length > 1 && staged.length <= maxPages;
+  const validItems = items.filter((item) => !item.invalid);
+  const retryable = validItems.filter((item) => item.status === "failed" || item.status === "cancelled");
+  const canCombine = maxPages > 1 && validItems.length > 1 && validItems.length <= maxPages;
   const sameReceipt = combine && canCombine;
+
+  const resetCompletedItems = (list: StagedUploadItem[]) =>
+    list.map((item) =>
+      item.status === "completed"
+        ? {
+            ...item,
+            status: "staged" as const,
+            stage: "staged" as const,
+            progressPercent: 0,
+            loadedBytes: 0,
+            errorCode: undefined,
+            errorMessage: undefined,
+          }
+        : item,
+    );
 
   const release = (id: string) => {
     const url = previews.current.get(id);
@@ -131,7 +145,7 @@ export function UploadStagingQueue({
         totalBytes: file.size,
       };
     });
-    setItems((previous) => [...previous, ...added]);
+    setItems((previous) => [...resetCompletedItems(previous), ...added]);
   };
 
   const handleFiles = (event: ChangeEvent<HTMLInputElement>) => {
@@ -148,7 +162,7 @@ export function UploadStagingQueue({
   const move = (index: number, offset: number) => {
     const moved = [...items];
     [moved[index], moved[index + offset]] = [moved[index + offset], moved[index]];
-    setItems(moved);
+    setItems(resetCompletedItems(moved));
   };
 
   const stageAgain = (ids: Set<string>) => {
@@ -224,12 +238,16 @@ export function UploadStagingQueue({
     }
   };
 
-  const upload = () => runUpload(staged, sameReceipt);
+  const upload = () => {
+    const targetItems = sameReceipt
+      ? validItems.filter((item) => item.status === "completed" || item.status === "staged")
+      : staged;
+    return runUpload(targetItems, sameReceipt && targetItems.length > 1);
+  };
 
   const retrySingleItem = (item: StagedUploadItem) => {
     if (blocked || !onUploadStart || item.invalid) return;
-    const groupToRetry =
-      sameReceipt && items.length > 1 ? items.filter((candidate) => !candidate.invalid) : [item];
+    const groupToRetry = sameReceipt ? validItems : [item];
     void runUpload(groupToRetry, sameReceipt && groupToRetry.length > 1);
   };
 
@@ -422,7 +440,9 @@ export function UploadStagingQueue({
                     aria-label={t("receiptOcr.staging.remove")}
                     onClick={() => {
                       release(item.id);
-                      setItems((pending) => pending.filter((current) => current.id !== item.id));
+                      setItems((pending) =>
+                        resetCompletedItems(pending.filter((current) => current.id !== item.id)),
+                      );
                     }}
                   >
                     <X aria-hidden="true" className="size-4" />
@@ -438,7 +458,11 @@ export function UploadStagingQueue({
                 <input
                   type="checkbox"
                   checked={sameReceipt}
-                  onChange={(event) => setCombine(event.target.checked)}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setCombine(checked);
+                    if (!checked) setItems((pending) => resetCompletedItems(pending));
+                  }}
                   disabled={blocked}
                   className="size-4 accent-[var(--color-primary)]"
                 />

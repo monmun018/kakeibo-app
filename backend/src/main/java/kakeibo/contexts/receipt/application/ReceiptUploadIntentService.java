@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
 import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
@@ -31,7 +32,9 @@ import kakeibo.sharedkernel.application.ConflictException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 
 /**
@@ -73,6 +76,7 @@ public class ReceiptUploadIntentService {
     private final ReceiptJsonCodec jsonCodec;
     private final ReceiptProcessingPolicy configuration;
     private final ReceiptMetricsPort metrics;
+    private final TransactionTemplate transactionTemplate;
 
     public ReceiptUploadIntentService(
             ReceiptRepository receiptRepo,
@@ -84,7 +88,8 @@ public class ReceiptUploadIntentService {
             ReceiptCommandRepository commandRepo,
             ReceiptJsonCodec jsonCodec,
             ReceiptProcessingPolicy configuration,
-            ReceiptMetricsPort metrics) {
+            ReceiptMetricsPort metrics,
+            PlatformTransactionManager transactionManager) {
         this.receiptRepo = receiptRepo;
         this.intentRepo = intentRepo;
         this.assetRepo = assetRepo;
@@ -95,6 +100,7 @@ public class ReceiptUploadIntentService {
         this.jsonCodec = jsonCodec;
         this.configuration = configuration;
         this.metrics = metrics;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     /**
@@ -232,17 +238,61 @@ public class ReceiptUploadIntentService {
         }
         requirePendingUpload(receipt, intent);
 
-        // Step 3: Stream payload atomically to staging object storage (validates header + exact size)
+        // Step 3: Stream payload to a private temp object outside any DB lock (validates header + exact size)
         long writeStartedNanos = System.nanoTime();
         ReceiptMetricsPort.TimerHandle writeTimer = metrics.startTimer();
-        storagePort.writeStream(
-                intent.getStagingKey(),
-                contentStream,
-                intent.getExpectedMimeType(),
-                intent.getExpectedSizeBytes());
-        metrics.recordUploadStageDuration("staging_write", writeTimer);
-        metrics.recordUploadBytes("staging_write", intent.getExpectedSizeBytes());
-        logUploadStage("staging_write", writeStartedNanos, intent.getExpectedSizeBytes(), 1);
+        String tempKey =
+                storagePort.writeTempStream(
+                        intent.getStagingKey(),
+                        contentStream,
+                        intent.getExpectedMimeType(),
+                        intent.getExpectedSizeBytes());
+        boolean published = false;
+        try {
+            AtomicBoolean didPublish = new AtomicBoolean(false);
+            transactionTemplate.executeWithoutResult(
+                    status -> {
+                        // Step 4: Hold the parent receipt row lock only for the state recheck and
+                        // atomic rename so concurrent completion cannot race with staging writes.
+                        Receipt lockedReceipt =
+                                receiptRepo
+                                        .findByIdAndOwnerIdForUpdate(receiptId, ownerUuid)
+                                        .orElseThrow(
+                                                () ->
+                                                        new IllegalArgumentException(
+                                                                "Receipt not found: " + receiptId));
+                        ReceiptUploadIntent lockedIntent =
+                                intentRepo
+                                        .findById(intentId)
+                                        .orElseThrow(
+                                                () ->
+                                                        new IllegalArgumentException(
+                                                                "Upload intent not found: " + intentId));
+                        if (!lockedIntent.getReceiptId().equals(receiptId)) {
+                            throw new IllegalArgumentException(
+                                    "Upload intent "
+                                            + intentId
+                                            + " does not belong to receipt "
+                                            + receiptId);
+                        }
+                        if (lockedIntent.getStatus() == ReceiptUploadIntentStatus.COMPLETED) {
+                            return;
+                        }
+                        requirePendingUpload(lockedReceipt, lockedIntent);
+                        storagePort.publishTempStagingObject(tempKey, lockedIntent.getStagingKey());
+                        didPublish.set(true);
+                    });
+            published = didPublish.get();
+        } finally {
+            if (!published) {
+                storagePort.delete(tempKey);
+            }
+        }
+        if (published) {
+            metrics.recordUploadStageDuration("staging_write", writeTimer);
+            metrics.recordUploadBytes("staging_write", intent.getExpectedSizeBytes());
+            logUploadStage("staging_write", writeStartedNanos, intent.getExpectedSizeBytes(), 1);
+        }
     }
 
     /**

@@ -344,6 +344,34 @@ describe("receipt upload session recovery", () => {
     expect(digest).toHaveBeenCalledTimes(1);
   });
 
+  it("does not reuse cached preparation when a new File instance replaces the same item id", async () => {
+    const digest = vi.fn().mockResolvedValue(new ArrayBuffer(32));
+    vi.stubGlobal("crypto", { randomUUID: () => "test-id", subtle: { digest } });
+    vi.mocked(createUploadManifest).mockResolvedValue({
+      receiptId: "receipt-1",
+      duplicateReceiptId: null,
+      intents: [{ intentId: "page-1", ordinal: 1, url: "", headers: {}, expiresAt: "2099-01-01" }],
+    });
+    vi.mocked(uploadAssetBinary)
+      .mockRejectedValueOnce(new ReceiptUploadError("network", "offline"))
+      .mockResolvedValueOnce({ receiptId: "receipt-1", intentId: "page-1", status: "uploaded" });
+
+    const replacementFile = new File(["different"], "p1.jpg", { type: "image/jpeg" });
+    Object.defineProperty(replacementFile, "arrayBuffer", {
+      configurable: true,
+      value: async () => new ArrayBuffer(9),
+    });
+    const replacementItem: StagedUploadItem = { ...files[0], file: replacementFile };
+
+    const { result } = renderHook(() => useReceiptUploadSession({ optimizeImages: false }));
+    await act(async () => {
+      await expect(result.current.executeSessionUpload([files[0]], false, vi.fn())).rejects.toThrow();
+      await result.current.executeSessionUpload([replacementItem], false, vi.fn());
+    });
+
+    expect(digest).toHaveBeenCalledTimes(2);
+  });
+
   it("bounds image preparation concurrency at 2 across a 4-page receipt", async () => {
     const fourFiles = ["p1", "p2", "p3", "p4"].map(
       (id): StagedUploadItem => ({

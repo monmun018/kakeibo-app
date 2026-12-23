@@ -64,11 +64,26 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
     @Override
     public void writeStream(
             String objectKey, InputStream data, String expectedMime, long expectedSize) {
-        Path target = resolve(objectKey);
-        Path temp = null;
+        String tempKey = writeTempStream(objectKey, data, expectedMime, expectedSize);
+        boolean published = false;
         try {
-            Files.createDirectories(target.getParent());
-            temp = Files.createTempFile(target.getParent(), ".upload-", ".tmp");
+            publishTempStagingObject(tempKey, objectKey);
+            published = true;
+        } finally {
+            if (!published) {
+                delete(tempKey);
+            }
+        }
+    }
+
+    @Override
+    public String writeTempStream(
+            String stagingKey, InputStream data, String expectedMime, long expectedSize) {
+        String tempKey = stagingKey + "." + UUID.randomUUID() + ".tmp";
+        Path temp = resolve(tempKey);
+        boolean completed = false;
+        try {
+            Files.createDirectories(temp.getParent());
             byte[] buffer = new byte[IO_BUFFER_BYTES];
             byte[] header = new byte[HEADER_PROBE_BYTES];
             int headerLen = 0;
@@ -91,12 +106,12 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
                 }
             }
             ReceiptUploadContent.validateHeaderAndSize(header, headerLen, expectedMime, total, expectedSize);
-            moveAtomically(temp, target);
-            temp = null;
+            completed = true;
+            return tempKey;
         } catch (IOException ex) {
             throw new IllegalStateException("Failed to store receipt file", ex);
         } finally {
-            if (temp != null) {
+            if (!completed) {
                 try {
                     Files.deleteIfExists(temp);
                 } catch (IOException ignored) {
@@ -104,6 +119,11 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
                 }
             }
         }
+    }
+
+    @Override
+    public void publishTempStagingObject(String tempKey, String stagingKey) {
+        promoteFile(tempKey, stagingKey);
     }
 
     public byte[] read(String objectKey) {
@@ -146,13 +166,34 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
         if (!exists(stagingKey) && !exists(targetKey)) {
             throw new IllegalArgumentException("Receipt staging file is missing");
         }
-        boolean hasStaging = exists(stagingKey);
-        Path source = resolve(hasStaging ? stagingKey : targetKey);
-        String sha256 = verifyAndDigestFile(source, expectedMime, expectedSize);
-        if (hasStaging) {
-            promoteFile(stagingKey, targetKey);
+        if (exists(stagingKey)) {
+            Path target = resolve(targetKey);
+            Path snapshot = null;
+            try {
+                Files.createDirectories(target.getParent());
+                snapshot =
+                        target.getParent()
+                                .resolve("." + target.getFileName() + "." + UUID.randomUUID() + ".promote.tmp");
+                // Snapshot atomically before hashing so a concurrent staging write cannot swap the
+                // promoted bytes after the SHA-256 digest is computed.
+                moveAtomically(resolve(stagingKey), snapshot);
+                String sha256 = verifyAndDigestFile(snapshot, expectedMime, expectedSize);
+                moveAtomically(snapshot, target);
+                snapshot = null;
+                return sha256;
+            } catch (IOException ex) {
+                throw new IllegalStateException("Failed to promote receipt staging file", ex);
+            } finally {
+                if (snapshot != null) {
+                    try {
+                        Files.deleteIfExists(snapshot);
+                    } catch (IOException ignored) {
+                        // Best-effort cleanup of temporary promotion snapshot.
+                    }
+                }
+            }
         }
-        return sha256;
+        return verifyAndDigestFile(resolve(targetKey), expectedMime, expectedSize);
     }
 
     private String verifyAndDigestFile(Path source, String expectedMime, long expectedSize) {
