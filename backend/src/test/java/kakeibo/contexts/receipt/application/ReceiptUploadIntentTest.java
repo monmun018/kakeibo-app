@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.AssetDeclaration;
 import kakeibo.contexts.receipt.application.ReceiptUploadIntentService.ReceiptUploadManifest;
 import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort;
 import kakeibo.contexts.receipt.domain.Receipt;
 import kakeibo.contexts.receipt.domain.ReceiptRepository;
 import kakeibo.contexts.receipt.domain.ReceiptState;
@@ -77,6 +78,48 @@ class ReceiptUploadIntentTest {
         }
     }
 
+    static class CapturingReceiptMetricsPort implements ReceiptMetricsPort {
+        final List<String> recordedUploadStages = new CopyOnWriteArrayList<>();
+        final List<Long> recordedUploadBytes = new CopyOnWriteArrayList<>();
+
+        @Override
+        public TimerHandle startTimer() {
+            return new TimerHandle() {};
+        }
+
+        @Override
+        public void recordQueueWait(java.time.OffsetDateTime queuedAt, java.time.OffsetDateTime startedAt) {}
+
+        @Override
+        public void recordStageDuration(String stage, TimerHandle timer) {}
+
+        @Override
+        public void recordUploadStageDuration(String stage, TimerHandle timer) {
+            recordedUploadStages.add(stage);
+        }
+
+        @Override
+        public void recordUploadBytes(String stage, long bytes) {
+            recordedUploadBytes.add(bytes);
+        }
+
+        @Override
+        public void recordConfirmDuration(TimerHandle timer) {}
+
+        @Override
+        public void recordFailure(String stage, String errorCode) {}
+
+        @Override
+        public ObservationHandle openProcessingObservation(UUID receiptId, UUID jobId) {
+            return null;
+        }
+
+        @Override
+        public ObservationHandle openConfirmObservation(UUID receiptId, UUID draftId) {
+            return null;
+        }
+    }
+
     @SpringBootConfiguration
     @EnableAutoConfiguration(exclude = {RabbitAutoConfiguration.class})
     @EntityScan(basePackages = "kakeibo.contexts.receipt.infrastructure.persistence")
@@ -98,6 +141,11 @@ class ReceiptUploadIntentTest {
         public CapturingReceiptEventOutboxPort capturingReceiptEventOutboxPort() {
             return new CapturingReceiptEventOutboxPort();
         }
+
+        @Bean
+        public CapturingReceiptMetricsPort capturingReceiptMetricsPort() {
+            return new CapturingReceiptMetricsPort();
+        }
     }
 
     @Autowired private ReceiptUploadIntentService intentService;
@@ -105,6 +153,8 @@ class ReceiptUploadIntentTest {
     @Autowired private ReceiptRepository receiptRepo;
 
     @Autowired private CapturingReceiptEventOutboxPort outboxPort;
+
+    @Autowired private CapturingReceiptMetricsPort metricsPort;
 
     @Autowired private ReceiptObjectStorage objectStorage;
 
@@ -124,6 +174,8 @@ class ReceiptUploadIntentTest {
     void setUp() {
         outboxPort.queuedJobs.clear();
         outboxPort.reviewEvents.clear();
+        metricsPort.recordedUploadStages.clear();
+        metricsPort.recordedUploadBytes.clear();
     }
 
     @Test
@@ -397,6 +449,122 @@ class ReceiptUploadIntentTest {
         assertThat(objectStorage.verifyAndPromoteStagingObject(
                         key + "/staging", key + "/target", "image/jpeg", replacement.length))
                 .isEqualTo(hash);
+    }
+
+    @Test
+    @DisplayName("Concurrent staging writes preserve page ordinals and record upload metrics")
+    void concurrentStagingWritesPreserveOrdinalsAndRecordMetrics() throws Exception {
+        String ownerId = seedOwner();
+        List<AssetDeclaration> items =
+                List.of(
+                        new AssetDeclaration("p1.jpg", "image/jpeg", 2048L),
+                        new AssetDeclaration("p2.jpg", "image/jpeg", 3072L),
+                        new AssetDeclaration("p3.jpg", "image/jpeg", 4096L));
+        ReceiptUploadManifest manifest = intentService.registerReceiptUploadManifest(ownerId, items);
+        UUID receiptId = manifest.receiptId();
+
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        List<Future<?>> futures = new java.util.ArrayList<>();
+        for (var intent : manifest.intents()) {
+            byte[] payload = jpeg((int) items.get(intent.ordinal() - 1).sizeBytes());
+            payload[payload.length - 1] = (byte) intent.ordinal();
+            futures.add(
+                    pool.submit(
+                            () -> {
+                                startLatch.await();
+                                intentService.storeStagingAsset(
+                                        ownerId,
+                                        receiptId,
+                                        intent.intentId(),
+                                        new java.io.ByteArrayInputStream(payload));
+                                return null;
+                            }));
+        }
+        startLatch.countDown();
+        for (Future<?> f : futures) {
+            f.get(10, TimeUnit.SECONDS);
+        }
+        pool.shutdown();
+
+        assertThat(metricsPort.recordedUploadStages).contains("manifest", "staging_write");
+        assertThat(metricsPort.recordedUploadBytes).containsExactlyInAnyOrder(2048L, 3072L, 4096L);
+
+        // Concurrent and duplicate completions produce exactly one asset per ordinal and one job
+        ExecutorService completePool = Executors.newFixedThreadPool(4);
+        CountDownLatch completeLatch = new CountDownLatch(1);
+        List<Future<?>> completeFutures = new java.util.ArrayList<>();
+        for (var intent : manifest.intents()) {
+            completeFutures.add(
+                    completePool.submit(
+                            () -> {
+                                completeLatch.await();
+                                intentService.completeAssetUpload(ownerId, receiptId, intent.intentId());
+                                return null;
+                            }));
+        }
+        // Duplicate replay of first intent racing alongside initial completions
+        UUID firstIntent = manifest.intents().getFirst().intentId();
+        completeFutures.add(
+                completePool.submit(
+                        () -> {
+                            completeLatch.await();
+                            intentService.completeAssetUpload(ownerId, receiptId, firstIntent);
+                            return null;
+                        }));
+        completeLatch.countDown();
+        for (Future<?> f : completeFutures) {
+            f.get(10, TimeUnit.SECONDS);
+        }
+        completePool.shutdown();
+
+        assertThat(receiptRepo.findById(receiptId).orElseThrow().getState())
+                .isEqualTo(ReceiptState.PROCESSING);
+        assertThat(outboxPort.queuedJobs).hasSize(1);
+        Integer assetCount =
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM receipt_assets WHERE receipt_id = ?",
+                        Integer.class,
+                        receiptId);
+        assertThat(assetCount).isEqualTo(3);
+        List<Integer> ordinals =
+                jdbcTemplate.queryForList(
+                        "SELECT ordinal FROM receipt_assets WHERE receipt_id = ? ORDER BY ordinal ASC",
+                        Integer.class,
+                        receiptId);
+        assertThat(ordinals).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    @DisplayName("Streaming upload rejects cross-owner access and oversized payloads")
+    void streamingUploadRejectsCrossOwnerAndSizeMismatch() {
+        String owner = seedOwner();
+        String otherOwner = seedOwner();
+        var manifest =
+                intentService.registerReceiptUploadManifest(
+                        owner, List.of(new AssetDeclaration("receipt.jpg", "image/jpeg", 1024)));
+        var intent = manifest.intents().getFirst();
+
+        assertThatThrownBy(
+                        () ->
+                                intentService.storeStagingAsset(
+                                        otherOwner,
+                                        manifest.receiptId(),
+                                        intent.intentId(),
+                                        new java.io.ByteArrayInputStream(jpeg(1024))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Receipt not found");
+
+        assertThatThrownBy(
+                        () ->
+                                intentService.storeStagingAsset(
+                                        owner,
+                                        manifest.receiptId(),
+                                        intent.intentId(),
+                                        new java.io.ByteArrayInputStream(jpeg(2048))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("size does not match");
+        assertThat(objectStorage.exists(intent.stagingKey())).isFalse();
     }
 
     private void stageAll(String owner, ReceiptUploadManifest manifest, List<AssetDeclaration> items) {

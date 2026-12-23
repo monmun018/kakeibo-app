@@ -1,5 +1,7 @@
 package kakeibo.contexts.receipt.application;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -11,6 +13,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.port.ReceiptEventOutboxPort;
+import kakeibo.contexts.receipt.application.port.ReceiptMetricsPort;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import kakeibo.contexts.receipt.application.port.ReceiptProcessingPolicy;
 import kakeibo.contexts.receipt.domain.Receipt;
@@ -25,6 +28,8 @@ import kakeibo.contexts.receipt.domain.ReceiptUploadIntent;
 import kakeibo.contexts.receipt.domain.ReceiptUploadIntentStatus;
 import kakeibo.platform.id.UuidGenerator;
 import kakeibo.sharedkernel.application.ConflictException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -35,6 +40,9 @@ import tools.jackson.core.type.TypeReference;
  */
 @Service
 public class ReceiptUploadIntentService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReceiptUploadIntentService.class);
+    private static final long NANOS_PER_MS = 1_000_000L;
 
     public static final long MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024L; // 10 MiB
     public static final int MAX_ASSETS = 10;
@@ -64,6 +72,7 @@ public class ReceiptUploadIntentService {
     private final ReceiptCommandRepository commandRepo;
     private final ReceiptJsonCodec jsonCodec;
     private final ReceiptProcessingPolicy configuration;
+    private final ReceiptMetricsPort metrics;
 
     public ReceiptUploadIntentService(
             ReceiptRepository receiptRepo,
@@ -74,7 +83,8 @@ public class ReceiptUploadIntentService {
             ReceiptEventOutboxPort outboxPort,
             ReceiptCommandRepository commandRepo,
             ReceiptJsonCodec jsonCodec,
-            ReceiptProcessingPolicy configuration) {
+            ReceiptProcessingPolicy configuration,
+            ReceiptMetricsPort metrics) {
         this.receiptRepo = receiptRepo;
         this.intentRepo = intentRepo;
         this.assetRepo = assetRepo;
@@ -84,6 +94,7 @@ public class ReceiptUploadIntentService {
         this.commandRepo = commandRepo;
         this.jsonCodec = jsonCodec;
         this.configuration = configuration;
+        this.metrics = metrics;
     }
 
     /**
@@ -103,6 +114,8 @@ public class ReceiptUploadIntentService {
     @Transactional
     public ReceiptUploadManifest registerReceiptUploadManifest(
             String ownerId, List<AssetDeclaration> assets, String idempotencyKey) {
+        long startedNanos = System.nanoTime();
+        ReceiptMetricsPort.TimerHandle timer = metrics.startTimer();
         validateDeclarations(assets);
         UUID ownerUuid = resolveOwnerUuid(ownerId);
         boolean keyed = idempotencyKey != null && !idempotencyKey.isBlank();
@@ -167,6 +180,8 @@ public class ReceiptUploadIntentService {
         if (keyed) {
             commandRepo.markSucceeded(ownerUuid, idempotencyKey, jsonCodec.write(manifest));
         }
+        metrics.recordUploadStageDuration("manifest", timer);
+        logUploadStage("manifest", startedNanos, assets.stream().mapToLong(AssetDeclaration::sizeBytes).sum(), assets.size());
         return manifest;
     }
 
@@ -178,19 +193,30 @@ public class ReceiptUploadIntentService {
      * @param intentId upload intent identifier
      * @param bytes raw asset binary bytes
      */
-    @Transactional
     public void storeStagingAsset(String ownerId, UUID receiptId, UUID intentId, byte[] bytes) {
-        // Step 1: Validate payload presence and user ownership
         if (bytes == null || bytes.length == 0) {
+            throw new IllegalArgumentException("Asset binary content cannot be empty");
+        }
+        storeStagingAsset(ownerId, receiptId, intentId, new ByteArrayInputStream(bytes));
+    }
+
+    /**
+     * Streams binary payload directly into staging object storage without holding a row lock
+     * across file I/O, preserving owner verification, state checks, and atomic staging writes.
+     */
+    public void storeStagingAsset(
+            String ownerId, UUID receiptId, UUID intentId, InputStream contentStream) {
+        // Step 1: Validate stream presence and user ownership without locking the receipt row
+        if (contentStream == null) {
             throw new IllegalArgumentException("Asset binary content cannot be empty");
         }
         UUID ownerUuid = resolveOwnerUuid(ownerId);
         Receipt receipt =
                 receiptRepo
-                        .findByIdAndOwnerIdForUpdate(receiptId, ownerUuid)
+                        .findByIdAndOwnerId(receiptId, ownerUuid)
                         .orElseThrow(() -> new IllegalArgumentException("Receipt not found: " + receiptId));
 
-        // Step 2: Resolve upload intent and verify parent linkage
+        // Step 2: Resolve upload intent and verify parent linkage and pending status
         ReceiptUploadIntent intent =
                 intentRepo
                         .findById(intentId)
@@ -201,14 +227,22 @@ public class ReceiptUploadIntentService {
                     "Upload intent " + intentId + " does not belong to receipt " + receiptId);
         }
 
-        ReceiptUploadContent.validate(bytes, intent.getExpectedMimeType(), intent.getExpectedSizeBytes());
         if (intent.getStatus() == ReceiptUploadIntentStatus.COMPLETED) {
             return;
         }
         requirePendingUpload(receipt, intent);
 
-        // Step 3: Write payload to staging object storage
-        storagePort.write(intent.getStagingKey(), bytes);
+        // Step 3: Stream payload atomically to staging object storage (validates header + exact size)
+        long writeStartedNanos = System.nanoTime();
+        ReceiptMetricsPort.TimerHandle writeTimer = metrics.startTimer();
+        storagePort.writeStream(
+                intent.getStagingKey(),
+                contentStream,
+                intent.getExpectedMimeType(),
+                intent.getExpectedSizeBytes());
+        metrics.recordUploadStageDuration("staging_write", writeTimer);
+        metrics.recordUploadBytes("staging_write", intent.getExpectedSizeBytes());
+        logUploadStage("staging_write", writeStartedNanos, intent.getExpectedSizeBytes(), 1);
     }
 
     /**
@@ -258,6 +292,8 @@ public class ReceiptUploadIntentService {
         }
 
         // Step 3: Verify and promote staging object to immutable key
+        long promoteStartedNanos = System.nanoTime();
+        ReceiptMetricsPort.TimerHandle promoteTimer = metrics.startTimer();
         UUID assetId = intent.getId();
         String targetKey = "receipts/" + ownerUuid + "/" + receiptId + "/" + assetId;
         String sha256 =
@@ -266,6 +302,12 @@ public class ReceiptUploadIntentService {
                         targetKey,
                         intent.getExpectedMimeType(),
                         intent.getExpectedSizeBytes());
+        metrics.recordUploadStageDuration("complete_verify_promote", promoteTimer);
+        metrics.recordUploadBytes("complete_verify_promote", intent.getExpectedSizeBytes());
+        logUploadStage("complete_verify_promote", promoteStartedNanos, intent.getExpectedSizeBytes(), 1);
+
+        long finalizeStartedNanos = System.nanoTime();
+        ReceiptMetricsPort.TimerHandle finalizeTimer = metrics.startTimer();
 
         ReceiptAsset asset = new ReceiptAsset();
         asset.setId(assetId);
@@ -326,6 +368,18 @@ public class ReceiptUploadIntentService {
                     new ReceiptEventOutboxPort.JobQueuedEvent(
                             runId, receiptId, ownerUuid, primaryObjectKey, 1, OffsetDateTime.now()));
         }
+        metrics.recordUploadStageDuration("complete_finalize", finalizeTimer);
+        logUploadStage("complete_finalize", finalizeStartedNanos, intent.getExpectedSizeBytes(), 1);
+    }
+
+    private void logUploadStage(String stage, long startedNanos, long sizeBytes, int assetCount) {
+        long durationMs = (System.nanoTime() - startedNanos) / NANOS_PER_MS;
+        log.info(
+                "receipt_upload_stage stage={} durationMs={} sizeBytes={} assetCount={}",
+                stage,
+                durationMs,
+                sizeBytes,
+                assetCount);
     }
 
     private static void requirePendingUpload(Receipt receipt, ReceiptUploadIntent intent) {

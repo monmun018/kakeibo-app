@@ -1,5 +1,8 @@
 package kakeibo.contexts.receipt.application.port;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.UUID;
 
@@ -19,6 +22,19 @@ public interface ReceiptObjectStoragePort {
 
     /** Replaces the object at the key with the supplied bytes. */
     void write(String objectKey, byte[] data);
+
+    /**
+     * Streams payload bytes to storage while verifying expected MIME signature and exact size.
+     * Implementations should avoid buffering the full object in memory when possible.
+     */
+    default void writeStream(
+            String objectKey, InputStream data, String expectedMime, long expectedSize) {
+        try {
+            write(objectKey, data.readAllBytes());
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Failed to read receipt upload stream", ex);
+        }
+    }
 
     /** Stores UTF-8 diagnostic content at the supplied private object key. */
     void writeString(String objectKey, String content);

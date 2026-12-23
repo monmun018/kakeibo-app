@@ -652,6 +652,11 @@ export const enTranslations: Record<string, any> = {
       errors: {
         selectFile: "Please select a receipt file.",
         upload: "Failed to upload receipt.",
+        network: "Network error. Check your connection and retry.",
+        timeout: "Upload timed out. Check your connection and retry.",
+        tooLarge: "File is too large for upload.",
+        serverBusy: "Server is temporarily busy. Please retry.",
+        sessionExpired: "Session expired. Please sign in again.",
       },
     },
     inbox: {
@@ -810,6 +815,12 @@ export const enTranslations: Record<string, any> = {
       pageSkipped: "Skipped because a previous page failed.",
       multiFailed: "Some pages failed to upload.",
       uploaded: "Receipts uploaded ({count}).",
+      uploadedQueuedOcr: "Upload confirmed ({count}). Reading receipt in the background…",
+      preparing: "Preparing photo…",
+      uploadingProgress: "Uploading… {percent}%",
+      confirming: "Confirming upload…",
+      queuedForOcr: "Uploaded · Queued for OCR",
+      retryItem: "Retry this file",
       failed: "Some files failed to upload ({count}).",
     },
     viewer: {

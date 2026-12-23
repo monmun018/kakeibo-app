@@ -12,6 +12,7 @@ export type AuthConfig = {
   idleRefreshSkewMs: number;
   trustedRolloverWindowMs: number;
   backendRequestTimeoutMs: number;
+  backendUploadTimeoutMs: number;
   refreshRequestTimeoutMs: number;
 };
 
@@ -104,6 +105,11 @@ export function readAuthConfig(environment: AuthEnvironment = process.env): Auth
       "BACKEND_REQUEST_TIMEOUT_MS",
       environment.BACKEND_REQUEST_TIMEOUT_MS,
       10_000,
+    ),
+    backendUploadTimeoutMs: positiveMilliseconds(
+      "BACKEND_UPLOAD_TIMEOUT_MS",
+      environment.BACKEND_UPLOAD_TIMEOUT_MS,
+      60_000,
     ),
     refreshRequestTimeoutMs: positiveMilliseconds(
       "REFRESH_REQUEST_TIMEOUT_MS",

@@ -1,12 +1,13 @@
 import { NextResponse, after } from "next/server";
 import { receiptThumbnail, withReceiptThumbnailSlot } from "../receipt-thumbnail";
-import { backendFetch } from "../../../../backend/api-client";
+import { backendFetch, backendStreamFetch } from "../../../../backend/api-client";
 import { sessionService } from "../../../../auth/session-service";
 import { assertSameOriginMutation } from "../../security";
 import { configuredAppOrigin, expireSessionCookie, privateJson, sessionIdFrom } from "../../auth/shared";
 import {
   JSON_BODY_LIMIT,
   MULTIPART_BODY_LIMIT,
+  createBoundedByteStream,
   readBoundedBody,
   validDeclaredBodyLength,
 } from "../body-limits";
@@ -99,6 +100,19 @@ function isChangePasswordPath(path: readonly string[]): boolean {
   return path.length === 3 && path[0] === "users" && path[1] === "me" && path[2] === "password";
 }
 
+function receiptUploadRouteLabel(path: readonly string[]): string | null {
+  if (path.length === 2 && path[0] === "receipts" && path[1] === "upload-manifest") return "manifest";
+  if (
+    path[0] === "receipts" &&
+    ((path.length === 3 && path[2] === "binary") ||
+      (path.length === 5 && path[2] === "assets" && path[4] === "binary"))
+  )
+    return "binary";
+  if (path.length === 5 && path[0] === "receipts" && path[2] === "assets" && path[4] === "complete")
+    return "complete";
+  return null;
+}
+
 const handle: Handler = async (request, context) => {
   const { path } = await context.params;
   if (!Array.isArray(path) || !isAllowed(request.method, path) || !rawPathIsSafe(request, path))
@@ -140,8 +154,14 @@ const handle: Handler = async (request, context) => {
     url.searchParams.get("thumbnail") === "1";
   if (wantsThumbnail) url.searchParams.delete("thumbnail");
   const backendPath = `/${path.join("/")}${url.search}`;
+  const uploadStage = method === "POST" ? receiptUploadRouteLabel(path) : null;
+  const shouldStreamUpload = uploadStage === "binary" && request.body !== null;
+  const startedAt = uploadStage ? performance.now() : 0;
+  let bodyMs = 0;
+  let bytesTransferred = 0;
   let body: ArrayBuffer | undefined;
-  if (method !== "GET" && method !== "HEAD") {
+  if (method !== "GET" && method !== "HEAD" && !shouldStreamUpload) {
+    const bodyStart = uploadStage ? performance.now() : 0;
     const limit = mutationContentType(path) === "multipart" ? MULTIPART_BODY_LIMIT : JSON_BODY_LIMIT;
     const result = await readBoundedBody(request, limit);
     if (!result.ok)
@@ -150,6 +170,10 @@ const handle: Handler = async (request, context) => {
         result.reason === "too_large" ? 413 : 400,
       );
     body = result.body;
+    if (uploadStage) {
+      bodyMs = Math.round(performance.now() - bodyStart);
+      bytesTransferred = body.byteLength;
+    }
   }
 
   const upstreamHeaders = safeRequestHeaders(request, path);
@@ -178,11 +202,40 @@ const handle: Handler = async (request, context) => {
       return thumbnail;
     }
 
+    if (shouldStreamUpload && request.body) {
+      const contentLength = request.headers.get("content-length");
+      if (contentLength !== null) upstreamHeaders.set("content-length", contentLength);
+      const bounded = createBoundedByteStream(request.body, MULTIPART_BODY_LIMIT);
+      const upstreamStart = performance.now();
+      const upstream = await backendStreamFetch(sessionId, backendPath, {
+        method,
+        headers: upstreamHeaders,
+        body: bounded.stream,
+        signal: request.signal,
+      });
+      if (bounded.didExceedLimit()) {
+        return privateJson({ error: "payload_too_large" }, 413);
+      }
+      const upstreamMs = Math.round(performance.now() - upstreamStart);
+      bytesTransferred = bounded.getBytesRead();
+      const response = privateResponse(upstream);
+      after(() => {
+        const totalMs = Math.round(performance.now() - startedAt);
+        const rssMb = Math.round(process.memoryUsage().rss / 1048576);
+        console.info(
+          `[bff-upload] stage=${uploadStage} mode=stream status=${upstream.status} bodyMs=0 upstreamMs=${upstreamMs} totalMs=${totalMs} bytes=${bytesTransferred} rssMb=${rssMb}`,
+        );
+      });
+      return response;
+    }
+
+    const upstreamStart = uploadStage ? performance.now() : 0;
     const upstream = await backendFetch(sessionId, backendPath, {
       method,
       headers: upstreamHeaders,
       body,
     });
+    const upstreamMs = uploadStage ? Math.round(performance.now() - upstreamStart) : 0;
 
     let responseBodyOverride: BodyInit | null | undefined;
     let currentSessionTerminated = false;
@@ -212,7 +265,15 @@ const handle: Handler = async (request, context) => {
 
     // Defer non-critical BFF proxy logging after the response is sent to the client
     after(() => {
-      console.info(`[bff] ${method} /${path.join("/")} → ${upstream.status}`);
+      if (uploadStage) {
+        const totalMs = Math.round(performance.now() - startedAt);
+        const rssMb = Math.round(process.memoryUsage().rss / 1048576);
+        console.info(
+          `[bff-upload] stage=${uploadStage} mode=buffered status=${upstream.status} bodyMs=${bodyMs} upstreamMs=${upstreamMs} totalMs=${totalMs} bytes=${bytesTransferred} rssMb=${rssMb}`,
+        );
+      } else {
+        console.info(`[bff] ${method} /${path.join("/")} → ${upstream.status}`);
+      }
     });
     return response;
   } catch {

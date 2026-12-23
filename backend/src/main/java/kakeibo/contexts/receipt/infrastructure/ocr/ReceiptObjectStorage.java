@@ -1,6 +1,8 @@
 package kakeibo.contexts.receipt.infrastructure.ocr;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
@@ -8,11 +10,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.UUID;
 import kakeibo.contexts.receipt.application.ReceiptUploadContent;
+import kakeibo.contexts.receipt.application.ReceiptUploadIntentService;
 import kakeibo.contexts.receipt.application.port.ReceiptObjectStoragePort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Primary;
@@ -23,6 +27,9 @@ import org.springframework.stereotype.Component;
 @Primary
 @RequiredArgsConstructor
 public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
+
+    private static final int IO_BUFFER_BYTES = 64 * 1024;
+    private static final int HEADER_PROBE_BYTES = 16;
 
     private final ReceiptOcrProperties properties;
 
@@ -51,6 +58,51 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
             Files.write(target, data);
         } catch (IOException ex) {
             throw new IllegalStateException("Failed to store receipt file", ex);
+        }
+    }
+
+    @Override
+    public void writeStream(
+            String objectKey, InputStream data, String expectedMime, long expectedSize) {
+        Path target = resolve(objectKey);
+        Path temp = null;
+        try {
+            Files.createDirectories(target.getParent());
+            temp = Files.createTempFile(target.getParent(), ".upload-", ".tmp");
+            byte[] buffer = new byte[IO_BUFFER_BYTES];
+            byte[] header = new byte[HEADER_PROBE_BYTES];
+            int headerLen = 0;
+            long total = 0;
+            long maxAllowed = Math.min(expectedSize, ReceiptUploadIntentService.MAX_FILE_SIZE_BYTES);
+            try (OutputStream out = Files.newOutputStream(temp)) {
+                int read;
+                while ((read = data.read(buffer)) != -1) {
+                    if (headerLen < HEADER_PROBE_BYTES) {
+                        int copy = Math.min(HEADER_PROBE_BYTES - headerLen, read);
+                        System.arraycopy(buffer, 0, header, headerLen, copy);
+                        headerLen += copy;
+                    }
+                    total += read;
+                    if (total > maxAllowed) {
+                        throw new IllegalArgumentException(
+                                "Receipt content size does not match upload declaration");
+                    }
+                    out.write(buffer, 0, read);
+                }
+            }
+            ReceiptUploadContent.validateHeaderAndSize(header, headerLen, expectedMime, total, expectedSize);
+            moveAtomically(temp, target);
+            temp = null;
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to store receipt file", ex);
+        } finally {
+            if (temp != null) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of incomplete temp file.
+                }
+            }
         }
     }
 
@@ -95,15 +147,38 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
             throw new IllegalArgumentException("Receipt staging file is missing");
         }
         boolean hasStaging = exists(stagingKey);
-        byte[] data = read(hasStaging ? stagingKey : targetKey);
-        ReceiptUploadContent.validate(data, expectedMime, expectedSize);
+        Path source = resolve(hasStaging ? stagingKey : targetKey);
+        String sha256 = verifyAndDigestFile(source, expectedMime, expectedSize);
         if (hasStaging) {
             promoteFile(stagingKey, targetKey);
         }
+        return sha256;
+    }
+
+    private String verifyAndDigestFile(Path source, String expectedMime, long expectedSize) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+            long actualSize = Files.size(source);
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] header = new byte[HEADER_PROBE_BYTES];
+            int headerLen = 0;
+            byte[] buffer = new byte[IO_BUFFER_BYTES];
+            try (DigestInputStream in = new DigestInputStream(Files.newInputStream(source), digest)) {
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    if (headerLen < HEADER_PROBE_BYTES) {
+                        int copy = Math.min(HEADER_PROBE_BYTES - headerLen, read);
+                        System.arraycopy(buffer, 0, header, headerLen, copy);
+                        headerLen += copy;
+                    }
+                }
+            }
+            ReceiptUploadContent.validateHeaderAndSize(
+                    header, headerLen, expectedMime, actualSize, expectedSize);
+            return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 is unavailable", ex);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to read receipt file", ex);
         }
     }
 
@@ -111,14 +186,17 @@ public class ReceiptObjectStorage implements ReceiptObjectStoragePort {
         Path target = resolve(targetKey);
         try {
             Files.createDirectories(target.getParent());
-            Path source = resolve(stagingKey);
-            try {
-                Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException ex) {
-                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-            }
+            moveAtomically(resolve(stagingKey), target);
         } catch (IOException ex) {
             throw new IllegalStateException("Failed to promote receipt staging file", ex);
+        }
+    }
+
+    private void moveAtomically(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException ex) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

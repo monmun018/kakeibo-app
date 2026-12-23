@@ -14,17 +14,26 @@ public final class ReceiptUploadContent {
     private ReceiptUploadContent() {}
 
     public static void validate(byte[] content, String mimeType, long declaredSize) {
-        if (content.length != declaredSize || declaredSize <= 0
+        validateHeaderAndSize(content, content.length, mimeType, content.length, declaredSize);
+    }
+
+    /**
+     * Validates exact byte size and magic-byte header without requiring the entire payload in heap.
+     */
+    public static void validateHeaderAndSize(
+            byte[] header, int headerLength, String mimeType, long actualSize, long declaredSize) {
+        if (actualSize != declaredSize || declaredSize <= 0
                 || declaredSize > ReceiptUploadIntentService.MAX_FILE_SIZE_BYTES) {
             throw new IllegalArgumentException("Receipt content size does not match upload declaration");
         }
+        int len = Math.min(headerLength, header.length);
         boolean valid = switch (mimeType) {
-            case "image/jpeg" -> startsWith(content, JPEG);
-            case "image/png" -> startsWith(content, PNG);
-            case "image/webp" -> asciiAt(content, 0, "RIFF") && asciiAt(content, 8, "WEBP");
-            case "image/heic" -> asciiAt(content, 4, "ftyp") && content.length >= 12
-                    && HEIC_BRANDS.contains(new String(content, 8, 4, StandardCharsets.US_ASCII));
-            case "application/pdf" -> asciiAt(content, 0, "%PDF-");
+            case "image/jpeg" -> startsWith(header, len, JPEG);
+            case "image/png" -> startsWith(header, len, PNG);
+            case "image/webp" -> asciiAt(header, len, 0, "RIFF") && asciiAt(header, len, 8, "WEBP");
+            case "image/heic" -> asciiAt(header, len, 4, "ftyp") && len >= 12
+                    && HEIC_BRANDS.contains(new String(header, 8, 4, StandardCharsets.US_ASCII));
+            case "application/pdf" -> asciiAt(header, len, 0, "%PDF-");
             default -> false;
         };
         if (!valid) {
@@ -32,14 +41,14 @@ public final class ReceiptUploadContent {
         }
     }
 
-    private static boolean asciiAt(byte[] content, int offset, String signature) {
+    private static boolean asciiAt(byte[] content, int len, int offset, String signature) {
         byte[] expected = signature.getBytes(StandardCharsets.US_ASCII);
-        return content.length >= offset + expected.length
+        return len >= offset + expected.length
                 && Arrays.equals(content, offset, offset + expected.length, expected, 0, expected.length);
     }
 
-    private static boolean startsWith(byte[] content, byte[] signature) {
-        return content.length >= signature.length
+    private static boolean startsWith(byte[] content, int len, byte[] signature) {
+        return len >= signature.length
                 && Arrays.equals(content, 0, signature.length, signature, 0, signature.length);
     }
 }

@@ -650,6 +650,11 @@ export const viTranslations: Record<string, any> = {
       errors: {
         selectFile: "Hãy chọn tệp hóa đơn.",
         upload: "Tải lên hóa đơn thất bại.",
+        network: "Lỗi mạng. Kiểm tra kết nối và thử lại.",
+        timeout: "Quá thời gian tải lên. Kiểm tra kết nối và thử lại.",
+        tooLarge: "Tệp vượt quá dung lượng cho phép.",
+        serverBusy: "Máy chủ tạm thời bận. Vui lòng thử lại.",
+        sessionExpired: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
       },
     },
     inbox: {
@@ -807,6 +812,12 @@ export const viTranslations: Record<string, any> = {
       pageSkipped: "Đã bỏ qua vì trang trước tải lên thất bại.",
       multiFailed: "Một số trang tải lên thất bại.",
       uploaded: "Đã tải lên hóa đơn ({count}).",
+      uploadedQueuedOcr: "Đã xác nhận tải lên ({count}). Đang đọc hóa đơn ở chế độ nền…",
+      preparing: "Đang chuẩn bị ảnh…",
+      uploadingProgress: "Đang tải lên… {percent}%",
+      confirming: "Đang xác nhận tải lên…",
+      queuedForOcr: "Đã tải lên · Chờ OCR",
+      retryItem: "Thử lại tệp này",
       failed: "Một số tệp tải lên thất bại ({count}).",
     },
     viewer: {

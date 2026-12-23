@@ -2,6 +2,7 @@ package kakeibo.api.controller;
 
 import jakarta.validation.Valid;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
@@ -199,11 +200,16 @@ public class ReceiptController {
             @PathVariable("receiptId") UUID receiptId,
             @PathVariable("intentId") UUID intentId,
             @RequestPart("file") MultipartFile file) {
-        // Step 1: Read and validate binary payload
-        byte[] bytes = readBytes(file);
-
-        // Step 2: Store binary payload into staging object storage under owner verification
-        uploadIntentService.storeStagingAsset(principal.id().toString(), receiptId, intentId, bytes);
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Asset binary content cannot be empty");
+        }
+        // Step 1: Stream multipart payload straight into staging storage without full heap buffering
+        try (InputStream contentStream = file.getInputStream()) {
+            uploadIntentService.storeStagingAsset(
+                    principal.id().toString(), receiptId, intentId, contentStream);
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
 
         return ResponseEntity.ok(new UploadAssetBinaryResponse(receiptId, intentId, "UPLOADED"));
     }

@@ -14,6 +14,12 @@ public interface ReceiptMetricsPort {
     /** Completes a timer against the named processing stage. */
     void recordStageDuration(String stage, TimerHandle timer);
 
+    /** Completes a timer against the named upload pipeline stage, kept separate from OCR stages. */
+    default void recordUploadStageDuration(String stage, TimerHandle timer) {}
+
+    /** Records payload byte size for the named upload stage. */
+    default void recordUploadBytes(String stage, long bytes) {}
+
     /** Completes a timer for the synchronous confirmation workflow. */
     void recordConfirmDuration(TimerHandle timer);
 

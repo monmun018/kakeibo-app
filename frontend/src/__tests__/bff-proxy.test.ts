@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { backendFetch, upstreamSession } = vi.hoisted(() => ({
+const { backendFetch, backendStreamFetch, upstreamSession } = vi.hoisted(() => ({
   backendFetch: vi.fn(),
+  backendStreamFetch: vi.fn(),
   upstreamSession: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
@@ -11,6 +12,10 @@ vi.mock("next/server", async (importOriginal) => {
 });
 vi.mock("../backend/api-client", () => ({
   backendFetch,
+  backendStreamFetch: (...args: unknown[]) => {
+    backendStreamFetch(...args);
+    return backendFetch(...args);
+  },
   backendFetchWithSession: vi.fn(async (...args: unknown[]) => ({
     response: await backendFetch(...args),
     session: upstreamSession(),
