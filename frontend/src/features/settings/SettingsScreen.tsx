@@ -348,7 +348,7 @@ export function SettingsScreen() {
                         setSearchQuery("");
                         replaceSection(entry.section);
                       }}
-                      className="flex w-full items-center justify-between gap-4 py-3 text-left transition hover:bg-[var(--color-surface-muted)]/50"
+                      className="flex w-full items-center justify-between gap-4 rounded-[8px] px-2 py-3 text-left transition-colors hover:bg-[rgba(218,244,235,0.45)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-[var(--color-text-strong)]">{entry.title}</p>

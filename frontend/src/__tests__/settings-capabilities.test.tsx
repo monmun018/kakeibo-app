@@ -85,6 +85,27 @@ describe("Settings capability states", () => {
     expect(search).toHaveValue("");
   });
 
+  it("styles the active desktop Settings nav item with the Kakeibo mint brand theme", () => {
+    render(
+      <QueryProvider>
+        <I18nProvider>
+          <SettingsPage />
+        </I18nProvider>
+      </QueryProvider>,
+    );
+
+    const activeItem = screen
+      .getAllByRole("button", { name: /^preferences$/i })
+      .find((button) => button.getAttribute("aria-current") === "page");
+    expect(activeItem).toBeDefined();
+    expect(activeItem).toHaveClass(
+      "bg-[rgba(218,244,235,0.78)]",
+      "text-[var(--brand-strong)]",
+      "focus-visible:ring-[var(--focus-ring)]",
+    );
+    expect(activeItem).not.toHaveClass("bg-[var(--color-surface-muted)]");
+  });
+
   it("keeps supported preferences active inline and unsupported capabilities inert across sections", async () => {
     render(
       <QueryProvider>

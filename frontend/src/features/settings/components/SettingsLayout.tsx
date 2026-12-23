@@ -80,7 +80,7 @@ export function SettingsLayout({
           type="button"
           onClick={() => onSearchChange("")}
           aria-label={clearSearchLabel}
-          className="absolute right-2 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-surface-default)] hover:text-[var(--color-text-strong)]"
+          className="absolute right-2 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-default)] hover:text-[var(--color-text-strong)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
@@ -111,7 +111,7 @@ export function SettingsLayout({
                         type="button"
                         onClick={() => onSelectSection(item.id)}
                         className={cn(
-                          "flex w-full items-center gap-3 px-3.5 text-left transition active:bg-[var(--color-surface-muted)]",
+                          "flex w-full items-center gap-3 px-3.5 text-left transition-colors active:bg-[var(--color-primary-50)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-primary-500)]",
                           item.isAccountCard ? "min-h-[64px] py-3" : "min-h-[50px] py-2.5",
                         )}
                       >
@@ -172,16 +172,16 @@ export function SettingsLayout({
                         }}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[14px] transition-colors",
+                          "flex w-full items-center gap-2.5 rounded-[8px] border px-2.5 py-1.5 text-left text-[14px] transition-[background-color,border-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]",
                           active
-                            ? "bg-[var(--color-surface-muted)] font-semibold text-[var(--color-text-strong)]"
-                            : "font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]/60 hover:text-[var(--color-text-strong)]",
+                            ? "border-[rgba(131,216,191,0.7)] bg-[rgba(218,244,235,0.78)] font-semibold text-[var(--brand-strong)] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
+                            : "border-transparent font-medium text-[var(--color-text-muted)] hover:bg-[rgba(218,244,235,0.45)] hover:text-[var(--color-text-strong)]",
                         )}
                       >
                         <span
                           className={cn(
                             "inline-flex h-5 w-5 shrink-0 items-center justify-center",
-                            active ? "text-[var(--color-text-strong)]" : "text-[var(--color-text-muted)]",
+                            active ? "text-[var(--brand-strong)]" : "text-[var(--color-text-muted)]",
                           )}
                         >
                           {item.icon}

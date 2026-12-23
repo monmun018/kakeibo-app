@@ -12,21 +12,30 @@ type SidebarAccountMenuProps = {
   onLogout: () => void;
   logoutPending: boolean;
   userLabel?: string;
+  pathname?: string;
 };
 
 const linkClassName =
-  "flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-sm text-[var(--color-text-base)] transition-colors data-focus:bg-[var(--color-surface-muted)] data-focus:font-medium data-focus:text-[var(--color-text-strong)]";
+  "flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-sm text-[var(--color-text-base)] transition-colors data-focus:bg-[rgba(218,244,235,0.65)] data-focus:font-medium data-focus:text-[var(--brand-strong)]";
 
 export function SidebarAccountMenu({
   collapsed,
   onLogout,
   logoutPending,
   userLabel,
+  pathname,
 }: SidebarAccountMenuProps) {
   const { t } = useI18n();
   const label = userLabel?.trim() || t("shell.accountMenu");
   const initial = userLabel?.trim() ? userLabel.trim().charAt(0).toUpperCase() : null;
   const tooltip = useCollapsedTooltip(collapsed, label);
+  const active = Boolean(
+    pathname &&
+    (pathname === "/settings" ||
+      pathname.startsWith("/settings/") ||
+      pathname === "/profile" ||
+      pathname.startsWith("/profile/")),
+  );
 
   return (
     <Menu as="div" className="relative">
@@ -36,7 +45,12 @@ export function SidebarAccountMenu({
             {...tooltip.props}
             type="button"
             aria-label={label}
-            className={cn("app-sidebar-link relative z-10 w-full", collapsed && "app-sidebar-link-collapsed")}
+            data-active={active ? "true" : undefined}
+            className={cn(
+              "app-sidebar-link relative z-10 w-full",
+              active && "app-sidebar-link-active",
+              collapsed && "app-sidebar-link-collapsed",
+            )}
           >
             <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--color-primary-800)] text-[11px] font-bold text-[var(--color-text-inverse)]">
               {initial ?? <UserRound className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -48,9 +62,21 @@ export function SidebarAccountMenu({
               )}
               aria-hidden={collapsed}
             >
-              <span className="truncate font-medium text-[var(--color-text-strong)]">{label}</span>
+              <span
+                className={cn(
+                  "truncate",
+                  active
+                    ? "font-semibold text-[var(--brand-strong)]"
+                    : "font-medium text-[var(--color-text-strong)]",
+                )}
+              >
+                {label}
+              </span>
               <ChevronsUpDown
-                className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-muted)]"
+                className={cn(
+                  "h-3.5 w-3.5 shrink-0",
+                  active ? "text-[var(--brand-strong)]" : "text-[var(--color-text-muted)]",
+                )}
                 aria-hidden="true"
               />
             </span>

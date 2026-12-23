@@ -353,20 +353,25 @@ export function DesktopSidebar({
       </div>
 
       <div className={`border-t border-[var(--color-border-subtle)] ${collapsed ? "px-2 py-2.5" : "p-2.5"}`}>
-        <nav className="grid gap-0.5" aria-label={t("navGroups.system")}>
-          {utilityItems.map((item) => (
-            <SidebarNavItem
-              key={item.id}
-              item={item}
-              pathname={pathname}
-              collapsed={collapsed}
-              label={t(item.labelKey)}
-            />
-          ))}
-        </nav>
-        <div className="mt-1">
-          <SidebarAccountMenu collapsed={collapsed} onLogout={logout} logoutPending={logoutPending} />
-        </div>
+        {utilityItems.length > 0 ? (
+          <nav className="mb-1 grid gap-0.5" aria-label={t("navGroups.system")}>
+            {utilityItems.map((item) => (
+              <SidebarNavItem
+                key={item.id}
+                item={item}
+                pathname={pathname}
+                collapsed={collapsed}
+                label={t(item.labelKey)}
+              />
+            ))}
+          </nav>
+        ) : null}
+        <SidebarAccountMenu
+          collapsed={collapsed}
+          pathname={pathname}
+          onLogout={logout}
+          logoutPending={logoutPending}
+        />
       </div>
     </aside>
   );

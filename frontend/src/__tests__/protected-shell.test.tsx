@@ -183,6 +183,37 @@ describe("ProtectedShell", () => {
     expect(screen.getByRole("textbox")).toHaveFocus();
   });
 
+  it("omits the redundant desktop Settings link and marks Account active on settings routes", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/settings";
+
+    render(
+      <I18nProvider>
+        <AppShell>
+          <ProtectedShell title="Settings" hideContentHeader>
+            <div>Body</div>
+          </ProtectedShell>
+        </AppShell>
+      </I18nProvider>,
+    );
+
+    const sidebar = screen.getByTestId("app-shell-sidebar");
+    expect(within(sidebar).queryByRole("link", { name: /^settings$/i })).not.toBeInTheDocument();
+    expect(within(sidebar).queryByRole("navigation", { name: /system/i })).not.toBeInTheDocument();
+
+    const trigger = within(sidebar).getByRole("button", { name: /^account$/i });
+    expect(trigger).toHaveClass("app-sidebar-link-active");
+    expect(trigger).toHaveAttribute("data-active", "true");
+
+    await user.click(trigger);
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: /^profile$/i })).toHaveAttribute(
+      "href",
+      "/settings?section=account",
+    );
+    expect(within(menu).getByRole("menuitem", { name: /^settings$/i })).toHaveAttribute("href", "/settings");
+  });
+
   it("logs out through the BFF without reading browser tokens", async () => {
     const user = userEvent.setup();
 

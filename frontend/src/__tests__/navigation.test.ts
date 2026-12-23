@@ -18,7 +18,7 @@ describe("navigation information architecture", () => {
       "accounts",
     ]);
     expect(secondaryDesktopNavItems.map(({ id }) => id)).toEqual(["tools", "bank-integration"]);
-    expect(utilityDesktopNavItems.map(({ id }) => id)).toEqual(["settings"]);
+    expect(utilityDesktopNavItems.map(({ id }) => id)).toEqual([]);
   });
 
   it("exposes the mobile tabs, add actions, and more destinations", () => {

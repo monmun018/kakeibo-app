@@ -40,7 +40,7 @@ describe("collapsed sidebar labels", () => {
       remove.mockRestore();
     }
   });
-  it("shows the settings label beside the icon on hover and keyboard focus", () => {
+  it("shows the accounts label beside the icon on hover and keyboard focus", () => {
     render(
       <QueryProvider>
         <I18nProvider>
@@ -50,19 +50,20 @@ describe("collapsed sidebar labels", () => {
         </I18nProvider>
       </QueryProvider>,
     );
-    const settings = screen.getByRole("link", { name: "Settings" });
-    expect(settings).not.toHaveAttribute("title");
-    fireEvent.mouseEnter(settings);
-    expect(screen.getByRole("tooltip", { name: "Settings" })).toBeInTheDocument();
-    fireEvent.mouseLeave(settings);
-    expect(screen.queryByRole("tooltip", { name: "Settings" })).not.toBeInTheDocument();
-    act(() => settings.focus());
-    expect(screen.getByRole("tooltip", { name: "Settings" })).toBeInTheDocument();
-    fireEvent.mouseEnter(settings);
-    fireEvent.mouseLeave(settings);
-    expect(screen.getByRole("tooltip", { name: "Settings" })).toBeInTheDocument();
-    act(() => settings.blur());
-    expect(screen.queryByRole("tooltip", { name: "Settings" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+    const accounts = screen.getByRole("link", { name: "Accounts" });
+    expect(accounts).not.toHaveAttribute("title");
+    fireEvent.mouseEnter(accounts);
+    expect(screen.getByRole("tooltip", { name: "Accounts" })).toBeInTheDocument();
+    fireEvent.mouseLeave(accounts);
+    expect(screen.queryByRole("tooltip", { name: "Accounts" })).not.toBeInTheDocument();
+    act(() => accounts.focus());
+    expect(screen.getByRole("tooltip", { name: "Accounts" })).toBeInTheDocument();
+    fireEvent.mouseEnter(accounts);
+    fireEvent.mouseLeave(accounts);
+    expect(screen.getByRole("tooltip", { name: "Accounts" })).toBeInTheDocument();
+    act(() => accounts.blur());
+    expect(screen.queryByRole("tooltip", { name: "Accounts" })).not.toBeInTheDocument();
   });
   it("dismisses stale labels on scroll, Escape and sidebar expansion", () => {
     render(
@@ -74,20 +75,20 @@ describe("collapsed sidebar labels", () => {
         </I18nProvider>
       </QueryProvider>,
     );
-    const settings = screen.getByRole("link", { name: "Settings" });
-    fireEvent.mouseEnter(settings);
-    expect(screen.getByRole("tooltip", { name: "Settings" })).toBeInTheDocument();
+    const accounts = screen.getByRole("link", { name: "Accounts" });
+    fireEvent.mouseEnter(accounts);
+    expect(screen.getByRole("tooltip", { name: "Accounts" })).toBeInTheDocument();
     fireEvent.scroll(window);
-    expect(screen.queryByRole("tooltip", { name: "Settings" })).not.toBeInTheDocument();
-    fireEvent.mouseLeave(settings);
-    fireEvent.mouseEnter(settings);
+    expect(screen.queryByRole("tooltip", { name: "Accounts" })).not.toBeInTheDocument();
+    fireEvent.mouseLeave(accounts);
+    fireEvent.mouseEnter(accounts);
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("tooltip", { name: "Settings" })).not.toBeInTheDocument();
-    fireEvent.mouseLeave(settings);
-    fireEvent.mouseEnter(settings);
+    expect(screen.queryByRole("tooltip", { name: "Accounts" })).not.toBeInTheDocument();
+    fireEvent.mouseLeave(accounts);
+    fireEvent.mouseEnter(accounts);
     fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    expect(screen.queryByRole("tooltip", { name: "Settings" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tooltip", { name: "Accounts" })).not.toBeInTheDocument();
   });
   it("uses consistent tooltips for notifications and account menu", () => {
     render(
@@ -121,7 +122,8 @@ describe("collapsed sidebar labels", () => {
           </I18nProvider>
         </QueryProvider>,
       );
-      for (const name of ["Settings", "Accounts"]) {
+      expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+      for (const name of ["Accounts"]) {
         const link = screen.getByRole("link", { name });
         const computed = getComputedStyle(link);
         expect(computed.gap).toBe("0px");
@@ -153,20 +155,21 @@ describe("collapsed sidebar labels", () => {
           </I18nProvider>
         </QueryProvider>,
       );
-      const settings = screen.getByRole("link", { name: "Settings" });
+      expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+      const accounts = screen.getByRole("link", { name: "Accounts" });
       const account = screen.getByRole("button", { name: "Account" });
       const notifications = screen.getByRole("button", { name: /notifications/i });
 
-      expect(settings).toHaveClass("app-sidebar-link");
+      expect(accounts).toHaveClass("app-sidebar-link");
       expect(account).toHaveClass("app-sidebar-link");
       expect(account).not.toHaveClass("app-sidebar-link-collapsed");
 
-      const settingsComputed = getComputedStyle(settings);
+      const accountsComputed = getComputedStyle(accounts);
       const accountComputed = getComputedStyle(account);
-      expect(accountComputed.paddingInline).toBe(settingsComputed.paddingInline);
-      expect(accountComputed.gap).toBe(settingsComputed.gap);
-      expect(accountComputed.borderRadius).toBe(settingsComputed.borderRadius);
-      expect(accountComputed.fontSize).toBe(settingsComputed.fontSize);
+      expect(accountComputed.paddingInline).toBe(accountsComputed.paddingInline);
+      expect(accountComputed.gap).toBe(accountsComputed.gap);
+      expect(accountComputed.borderRadius).toBe(accountsComputed.borderRadius);
+      expect(accountComputed.fontSize).toBe(accountsComputed.fontSize);
 
       expect(notifications).toHaveClass("app-sidebar-link");
       expect(notifications.querySelector(".h-6.w-6")).not.toBeNull();
