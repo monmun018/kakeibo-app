@@ -27,9 +27,15 @@ import {
   retryReceipt,
   toReceiptBffUrl,
 } from "./api";
-import type { ReceiptDetailResponse, ReceiptDraft, ReceiptDraftResponse, ReceiptSnapshot } from "./model";
+import type {
+  ReceiptDetailResponse,
+  ReceiptDraft,
+  ReceiptDraftResponse,
+  ReceiptEvidenceItem,
+  ReceiptSnapshot,
+} from "./model";
 import { canRetryReceipt, formatProcessingStage, formatReceiptStatus, statusBadgeClass } from "./status";
-import { matchesMerchantEvidence } from "./evidence";
+import { hasValidEvidenceBox, matchesDateEvidence, matchesMerchantEvidence } from "./evidence";
 import { ReceiptImageViewer } from "./components/ReceiptImageViewer";
 import { ReceiptReviewForm, type ReceiptReviewFormHandle } from "./components/ReceiptReviewForm";
 import { useReceiptRealtime } from "../../providers/ReceiptRealtimeProvider";
@@ -48,6 +54,8 @@ export function ReceiptDetailScreen() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [activeField, setActiveField] = useState<string | null>(null);
   const [activeMerchant, setActiveMerchant] = useState<string | null>(null);
+  const [activeDate, setActiveDate] = useState<string | null>(null);
+  const [previewEvidence, setPreviewEvidence] = useState<ReceiptEvidenceItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -349,31 +357,32 @@ export function ReceiptDetailScreen() {
   const isImagePreview = receipt?.preview?.contentType?.startsWith("image/");
   const canRetry = canRetryReceipt(receipt?.receiptStatus, receipt?.retryable);
   const isPdfPreview = receipt?.preview?.contentType === "application/pdf";
-  const viewerEvidence = useMemo(
-    () =>
-      (reviewDraft?.evidence || []).filter((item) => {
-        const box = item.boundingBox;
-        const merchantMatches =
-          item.fieldPath !== "merchantName" ||
-          matchesMerchantEvidence(
-            item.extractedText,
-            activeField === "merchantName" && activeMerchant !== null
-              ? activeMerchant
-              : reviewDraft?.merchantName,
-          );
-        return (
-          merchantMatches &&
-          box != null &&
-          box.ymin >= 0 &&
-          box.xmin >= 0 &&
-          box.ymax <= 1000 &&
-          box.xmax <= 1000 &&
-          box.ymax > box.ymin &&
-          box.xmax > box.xmin
-        );
-      }),
-    [reviewDraft?.evidence, reviewDraft?.merchantName, activeField, activeMerchant],
+  const allValidEvidence = useMemo(
+    () => (reviewDraft?.evidence || []).filter(hasValidEvidenceBox),
+    [reviewDraft?.evidence],
   );
+  const viewerEvidence = useMemo(() => {
+    const currentMerchant =
+      activeField === "merchantName" && activeMerchant !== null ? activeMerchant : reviewDraft?.merchantName;
+    const currentDate =
+      activeField === "transactionDate" && activeDate !== null ? activeDate : reviewDraft?.transactionDate;
+    return allValidEvidence.filter((item) => {
+      if (item.fieldPath === "merchantName") {
+        return matchesMerchantEvidence(item.extractedText, currentMerchant);
+      }
+      if (item.fieldPath === "transactionDate") {
+        return matchesDateEvidence(item.extractedText, currentDate);
+      }
+      return true;
+    });
+  }, [
+    allValidEvidence,
+    reviewDraft?.merchantName,
+    reviewDraft?.transactionDate,
+    activeField,
+    activeMerchant,
+    activeDate,
+  ]);
   const viewerContext = viewerEvidence.find((item) => item.fieldPath === activeField) || viewerEvidence[0];
 
   const showEvidence = (fieldPath: string) => {
@@ -384,6 +393,7 @@ export function ReceiptDetailScreen() {
     imageUrl: previewUrl,
     evidence: viewerEvidence,
     activeField,
+    previewEvidence,
     currentAssetId: viewerContext?.assetId ?? undefined,
     currentPageId: viewerContext?.pageId ?? undefined,
     currentPageNumber: viewerContext?.pageNumber ?? 1,
@@ -548,7 +558,7 @@ export function ReceiptDetailScreen() {
                 ) : reviewDraft && receipt.receiptStatus !== "CANCELLED" ? (
                   <ReceiptReviewForm
                     ref={formRef}
-                    draft={{ ...reviewDraft, evidence: viewerEvidence }}
+                    draft={{ ...reviewDraft, evidence: allValidEvidence }}
                     accounts={accounts}
                     categories={categories}
                     onSaveDraft={handleSaveDraft}
@@ -557,8 +567,10 @@ export function ReceiptDetailScreen() {
                     onFocusField={(field, value) => {
                       setActiveField(field);
                       if (field === "merchantName") setActiveMerchant(value ?? null);
+                      if (field === "transactionDate") setActiveDate(value ?? null);
                     }}
                     onShowEvidence={previewUrl && isImagePreview ? showEvidence : undefined}
+                    onPreviewEvidence={setPreviewEvidence}
                     activeField={activeField}
                   />
                 ) : (

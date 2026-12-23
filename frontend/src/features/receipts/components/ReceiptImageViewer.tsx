@@ -11,6 +11,7 @@ interface ReceiptImageViewerProps {
   imageUrl: string;
   evidence: ReceiptEvidenceItem[];
   activeField?: string | null;
+  previewEvidence?: ReceiptEvidenceItem | null;
   currentAssetId?: string;
   currentPageNumber?: number;
   currentPageId?: string;
@@ -24,6 +25,7 @@ export function ReceiptImageViewer({
   imageUrl,
   evidence,
   activeField,
+  previewEvidence,
   currentAssetId,
   currentPageNumber = 1,
   currentPageId,
@@ -177,6 +179,7 @@ export function ReceiptImageViewer({
           <ReceiptEvidenceOverlay
             evidence={evidence}
             activeField={activeField}
+            previewEvidence={previewEvidence}
             currentAssetId={currentAssetId}
             currentPageNumber={currentPageNumber}
             currentPageId={currentPageId}

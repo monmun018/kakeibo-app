@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import kakeibo.contexts.receipt.application.ReceiptFieldMatcher;
 import kakeibo.contexts.receipt.application.port.ReceiptOcrPort.WarningResult;
 import kakeibo.contexts.receipt.application.port.ReceiptTextParserPort.ParsedReceiptResult;
 import kakeibo.sharedkernel.application.UnprocessableException;
@@ -98,30 +99,11 @@ public class HeuristicReceiptTextParser implements ReceiptTextParser {
     }
 
     private String detectMerchant(String text) {
-        String[] lines = text.split("\\r?\\n");
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.isEmpty() || trimmed.length() < 2) {
-                continue;
-            }
-            return trimmed.length() > 160 ? trimmed.substring(0, 160) : trimmed;
-        }
-        return null;
+        return ReceiptFieldMatcher.detectMerchant(text);
     }
 
     private LocalDate detectDate(String text) {
-        Matcher m = DATE_ISO.matcher(text);
-        if (m.find()) {
-            try {
-                return LocalDate.of(
-                        Integer.parseInt(m.group(1)),
-                        Integer.parseInt(m.group(2)),
-                        Integer.parseInt(m.group(3)));
-            } catch (Exception ignored) {
-                return null;
-            }
-        }
-        return null;
+        return ReceiptFieldMatcher.detectPurchaseDate(text);
     }
 
     /**

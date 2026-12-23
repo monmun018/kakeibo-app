@@ -5,6 +5,7 @@ import re
 from typing import Any, List, Optional, Tuple
 from PIL import Image
 
+from app.evidence_helpers import EvidenceLineInput, rank_date_candidates, rank_merchant_candidates
 from .base import (
     BaseDocumentAdapter,
     BoundingBox,
@@ -178,10 +179,10 @@ class PpocrAdapter(BaseDocumentAdapter):
         evidence: List[EvidenceItem] = []
         items: List[ExtractedLineItem] = []
 
-        date_pattern = re.compile(r"(\d{4})[年/\-.](\d{1,2})[月/\-.](\d{1,2})")
         amount_pattern = re.compile(
             r"(?<!\d)(?:[¥$₫￥]\s*)?((?:\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.\d{1,2})?)(?!\d)"
         )
+        evidence_entries: List[EvidenceLineInput] = []
 
         for idx, (text, box, source_box, score) in enumerate(raw_lines):
             norm_box = BoundingBox(
@@ -190,36 +191,16 @@ class PpocrAdapter(BaseDocumentAdapter):
                 ymax=int((box[2] / height) * 1000) if height > 0 else 1000,
                 xmax=int((box[3] / width) * 1000) if width > 0 else 1000,
             )
-
-            # First non-empty line at the top is typically the merchant name
-            if not merchant_name and idx < 3 and len(text.strip()) > 2:
-                merchant_name = text.strip()
-                if source_box is not None:
-                    evidence.append(
-                        EvidenceItem(
-                            field_path="merchantName",
-                            page_number=page_number,
-                            bounding_box=norm_box,
-                            extracted_text=text,
-                            confidence_score=score,
-                        )
+            if source_box is not None:
+                evidence_entries.append(
+                    EvidenceLineInput(
+                        text=text.strip(),
+                        box_1000=(norm_box.ymin, norm_box.xmin, norm_box.ymax, norm_box.xmax),
+                        score=score,
+                        page_number=page_number,
+                        line_index=idx,
                     )
-
-            # Date check
-            date_match = date_pattern.search(text)
-            if not transaction_date and date_match:
-                y, m, d = date_match.group(1), date_match.group(2).zfill(2), date_match.group(3).zfill(2)
-                transaction_date = f"{y}-{m}-{d}"
-                if source_box is not None:
-                    evidence.append(
-                        EvidenceItem(
-                            field_path="transactionDate",
-                            page_number=page_number,
-                            bounding_box=norm_box,
-                            extracted_text=text,
-                            confidence_score=score,
-                        )
-                    )
+                )
 
             # Currency check
             if "¥" in text or "￥" in text or "円" in text or "JPY" in text:
@@ -249,6 +230,44 @@ class PpocrAdapter(BaseDocumentAdapter):
                 amt_match = amount_pattern.search(text)
                 if amt_match:
                     total_amount = amt_match.group(1).replace(",", "").replace(" ", "")
+
+        ranked_merchants = rank_merchant_candidates(evidence_entries, max_candidates=5)
+        if ranked_merchants:
+            merchant_name = ranked_merchants[0].text
+            for entry in ranked_merchants:
+                evidence.append(
+                    EvidenceItem(
+                        field_path="merchantName",
+                        page_number=entry.page_number,
+                        bounding_box=BoundingBox(
+                            ymin=entry.box_1000[0],
+                            xmin=entry.box_1000[1],
+                            ymax=entry.box_1000[2],
+                            xmax=entry.box_1000[3],
+                        ),
+                        extracted_text=entry.text,
+                        confidence_score=entry.score,
+                    )
+                )
+
+        ranked_dates = rank_date_candidates(evidence_entries, max_candidates=3)
+        if ranked_dates:
+            transaction_date = ranked_dates[0][0]
+            for _, entry in ranked_dates:
+                evidence.append(
+                    EvidenceItem(
+                        field_path="transactionDate",
+                        page_number=entry.page_number,
+                        bounding_box=BoundingBox(
+                            ymin=entry.box_1000[0],
+                            xmin=entry.box_1000[1],
+                            ymax=entry.box_1000[2],
+                            xmax=entry.box_1000[3],
+                        ),
+                        extracted_text=entry.text,
+                        confidence_score=entry.score,
+                    )
+                )
 
         if not total_amount:
             warnings.append("Không thể tự động xác định tổng tiền thanh toán.")

@@ -279,7 +279,7 @@ public class ReceiptJobProcessor {
                 parsed.items(),
                 warnings,
                 confidence,
-                ocrResult.evidence());
+                ReceiptFieldMatcher.filterUsableEvidence(ocrResult.evidence()));
     }
 
     /**
