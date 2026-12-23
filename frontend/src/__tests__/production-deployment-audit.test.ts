@@ -159,4 +159,11 @@ describe("production HTTPS deployment", () => {
     expect(backendService).toContain("MONGODB_PASSWORD: ${MONGODB_PASSWORD:-${MONGO_INITDB_ROOT_PASSWORD}}");
     expect(backendService).toContain("MONGODB_AUTH_SOURCE: ${MONGODB_AUTH_SOURCE:-admin}");
   });
+
+  it("streams receipt BFF requests without trailing-slash 301 redirect loops", () => {
+    expect(nginx).toContain("location ~ ^/api/bff/receipts(/|$) {");
+    expect(nginx).not.toContain("location ^~ /api/bff/receipts/");
+    expect(nginx).toContain("proxy_request_buffering off;");
+    expect(nginx).toContain("proxy_buffering off;");
+  });
 });

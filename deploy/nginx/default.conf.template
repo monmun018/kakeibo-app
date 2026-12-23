@@ -30,7 +30,7 @@ server {
 
     client_max_body_size 12m;
 
-    location ^~ /api/bff/receipts/ {
+    location ~ ^/api/bff/receipts(/|$) {
         proxy_pass http://kakeibo_frontend;
         proxy_http_version 1.1;
         proxy_set_header Host $host;

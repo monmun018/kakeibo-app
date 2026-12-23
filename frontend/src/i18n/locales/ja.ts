@@ -413,6 +413,7 @@ export const jaTranslations: Record<string, any> = {
     logout: "ログアウト",
     language: "言語",
     refresh: "再読み込み",
+    retry: "再試行",
     cancel: "キャンセル",
     save: "保存",
     saveChanges: "変更を保存",
