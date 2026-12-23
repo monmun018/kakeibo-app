@@ -123,8 +123,8 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
     const merchantCandidates = extractMerchantCandidates(draft.evidence, 5);
     const dateCandidates = extractDateCandidates(draft.evidence, 3);
     const normalizedQuery = merchantName.trim().toLocaleLowerCase();
-    const isExactMerchantMatch = merchantCandidates.some(
-      (c) => c.value.toLocaleLowerCase() === normalizedQuery,
+    const isExactMerchantMatch = merchantCandidates.some((c) =>
+      matchesMerchantEvidence(c.value, merchantName),
     );
     const filteredMerchantCandidates =
       !merchantFilterActive || !normalizedQuery || isExactMerchantMatch
@@ -613,11 +613,11 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                   </Button>
                 )}
             </div>
-            <div className="relative h-[50px]">
+            <div className={`relative h-[50px] ${showMerchantDropdown ? "z-40" : "z-10"}`}>
               <div
                 className={
                   showMerchantDropdown
-                    ? "absolute inset-x-0 top-0 z-30 rounded-2xl bg-[var(--color-surface-elevated)] shadow-[var(--shadow-card-hover)] ring-1 ring-[var(--color-border-subtle)]"
+                    ? "absolute inset-x-0 top-0 z-40 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] shadow-[0_12px_32px_rgba(17,19,18,0.14),0_2px_8px_rgba(17,19,18,0.06)]"
                     : "relative rounded-[14px] border border-[var(--color-border-strong)] bg-[var(--color-surface-default)] transition-[border-color,box-shadow] focus-within:border-[var(--color-primary)] focus-within:ring-4 focus-within:ring-[var(--focus-ring)]"
                 }
               >
@@ -725,7 +725,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                     >
                       {filteredMerchantCandidates.length > 0 ? (
                         filteredMerchantCandidates.map((cand, idx) => {
-                          const isSelected = cand.value.toLocaleLowerCase() === normalizedQuery;
+                          const isSelected = matchesMerchantEvidence(cand.value, merchantName);
                           const isHighlighted = idx === merchantHiIndex;
                           const confText =
                             cand.confidenceScore !== null
@@ -849,7 +849,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                   </Button>
                 )}
             </div>
-            <div className="relative">
+            <div className={`relative ${showDatePopover ? "z-30" : ""}`}>
               <TextField
                 id="field-transactionDate"
                 error={inlineFieldError(fieldErrors.transactionDate)}
@@ -878,7 +878,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                 <div
                   role="listbox"
                   aria-label={t("receiptOcr.review.dateCandidates")}
-                  className="absolute inset-x-0 top-[54px] z-30 rounded-2xl bg-[var(--color-surface-elevated)] py-1.5 shadow-[var(--shadow-card-hover)] ring-1 ring-[var(--color-border-subtle)]"
+                  className="absolute inset-x-0 top-[54px] z-30 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] py-1.5 shadow-[0_12px_32px_rgba(17,19,18,0.14),0_2px_8px_rgba(17,19,18,0.06)]"
                 >
                   {dateCandidates.map((cand) => {
                     const isSelected = transactionDate === cand.isoDate;

@@ -20,9 +20,13 @@ class EvidenceLineInput:
     line_index: int
 
 
+_DASH_VARIANTS_RE = re.compile(r"[‐‑‒–—−ーｰ]")
+
 _DATE_NOISE_RE = re.compile(
-    r"(レシート\s*no|伝票\s*no|登録番号|tel|電話|fax|会員|カード番号|端末|承認番号|口座|郵便|"
-    r"\b\d{4}-\d{2,4}-\d{4}\b)",
+    r"(レシート\s*no|レシ-ト\s*no|伝票\s*no|\bno\s*[:：.]?\s*\d|登録番号|番号|"
+    r"t\d{1,2}-?\d{4}-?\d{4}-?\d{4}|\bt\d{13}\b|"
+    r"tel|電話|fax|会員|カード番号|端末|承認番号|口座|郵便|"
+    r"\b\d{3,}-\d{2,4}-\d{3,}\b)",
     re.IGNORECASE,
 )
 
@@ -39,9 +43,13 @@ _MERCHANT_TITLE_NOISE_RE = re.compile(
 )
 
 _MERCHANT_META_NOISE_RE = re.compile(
-    r"(登録番号|tel|電話|fax|〒|https?://|www\.|レシート\s*no|伝票\s*no|"
-    r"担当|レジ|アルバイト|募集|営業時間|定休日|ご利用ありがとう|毎度ありがとう|"
-    r"ありがとうございます|お問い合わせ|お電話|ポイント|会員|口座|承認番号|取扱)",
+    r"(登録番号|番号|t\d{1,2}-?\d{4}-?\d{4}-?\d{4}|\bt\d{13}\b|"
+    r"レシ-ト|レシート\s*no|伝票\s*no|\bno\s*[:：.]?\s*[\d-]|"
+    r"採用|担当|擔当|担當|擔當|スタッフ|アルバイト|パート|募集|時給|シフト|"
+    r"tel|電話|fax|〒|https?://|www\.|"
+    r"レジ|営業時間|定休日|ご利用ありがとう|毎度ありがとう|"
+    r"ありがとうございます|お問い合わせ|お電話|ポイント|会員|口座|承認番号|取扱|"
+    r"\b\d{3,}-\d{2,4}-\d{3,}\b)",
     re.IGNORECASE,
 )
 
@@ -61,6 +69,10 @@ def _normalize(text: str) -> str:
     return unicodedata.normalize("NFKC", text or "").strip()
 
 
+def _normalize_dashes(text: str) -> str:
+    return _DASH_VARIANTS_RE.sub("-", text)
+
+
 def _dedupe_key(text: str) -> str:
     return re.sub(r"[\s　]+", "", _normalize(text)).lower()
 
@@ -70,7 +82,9 @@ def is_date_noise_line(text: str) -> bool:
     norm = _normalize(text)
     if not norm:
         return True
-    return bool(_DATE_NOISE_RE.search(norm))
+    dash_norm = _normalize_dashes(norm)
+    dash_compact = re.sub(r"[\s　]+", "", dash_norm)
+    return bool(_DATE_NOISE_RE.search(dash_norm) or _DATE_NOISE_RE.search(dash_compact))
 
 
 def is_non_purchase_date_line(text: str) -> bool:
@@ -107,9 +121,11 @@ def is_merchant_noise_line(text: str) -> bool:
         return True
     if _MERCHANT_TITLE_NOISE_RE.match(norm) or _MERCHANT_TITLE_NOISE_RE.match(compact):
         return True
-    if _MERCHANT_META_NOISE_RE.search(norm):
+    dash_norm = _normalize_dashes(norm)
+    dash_compact = re.sub(r"[\s　]+", "", dash_norm)
+    if _MERCHANT_META_NOISE_RE.search(dash_norm) or _MERCHANT_META_NOISE_RE.search(dash_compact):
         return True
-    if _TIME_RANGE_RE.search(norm):
+    if _TIME_RANGE_RE.search(dash_norm):
         return True
     if extract_valid_iso_date(norm) is not None:
         return True
@@ -127,10 +143,10 @@ def score_merchant_line(entry: EvidenceLineInput) -> int:
     if _STORE_SUFFIX_RE.search(norm):
         score += 50
     if _BRANCH_SUFFIX_RE.search(compact):
-        score += 25
+        score += 35
     if height >= 35:
         score += 20
-    if ymin <= 260:
+    if ymin <= 300:
         score += 15
     elif ymin <= 380:
         score += 8

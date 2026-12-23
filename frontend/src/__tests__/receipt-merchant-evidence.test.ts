@@ -34,12 +34,15 @@ describe("receipt evidence helpers", () => {
   it("accepts the same value after Unicode and whitespace normalization", () => {
     expect(matchesMerchantEvidence(" ＦａｍｉｌｙＭａｒｔ ", "familymart")).toBe(true);
     expect(matchesMerchantEvidence("やきとり山長南多摩駅前店", "やきとり山長南多摩駅前店")).toBe(true);
+    expect(matchesMerchantEvidence("サン ドラッグ町田店", "サンドラッグ町田店")).toBe(true);
   });
 
   it("extracts spaced Japanese dates and rejects receipt numbers and impossible dates", () => {
     expect(extractIsoDateFromEvidence("2026年 11月 25日 (水) 11:36TM")).toBe("2026-11-25");
     expect(extractIsoDateFromEvidence("2026/11/5")).toBe("2026-11-05");
     expect(extractIsoDateFromEvidence("レシートNo:0029-02-8031-00009922")).toBeNull();
+    expect(extractIsoDateFromEvidence("レシ-トNo:0000-00-0000-00000001")).toBeNull();
+    expect(extractIsoDateFromEvidence("登銀番号:T1-0000-0000-0000")).toBeNull();
     expect(extractIsoDateFromEvidence("TEL 042-729-3199")).toBeNull();
     expect(extractIsoDateFromEvidence("2026-02-30")).toBeNull();
   });
@@ -53,6 +56,10 @@ describe("receipt evidence helpers", () => {
   it("deduplicates and filters noisy merchant candidates up to 5 items", () => {
     const items = [
       ev("1", "merchantName", "RR 領収書"),
+      ev("1b", "merchantName", "登銀番号:T1-0000-0000-0000", 0.95),
+      ev("1c", "merchantName", "採用担当:たなかたろう", 0.96),
+      ev("1d", "merchantName", "採用 担 当 : てすと", 0.95),
+      ev("1e", "merchantName", "レシ-トNo:0000-00-0000-00000001", 0.95),
       ev("2", "merchantName", "サクラドラッグ駅前店", 0.96),
       ev("3", "merchantName", "サクラドラッグ", 0.94),
       ev("4", "merchantName", "サクラドラッグ駅前店", 0.8), // dup
