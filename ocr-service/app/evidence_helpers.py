@@ -49,6 +49,7 @@ _MERCHANT_TITLE_NOISE_RE = re.compile(
 )
 
 _MERCHANT_META_NOISE_RE = re.compile(
+    r"^(?:合計|小計|total|amount|tổng):?[¥$₫]?\d|"
     r"(登録番号|番号|t\d{1,2}-?\d{4}-?\d{4}-?\d{4}|\bt\d{13}\b|"
     r"レシ-ト|レシート\s*no|伝票\s*no|\bno\s*[:：.]?\s*[\d-]|"
     r"採用|担当|擔当|担當|擔當|スタッフ|アルバイト|"

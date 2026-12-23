@@ -50,6 +50,11 @@ def test_part_time_ads_are_distinct_from_department_stores() -> None:
     assert not is_merchant_noise_line("さくらデパート")
 
 
+def test_totals_are_distinct_from_merchant_names() -> None:
+    assert is_merchant_noise_line("合計 ¥1,280")
+    assert not is_merchant_noise_line("TOTAL MARKET")
+
+
 def test_rank_merchant_candidates_skips_header_noise_and_limits_to_five() -> None:
     entries = [
         _line("RR 領収書", 0, 80, 110),

@@ -73,6 +73,8 @@ class ReceiptFieldMatcherTest {
                 2026年 11月 25日 (水) 11:36TM
                 """;
         assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("RR 領収書")).isTrue();
+        assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("合計 ¥1,280")).isTrue();
+        assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("TOTAL MARKET")).isFalse();
         assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("登銀番号:T1-0000-0000-0000")).isTrue();
         assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("採用担当:たなかたろう")).isTrue();
         assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("採用 担 当 : てすと")).isTrue();

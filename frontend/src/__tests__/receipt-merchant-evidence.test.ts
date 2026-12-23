@@ -88,6 +88,7 @@ describe("receipt evidence helpers", () => {
       ev("1c", "merchantName", "採用担当:たなかたろう", 0.96),
       ev("1d", "merchantName", "採用 担 当 : てすと", 0.95),
       ev("1e", "merchantName", "レシ-トNo:0000-00-0000-00000001", 0.95),
+      ev("1f", "merchantName", "合計 ¥1,280"),
       ev("2", "merchantName", "サクラドラッグ駅前店", 0.96),
       ev("3", "merchantName", "サクラドラッグ", 0.94),
       ev("4", "merchantName", "サクラドラッグ駅前店", 0.8), // dup
