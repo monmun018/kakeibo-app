@@ -64,6 +64,9 @@ describe("ReceiptReviewForm floating candidate combobox & date grounding", () =>
 
     const listbox = await screen.findByRole("listbox", { name: "Merchant" });
     expect(listbox).toBeInTheDocument();
+    expect(listbox.parentElement?.className).toContain("bg-[var(--color-surface-default)]");
+    expect(listbox.parentElement?.className).not.toContain("--color-surface-elevated");
+    expect(listbox.parentElement?.className).not.toContain("--shadow-card-hover");
 
     const firstOption = screen.getByRole("button", { name: /サクラドラッグ駅前店/ });
     fireEvent.mouseEnter(firstOption);
@@ -164,10 +167,43 @@ describe("ReceiptReviewForm floating candidate combobox & date grounding", () =>
 
     const dateInput = screen.getByLabelText("Date") as HTMLInputElement;
     fireEvent.focus(dateInput);
-    expect(screen.getByRole("listbox", { name: "Detected dates" })).toBeInTheDocument();
+    const dateListbox = screen.getByRole("listbox", { name: "Detected dates" });
+    expect(dateListbox).toBeInTheDocument();
+    expect(dateListbox.className).toContain("bg-[var(--color-surface-default)]");
+    expect(dateListbox.className).not.toContain("--color-surface-elevated");
 
     fireEvent.mouseDown(screen.getByRole("option", { name: /2026-12-02/ }));
     expect(dateInput.value).toBe("2026-12-02");
     expect(screen.queryByRole("listbox", { name: "Detected dates" })).not.toBeInTheDocument();
+  });
+
+  it("hides leaked OCR noise candidates from stored merchant evidence", async () => {
+    const items = [
+      evidenceItem("m1", "merchantName", "サクラドラッグ駅前店", 275, 1.0),
+      evidenceItem("m2", "merchantName", "登銀番号:T1-0000-0000-0000", 300, 0.95),
+      evidenceItem("m3", "merchantName", "採用担当:たなかたろう", 410, 0.96),
+      evidenceItem("m4", "merchantName", "レシ-トNo:0000-00-0000-00000001", 460, 0.95),
+    ];
+
+    render(
+      <ReceiptReviewForm
+        draft={{ ...makeDraft(items), merchantName: "サクラ ドラッグ駅前店" }}
+        accounts={[{ id: "acc-1", name: "Cash", currency: "JPY" }]}
+        categories={[{ id: "cat-1", name: "Groceries" }]}
+        onSaveDraft={vi.fn().mockResolvedValue({ version: 2 })}
+        onConfirm={vi.fn()}
+        onShowEvidence={vi.fn()}
+      />,
+      { wrapper: I18nProvider },
+    );
+
+    fireEvent.focus(screen.getByLabelText("Merchant"));
+    expect(await screen.findByRole("option", { name: /サクラドラッグ駅前店/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.queryByText(/登銀番号/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/採用担当/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/レシ-トNo/)).not.toBeInTheDocument();
   });
 });

@@ -5,7 +5,14 @@ import re
 from typing import Any, List, Optional, Tuple
 from PIL import Image
 
-from app.evidence_helpers import EvidenceLineInput, rank_date_candidates, rank_merchant_candidates
+from app.evidence_helpers import (
+    EvidenceLineInput,
+    extract_valid_iso_date,
+    is_merchant_noise_line,
+    is_non_purchase_date_line,
+    rank_date_candidates,
+    rank_merchant_candidates,
+)
 from .base import (
     BaseDocumentAdapter,
     BoundingBox,
@@ -201,6 +208,12 @@ class PpocrAdapter(BaseDocumentAdapter):
                         line_index=idx,
                     )
                 )
+            else:
+                # Text-only fallbacks never create highlights. Ranked detector results take priority.
+                if merchant_name is None and idx < 12 and not is_merchant_noise_line(text):
+                    merchant_name = text.strip()
+                if transaction_date is None and not is_non_purchase_date_line(text):
+                    transaction_date = extract_valid_iso_date(text)
 
             # Currency check
             if "¥" in text or "￥" in text or "円" in text or "JPY" in text:

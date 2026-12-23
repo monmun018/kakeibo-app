@@ -176,4 +176,5 @@ def test_ppocr_missing_boxes_do_not_create_synthetic_evidence():
 
     assert result.raw_text
     assert result.merchant_name == "ローソン 渋谷店"
+    assert result.transaction_date == "2026-09-11"
     assert result.evidence == []

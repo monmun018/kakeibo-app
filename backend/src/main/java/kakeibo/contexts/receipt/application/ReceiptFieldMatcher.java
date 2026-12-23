@@ -21,10 +21,20 @@ public final class ReceiptFieldMatcher {
     private static final int MAX_MERCHANT_LENGTH = 160;
     private static final int MERCHANT_HEADER_LINE_LIMIT = 12;
 
+    private static final Pattern DASH_VARIANTS = Pattern.compile("[‐‑‒–—−ーｰ]");
+
+    // Keep word and digit boundaries so a purchase date cannot join the following time.
+    private static final Pattern CONTACT_NOISE =
+            Pattern.compile(
+                    "(?<![a-z])(?:t\\s*e\\s*l|f\\s*a\\s*x)(?![a-z])|"
+                            + "\\b\\d{3,}\\s*-\\s*\\d{2,4}\\s*-\\s*\\d{3,}\\b",
+                    Pattern.CASE_INSENSITIVE);
+
     private static final Pattern DATE_NOISE =
             Pattern.compile(
-                    "(レシート\\s*no|伝票\\s*no|登録番号|tel|電話|fax|会員|カード番号|端末|承認番号|口座|郵便|"
-                            + "\\b\\d{4}-\\d{2,4}-\\d{4}\\b)",
+                    "(レシート\\s*no|レシ-ト\\s*no|伝票\\s*no|\\bno\\s*[:：.]?\\s*\\d|登録番号|番号|"
+                            + "t\\d{1,2}-?\\d{4}-?\\d{4}-?\\d{4}|\\bt\\d{13}\\b|"
+                            + "電話|会員|カード番号|端末|承認番号|口座|郵便)",
                     Pattern.CASE_INSENSITIVE);
 
     private static final Pattern NON_PURCHASE_DATE =
@@ -40,8 +50,13 @@ public final class ReceiptFieldMatcher {
 
     private static final Pattern MERCHANT_META_NOISE =
             Pattern.compile(
-                    "(登録番号|tel|電話|fax|〒|https?://|www\\.|レシート\\s*no|伝票\\s*no|"
-                            + "担当|レジ|アルバイト|募集|営業時間|定休日|ご利用ありがとう|毎度ありがとう|"
+                    "^(?:合計|小計|total|amount|tổng):?[¥$₫]?\\d|"
+                            + "(登録番号|番号|t\\d{1,2}-?\\d{4}-?\\d{4}-?\\d{4}|\\bt\\d{13}\\b|"
+                            + "レシ-ト|レシート\\s*no|伝票\\s*no|\\bno\\s*[:：.]?\\s*[\\d-]|"
+                            + "採用|担当|擔当|担當|擔當|スタッフ|アルバイト|"
+                            + "^パ-ト$|パ-ト(?:さん|タイム|急募|歓迎|従業員|:)|募集|時給|シフト|"
+                            + "電話|〒|https?://|www\\.|"
+                            + "レジ|営業時間|定休日|ご利用ありがとう|毎度ありがとう|"
                             + "ありがとうございます|お問い合わせ|お電話|ポイント|会員|口座|承認番号|取扱)",
                     Pattern.CASE_INSENSITIVE);
 
@@ -65,7 +80,14 @@ public final class ReceiptFieldMatcher {
     /** Returns {@code true} when a line represents a receipt number, phone, or registration ID. */
     public static boolean isDateNoiseLine(String text) {
         String normalized = normalize(text);
-        return normalized.isEmpty() || DATE_NOISE.matcher(normalized).find();
+        if (normalized.isEmpty()) {
+            return true;
+        }
+        String dashNorm = normalizeDashes(normalized);
+        String dashCompact = dashNorm.replaceAll("[\\s　]+", "");
+        return CONTACT_NOISE.matcher(dashNorm).find()
+                || DATE_NOISE.matcher(dashNorm).find()
+                || DATE_NOISE.matcher(dashCompact).find();
     }
 
     /** Returns {@code true} when a line describes a return/expiry/campaign date instead of purchase. */
@@ -76,7 +98,7 @@ public final class ReceiptFieldMatcher {
     /** Extracts a valid calendar {@link LocalDate} from text while rejecting noisy IDs and phones. */
     public static Optional<LocalDate> extractValidDate(String text) {
         String normalized = normalize(text);
-        if (normalized.isEmpty() || DATE_NOISE.matcher(normalized).find()) {
+        if (normalized.isEmpty() || isDateNoiseLine(normalized)) {
             return Optional.empty();
         }
         Matcher matcher = DATE_PATTERN.matcher(normalized);
@@ -131,10 +153,14 @@ public final class ReceiptFieldMatcher {
                 || MERCHANT_TITLE_NOISE.matcher(compact).matches()) {
             return true;
         }
-        if (MERCHANT_META_NOISE.matcher(normalized).find()) {
+        String dashNorm = normalizeDashes(normalized);
+        String dashCompact = dashNorm.replaceAll("[\\s　]+", "");
+        if (CONTACT_NOISE.matcher(dashNorm).find()
+                || MERCHANT_META_NOISE.matcher(dashNorm).find()
+                || MERCHANT_META_NOISE.matcher(dashCompact).find()) {
             return true;
         }
-        if (TIME_RANGE.matcher(normalized).find()) {
+        if (TIME_RANGE.matcher(dashNorm).find()) {
             return true;
         }
         return extractValidDate(normalized).isPresent();
@@ -149,7 +175,7 @@ public final class ReceiptFieldMatcher {
             score += 50;
         }
         if (BRANCH_SUFFIX.matcher(compact).find()) {
-            score += 25;
+            score += 35;
         }
         if (boxHeight >= 35) {
             score += 20;
@@ -224,6 +250,9 @@ public final class ReceiptFieldMatcher {
         if ("transactionDate".equals(evidence.fieldPath())) {
             return extractValidDate(evidence.extractedText()).isPresent();
         }
+        if ("merchantName".equals(evidence.fieldPath())) {
+            return !isMerchantNoiseLine(evidence.extractedText());
+        }
         return true;
     }
 
@@ -247,6 +276,10 @@ public final class ReceiptFieldMatcher {
             return "";
         }
         return Normalizer.normalize(text, Normalizer.Form.NFKC).trim();
+    }
+
+    private static String normalizeDashes(String text) {
+        return DASH_VARIANTS.matcher(text).replaceAll("-");
     }
 
     /** Returns a whitespace-stripped, lowercased key for candidate deduplication. */
