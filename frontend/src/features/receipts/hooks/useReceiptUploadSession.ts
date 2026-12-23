@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import { useOptionalI18n } from "../../../components/i18n-provider";
 import {
   ReceiptUploadError,
@@ -9,7 +9,8 @@ import {
   uploadAssetBinary,
   type ReceiptUploadErrorCode,
 } from "../api";
-import { optimizeReceiptImage, type ImageOptimizeOptions } from "../image-optimizer";
+import type { ImageOptimizeOptions } from "../image-optimizer";
+import { createReceiptImageOptimizerPool, type ReceiptImageOptimizerPool } from "../image-optimizer-pool";
 import type { UploadIntentResponse } from "../model";
 import { recordUploadMetric } from "../upload-telemetry";
 import type { ProgressUpdater, StagedUploadItem } from "../components/UploadStagingQueue";
@@ -117,11 +118,35 @@ export function useReceiptUploadSession(options: UseReceiptUploadSessionOptions 
   const manifestKeys = useRef(new Map<string, string>());
   const sessions = useRef(new Map<string, UploadSession>());
   const preparedCache = useRef(new Map<string, PreparedAsset>());
+  const optimizerPoolRef = useRef<ReceiptImageOptimizerPool | null>(null);
   const request = useRef<AbortController | null>(null);
 
-  const cancelUpload = () => request.current?.abort();
+  const getOptimizerPool = (): ReceiptImageOptimizerPool => {
+    if (!optimizerPoolRef.current) {
+      optimizerPoolRef.current = createReceiptImageOptimizerPool({ concurrency });
+    }
+    return optimizerPoolRef.current;
+  };
 
-  const prepareAsset = async (item: StagedUploadItem): Promise<PreparedAsset> => {
+  const subscribePoolCleanup = useCallback(() => {
+    return () => {
+      optimizerPoolRef.current?.dispose();
+      optimizerPoolRef.current = null;
+    };
+  }, []);
+  useSyncExternalStore(
+    subscribePoolCleanup,
+    () => null,
+    () => null,
+  );
+
+  const cancelUpload = () => {
+    request.current?.abort();
+    optimizerPoolRef.current?.cancelAll();
+  };
+
+  const prepareAsset = async (item: StagedUploadItem, signal: AbortSignal): Promise<PreparedAsset> => {
+    signal.throwIfAborted();
     const cached = preparedCache.current.get(item.id);
     if (cached && cached.originalBytes === item.file.size) {
       return cached;
@@ -132,12 +157,13 @@ export function useReceiptUploadSession(options: UseReceiptUploadSessionOptions 
     let prepareMs = 0;
 
     if (optimizeImages) {
-      const opt = await optimizeReceiptImage(item.file, imageOptimizeOptions);
+      const opt = await getOptimizerPool().optimize(item.file, imageOptimizeOptions, signal);
       preparedFile = opt.file;
       optimized = opt.optimized;
       prepareMs = opt.durationMs;
     }
 
+    signal.throwIfAborted();
     const hashStarted = nowMs();
     const sha256 = await computeSha256(preparedFile);
     const hashMs = Math.max(0, nowMs() - hashStarted);
@@ -206,12 +232,16 @@ export function useReceiptUploadSession(options: UseReceiptUploadSessionOptions 
             });
           }
 
-          const preparedList = await Promise.all(
-            group.map(async (item) => {
-              const prepared = await prepareAsset(item);
+          const preparedList: PreparedAsset[] = new Array(group.length);
+          await runBoundedPool(
+            group,
+            concurrency,
+            async (item, index) => {
+              const prepared = await prepareAsset(item, controller.signal);
               preparedMap.set(item.id, prepared);
-              return prepared;
-            }),
+              preparedList[index] = prepared;
+            },
+            controller.signal,
           );
           controller.signal.throwIfAborted();
 
@@ -239,12 +269,15 @@ export function useReceiptUploadSession(options: UseReceiptUploadSessionOptions 
           }
           sessions.current.set(key, session);
         } else {
-          await Promise.all(
-            group.map(async (item) => {
+          await runBoundedPool(
+            group,
+            concurrency,
+            async (item) => {
               if (!session?.completed.has(item.id)) {
-                preparedMap.set(item.id, await prepareAsset(item));
+                preparedMap.set(item.id, await prepareAsset(item, controller.signal));
               }
-            }),
+            },
+            controller.signal,
           );
         }
         controller.signal.throwIfAborted();
@@ -265,7 +298,7 @@ export function useReceiptUploadSession(options: UseReceiptUploadSessionOptions 
               return;
             }
 
-            const prepared = preparedMap.get(item.id) ?? (await prepareAsset(item));
+            const prepared = preparedMap.get(item.id) ?? (await prepareAsset(item, controller.signal));
             const uploadStarted = nowMs();
             let transferEndedAt = uploadStarted;
 

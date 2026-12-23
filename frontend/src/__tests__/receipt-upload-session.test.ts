@@ -7,8 +7,13 @@ import {
   createUploadManifest,
   uploadAssetBinary,
 } from "../features/receipts/api";
+import { createReceiptImageOptimizerPool } from "../features/receipts/image-optimizer-pool";
 import { useReceiptUploadSession } from "../features/receipts/hooks/useReceiptUploadSession";
 import type { StagedUploadItem } from "../features/receipts/components/UploadStagingQueue";
+
+vi.mock("../features/receipts/image-optimizer-pool", () => ({
+  createReceiptImageOptimizerPool: vi.fn(),
+}));
 
 vi.mock("../features/receipts/api", async () => {
   const actual = await vi.importActual<typeof import("../features/receipts/api")>("../features/receipts/api");
@@ -61,6 +66,18 @@ beforeEach(() => {
   });
   vi.mocked(completeUpload).mockResolvedValue({} as Awaited<ReturnType<typeof completeUpload>>);
   vi.mocked(cancelReceipt).mockResolvedValue({} as Awaited<ReturnType<typeof cancelReceipt>>);
+  vi.mocked(createReceiptImageOptimizerPool).mockReturnValue({
+    optimize: vi.fn(async (file: File) => ({
+      file,
+      optimized: false,
+      originalBytes: file.size,
+      outputBytes: file.size,
+      durationMs: 0,
+    })),
+    cancelAll: vi.fn(),
+    dispose: vi.fn(),
+    activeWorkerCount: () => 0,
+  });
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -325,5 +342,90 @@ describe("receipt upload session recovery", () => {
     });
 
     expect(digest).toHaveBeenCalledTimes(1);
+  });
+
+  it("bounds image preparation concurrency at 2 across a 4-page receipt", async () => {
+    const fourFiles = ["p1", "p2", "p3", "p4"].map(
+      (id): StagedUploadItem => ({
+        id,
+        file: new File(["synthetic"], `${id}.jpg`, { type: "image/jpeg" }),
+        status: "staged",
+        loadedBytes: 0,
+        totalBytes: 9,
+        progressPercent: 0,
+      }),
+    );
+    fourFiles.forEach(({ file }) =>
+      Object.defineProperty(file, "arrayBuffer", {
+        configurable: true,
+        value: async () => new ArrayBuffer(9),
+      }),
+    );
+    vi.mocked(createUploadManifest).mockResolvedValueOnce({
+      receiptId: "receipt-prep",
+      duplicateReceiptId: null,
+      intents: fourFiles.map((item, idx) => ({
+        intentId: item.id,
+        ordinal: idx + 1,
+        url: "",
+        headers: {},
+        expiresAt: "2099-01-01",
+      })),
+    });
+
+    let active = 0;
+    let peak = 0;
+    const optimize = vi.fn(async (file: File) => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      active--;
+      return { file, optimized: false, originalBytes: file.size, outputBytes: file.size, durationMs: 15 };
+    });
+    vi.mocked(createReceiptImageOptimizerPool).mockReturnValueOnce({
+      optimize,
+      cancelAll: vi.fn(),
+      dispose: vi.fn(),
+      activeWorkerCount: () => 0,
+    });
+
+    const { result } = renderHook(() => useReceiptUploadSession({ concurrency: 2, optimizeImages: true }));
+    await act(async () => {
+      await result.current.executeSessionUpload(fourFiles, true, vi.fn());
+    });
+
+    expect(peak).toBe(2);
+    expect(optimize).toHaveBeenCalledTimes(4);
+  });
+
+  it("cancels in-flight optimizer workers during preparing without creating a manifest", async () => {
+    const cancelAll = vi.fn();
+    const optimize = vi.fn(
+      (_file: File, _options: unknown, signal?: AbortSignal) =>
+        new Promise<never>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        }),
+    );
+    vi.mocked(createReceiptImageOptimizerPool).mockReturnValueOnce({
+      optimize,
+      cancelAll,
+      dispose: vi.fn(),
+      activeWorkerCount: () => 1,
+    });
+
+    const { result } = renderHook(() => useReceiptUploadSession({ optimizeImages: true }));
+    let op!: Promise<unknown>;
+    await act(async () => {
+      op = result.current.executeSessionUpload([files[0]], false, vi.fn()).catch((error: Error) => error);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      result.current.cancelUpload();
+      const outcome = await op;
+      expect(outcome).toMatchObject({ name: "AbortError" });
+    });
+
+    expect(cancelAll).toHaveBeenCalledTimes(1);
+    expect(createUploadManifest).not.toHaveBeenCalled();
   });
 });
