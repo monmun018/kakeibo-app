@@ -1,5 +1,8 @@
 package kakeibo.contexts.receipt.application.port;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.UUID;
 
@@ -19,6 +22,38 @@ public interface ReceiptObjectStoragePort {
 
     /** Replaces the object at the key with the supplied bytes. */
     void write(String objectKey, byte[] data);
+
+    /**
+     * Streams payload bytes to storage while verifying expected MIME signature and exact size.
+     * Implementations should avoid buffering the full object in memory when possible.
+     */
+    default void writeStream(
+            String objectKey, InputStream data, String expectedMime, long expectedSize) {
+        try {
+            write(objectKey, data.readAllBytes());
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Failed to read receipt upload stream", ex);
+        }
+    }
+
+    /**
+     * Streams and validates payload bytes into a private temp object alongside {@code stagingKey}
+     * without overwriting the live staging object. Returns the temporary object key to be passed to
+     * {@link #publishTempStagingObject(String, String)} or {@link #delete(String)}.
+     */
+    default String writeTempStream(
+            String stagingKey, InputStream data, String expectedMime, long expectedSize) {
+        String tempKey = stagingKey + "." + UUID.randomUUID() + ".tmp";
+        writeStream(tempKey, data, expectedMime, expectedSize);
+        return tempKey;
+    }
+
+    /** Atomically publishes a previously written temp object to the target staging key. */
+    default void publishTempStagingObject(String tempKey, String stagingKey) {
+        byte[] content = read(tempKey);
+        write(stagingKey, content);
+        delete(tempKey);
+    }
 
     /** Stores UTF-8 diagnostic content at the supplied private object key. */
     void writeString(String objectKey, String content);

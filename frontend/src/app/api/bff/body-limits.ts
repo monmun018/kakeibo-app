@@ -15,6 +15,49 @@ export function validDeclaredBodyLength(request: Pick<Request, "headers">, limit
   return Number.isSafeInteger(length) && length <= limit;
 }
 
+export class PayloadTooLargeError extends Error {
+  constructor(message = "Payload exceeded configured limit") {
+    super(message);
+    this.name = "PayloadTooLargeError";
+  }
+}
+
+export type BoundedByteStream = {
+  stream: ReadableStream<Uint8Array>;
+  getBytesRead: () => number;
+  didExceedLimit: () => boolean;
+};
+
+/**
+ * Wraps an incoming request stream with a strict byte ceiling so uploads can be forwarded
+ * without buffering the full payload in Node.js memory.
+ */
+export function createBoundedByteStream(
+  source: ReadableStream<Uint8Array>,
+  limit: number,
+): BoundedByteStream {
+  let bytesRead = 0;
+  let exceeded = false;
+
+  const transform = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      bytesRead += chunk.byteLength;
+      if (bytesRead > limit) {
+        exceeded = true;
+        controller.error(new PayloadTooLargeError());
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+  });
+
+  return {
+    stream: source.pipeThrough(transform),
+    getBytesRead: () => bytesRead,
+    didExceedLimit: () => exceeded,
+  };
+}
+
 export async function readBoundedBody(
   request: Pick<Request, "headers" | "body">,
   limit: number,

@@ -45,6 +45,7 @@ describe("auth configuration", () => {
       idleRefreshSkewMs: 300_000,
       trustedRolloverWindowMs: 2_592_000_000,
       backendRequestTimeoutMs: 10_000,
+      backendUploadTimeoutMs: 60_000,
       refreshRequestTimeoutMs: 10_000,
     });
   });

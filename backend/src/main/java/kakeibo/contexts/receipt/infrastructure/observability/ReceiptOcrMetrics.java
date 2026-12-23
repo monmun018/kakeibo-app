@@ -1,6 +1,7 @@
 package kakeibo.contexts.receipt.infrastructure.observability;
 
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.observation.Observation;
@@ -51,6 +52,30 @@ public class ReceiptOcrMetrics implements ReceiptMetricsPort {
     @Override
     public void recordStageDuration(String stage, TimerHandle timer) {
         recordStageDuration(stage, unwrap(timer));
+    }
+
+    @Override
+    public void recordUploadStageDuration(String stage, TimerHandle timer) {
+        Timer.Sample sample = unwrap(timer);
+        if (sample == null) {
+            return;
+        }
+        sample.stop(
+                Timer.builder("kakeibo_receipt_upload_stage_duration")
+                        .tag("stage", normalizeTag(stage))
+                        .register(meterRegistry));
+    }
+
+    @Override
+    public void recordUploadBytes(String stage, long bytes) {
+        if (bytes < 0) {
+            return;
+        }
+        DistributionSummary.builder("kakeibo_receipt_upload_bytes")
+                .baseUnit("bytes")
+                .tag("stage", normalizeTag(stage))
+                .register(meterRegistry)
+                .record(bytes);
     }
 
     private void recordConfirmDuration(Timer.Sample sample) {

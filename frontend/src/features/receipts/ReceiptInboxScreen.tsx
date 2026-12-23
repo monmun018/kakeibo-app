@@ -318,7 +318,8 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
       }
       throw error;
     } finally {
-      if (successes > 0) notification.showSuccess(t("receiptOcr.staging.uploaded", { count: successes }));
+      if (successes > 0)
+        notification.showSuccess(t("receiptOcr.staging.uploadedQueuedOcr", { count: successes }));
       scheduleRefresh();
     }
   };

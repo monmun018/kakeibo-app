@@ -118,12 +118,50 @@ export function completeUpload(receiptId: string, intentId: string): Promise<Rec
     { method: "POST" },
   );
 }
+export type ReceiptUploadErrorCode =
+  | "network"
+  | "timeout"
+  | "too_large"
+  | "unauthorized"
+  | "server_busy"
+  | "invalid"
+  | "unknown";
+
+export class ReceiptUploadError extends Error {
+  readonly code: ReceiptUploadErrorCode;
+  readonly status?: number;
+
+  constructor(code: ReceiptUploadErrorCode, message: string, status?: number) {
+    super(message);
+    this.name = "ReceiptUploadError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export function classifyUploadHttpStatus(status: number): ReceiptUploadErrorCode {
+  if (status === 413) return "too_large";
+  if (status === 401) return "unauthorized";
+  if (status === 408 || status === 504) return "timeout";
+  if (status === 502 || status === 503) return "server_busy";
+  if (status === 400 || status === 422) return "invalid";
+  return "unknown";
+}
+
+export type UploadAssetBinaryOptions = {
+  onTransferComplete?: () => void;
+  timeoutMs?: number;
+};
+
+const DEFAULT_UPLOAD_XHR_TIMEOUT_MS = 65_000;
+
 export function uploadAssetBinary(
   receiptId: string,
   intentId: string,
   file: File,
   onProgress?: (loaded: number, total: number) => void,
   signal?: AbortSignal,
+  options?: UploadAssetBinaryOptions,
 ): Promise<{ receiptId: string; intentId: string; status: string }> {
   const formData = new FormData();
   formData.append("file", file);
@@ -133,29 +171,49 @@ export function uploadAssetBinary(
   }
 
   if (!onProgress || typeof XMLHttpRequest === "undefined") {
-    return bffRequest(
+    return bffRequest<{ receiptId: string; intentId: string; status: string }>(
       `/receipts/${encodeURIComponent(receiptId)}/assets/${encodeURIComponent(intentId)}/binary`,
       {
         method: "POST",
         body: formData,
         signal,
       },
-    );
+    ).then((res) => {
+      options?.onTransferComplete?.();
+      return res;
+    });
   }
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    let settled = false;
+    const rejectOnce = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+    const resolveOnce = (value: { receiptId: string; intentId: string; status: string }) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const handleAbort = () => {
+      xhr.abort();
+      rejectOnce(new DOMException("Aborted", "AbortError"));
+    };
+    const cleanup = () => {
+      if (signal) signal.removeEventListener("abort", handleAbort);
+    };
+
     xhr.open(
       "POST",
       `/api/bff/receipts/${encodeURIComponent(receiptId)}/assets/${encodeURIComponent(intentId)}/binary`,
     );
     xhr.setRequestHeader("Accept", "application/json");
+    xhr.timeout = options?.timeoutMs ?? DEFAULT_UPLOAD_XHR_TIMEOUT_MS;
 
     if (signal) {
-      signal.addEventListener("abort", () => {
-        xhr.abort();
-        reject(new DOMException("Aborted", "AbortError"));
-      });
+      signal.addEventListener("abort", handleAbort, { once: true });
     }
 
     if (xhr.upload) {
@@ -164,27 +222,50 @@ export function uploadAssetBinary(
           onProgress(event.loaded, event.total);
         }
       };
+      xhr.upload.onloadend = () => {
+        if (!settled && !signal?.aborted) {
+          options?.onTransferComplete?.();
+        }
+      };
     }
 
     xhr.onload = () => {
+      cleanup();
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
-          resolve(JSON.parse(xhr.responseText));
+          resolveOnce(JSON.parse(xhr.responseText));
         } catch {
-          resolve({ receiptId, intentId, status: "UPLOADED" });
+          resolveOnce({ receiptId, intentId, status: "UPLOADED" });
         }
       } else {
+        const code = classifyUploadHttpStatus(xhr.status);
         try {
           const errJson = JSON.parse(xhr.responseText);
-          reject(new Error(errJson.message || `Upload failed with status ${xhr.status}`));
+          rejectOnce(
+            new ReceiptUploadError(
+              code,
+              errJson.message || errJson.error || `Upload failed with status ${xhr.status}`,
+              xhr.status,
+            ),
+          );
         } catch {
-          reject(new Error(`Upload failed with status ${xhr.status}`));
+          rejectOnce(new ReceiptUploadError(code, `Upload failed with status ${xhr.status}`, xhr.status));
         }
       }
     };
 
-    xhr.onabort = () => reject(new DOMException("Aborted", "AbortError"));
-    xhr.onerror = () => reject(new Error("Network error during file upload"));
+    xhr.onabort = () => {
+      cleanup();
+      rejectOnce(new DOMException("Aborted", "AbortError"));
+    };
+    xhr.ontimeout = () => {
+      cleanup();
+      rejectOnce(new ReceiptUploadError("timeout", "Upload timed out"));
+    };
+    xhr.onerror = () => {
+      cleanup();
+      rejectOnce(new ReceiptUploadError("network", "Network error during file upload"));
+    };
     xhr.send(formData);
   });
 }

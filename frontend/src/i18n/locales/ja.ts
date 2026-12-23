@@ -658,6 +658,11 @@ export const jaTranslations: Record<string, any> = {
       errors: {
         selectFile: "レシートファイルを選択してください。",
         upload: "レシートのアップロードに失敗しました。",
+        network: "通信エラーが発生しました。接続を確認して再試行してください。",
+        timeout: "アップロードがタイムアウトしました。接続を確認して再試行してください。",
+        tooLarge: "ファイルサイズが上限を超えています。",
+        serverBusy: "サーバーが一時的に混雑しています。しばらくしてから再試行してください。",
+        sessionExpired: "セッションの有効期限が切れました。再度ログインしてください。",
       },
     },
     inbox: {
@@ -816,6 +821,12 @@ export const jaTranslations: Record<string, any> = {
       pageSkipped: "前のページのアップロードに失敗したため、スキップしました。",
       multiFailed: "一部のページをアップロードできませんでした。",
       uploaded: "レシートをアップロードしました（{count}件）。",
+      uploadedQueuedOcr: "アップロードを確認しました（{count}件）。バックグラウンドで読み取り中です…",
+      preparing: "画像を準備中…",
+      uploadingProgress: "アップロード中… {percent}%",
+      confirming: "アップロードを確認中…",
+      queuedForOcr: "アップロード完了 · OCR待ち",
+      retryItem: "このファイルを再試行",
       failed: "一部のファイルをアップロードできませんでした（{count}件）。",
     },
     viewer: {

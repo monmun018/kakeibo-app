@@ -1,19 +1,32 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Camera, FileText, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Camera, CheckCircle2, FileText, RotateCcw, Upload, X } from "lucide-react";
 import { useCallback, useRef, useState, useSyncExternalStore, type ChangeEvent, type DragEvent } from "react";
 import { useI18n } from "../../../components/i18n-provider";
 import { Button } from "../../../components/ui/button";
 import { Surface } from "../../../components/ui/surface";
+import type { ReceiptUploadErrorCode } from "../api";
 import type { ReceiptCapabilities } from "../model";
+
+export type UploadItemStage =
+  | "staged"
+  | "preparing"
+  | "uploading"
+  | "confirming"
+  | "completed"
+  | "failed"
+  | "cancelled";
 
 export interface StagedUploadItem {
   id: string;
   file: File;
   status: "staged" | "uploading" | "completed" | "failed" | "cancelled";
+  stage?: UploadItemStage;
   progressPercent: number;
   loadedBytes: number;
   totalBytes: number;
+  optimizedBytes?: number;
+  errorCode?: ReceiptUploadErrorCode;
   errorMessage?: string;
   previewUrl?: string;
   invalid?: boolean;
@@ -82,11 +95,25 @@ export function UploadStagingQueue({
   const size = formatSize(limit);
   const blocked = uploading || disabled;
   const staged = items.filter((item) => item.status === "staged");
-  const retryable = items.filter(
-    (item) => !item.invalid && (item.status === "failed" || item.status === "cancelled"),
-  );
-  const canCombine = maxPages > 1 && staged.length > 1 && staged.length <= maxPages;
+  const validItems = items.filter((item) => !item.invalid);
+  const retryable = validItems.filter((item) => item.status === "failed" || item.status === "cancelled");
+  const canCombine = maxPages > 1 && validItems.length > 1 && validItems.length <= maxPages;
   const sameReceipt = combine && canCombine;
+
+  const resetCompletedItems = (list: StagedUploadItem[]) =>
+    list.map((item) =>
+      item.status === "completed"
+        ? {
+            ...item,
+            status: "staged" as const,
+            stage: "staged" as const,
+            progressPercent: 0,
+            loadedBytes: 0,
+            errorCode: undefined,
+            errorMessage: undefined,
+          }
+        : item,
+    );
 
   const release = (id: string) => {
     const url = previews.current.get(id);
@@ -118,7 +145,7 @@ export function UploadStagingQueue({
         totalBytes: file.size,
       };
     });
-    setItems((previous) => [...previous, ...added]);
+    setItems((previous) => [...resetCompletedItems(previous), ...added]);
   };
 
   const handleFiles = (event: ChangeEvent<HTMLInputElement>) => {
@@ -135,52 +162,93 @@ export function UploadStagingQueue({
   const move = (index: number, offset: number) => {
     const moved = [...items];
     [moved[index], moved[index + offset]] = [moved[index + offset], moved[index]];
-    setItems(moved);
+    setItems(resetCompletedItems(moved));
   };
 
   const stageAgain = (ids: Set<string>) => {
     setItems((pending) =>
       pending.map((item) =>
         ids.has(item.id)
-          ? { ...item, status: "staged", progressPercent: 0, loadedBytes: 0, errorMessage: undefined }
+          ? {
+              ...item,
+              status: "staged",
+              stage: "staged",
+              progressPercent: 0,
+              loadedBytes: 0,
+              errorCode: undefined,
+              errorMessage: undefined,
+            }
           : item,
       ),
     );
   };
 
-  const upload = async () => {
-    if (!onUploadStart || blocked || staged.length === 0) return;
-    const ids = new Set(staged.map((item) => item.id));
-    const completed = new Set<string>();
+  const runUpload = async (targetItems: StagedUploadItem[], combineReceipt: boolean) => {
+    if (!onUploadStart || blocked || targetItems.length === 0) return;
+    const idsToStart = new Set(
+      targetItems.filter((item) => item.status !== "completed").map((item) => item.id),
+    );
+    const completed = new Set(
+      targetItems.filter((item) => item.status === "completed").map((item) => item.id),
+    );
     setUploading(true);
     setItems((pending) =>
-      pending.map((item) => (ids.has(item.id) ? { ...item, status: "uploading" } : item)),
+      pending.map((item) =>
+        idsToStart.has(item.id)
+          ? {
+              ...item,
+              status: "uploading",
+              stage: "preparing",
+              progressPercent: 0,
+              loadedBytes: 0,
+              errorCode: undefined,
+              errorMessage: undefined,
+            }
+          : item,
+      ),
     );
     try {
-      await onUploadStart(staged, sameReceipt, (id, progress) => {
+      await onUploadStart(targetItems, combineReceipt, (id, progress) => {
         if (progress.status === "completed") completed.add(id);
         setItems((pending) => pending.map((item) => (item.id === id ? { ...item, ...progress } : item)));
       });
     } catch (error) {
       const aborted = error instanceof DOMException && error.name === "AbortError";
-      if (sameReceipt) completed.clear();
       setItems((pending) =>
         pending.map((item) =>
-          item.status === "uploading" || (sameReceipt && item.status === "completed")
+          item.status === "uploading"
             ? {
                 ...item,
                 status: aborted ? "cancelled" : "failed",
-                errorMessage: t(aborted ? "receiptOcr.staging.cancelled" : "receiptOcr.upload.errors.upload"),
+                stage: aborted ? "cancelled" : "failed",
+                errorMessage:
+                  item.errorMessage ||
+                  t(aborted ? "receiptOcr.staging.cancelled" : "receiptOcr.upload.errors.upload"),
               }
             : item,
         ),
       );
     } finally {
-      for (const id of completed) release(id);
-      setItems((pending) => pending.filter((item) => !completed.has(item.id)));
+      if (!combineReceipt || completed.size === targetItems.length) {
+        for (const id of completed) release(id);
+        setItems((pending) => pending.filter((item) => !completed.has(item.id)));
+      }
       setUploading(false);
       setCancelling(false);
     }
+  };
+
+  const upload = () => {
+    const targetItems = sameReceipt
+      ? validItems.filter((item) => item.status === "completed" || item.status === "staged")
+      : staged;
+    return runUpload(targetItems, sameReceipt && targetItems.length > 1);
+  };
+
+  const retrySingleItem = (item: StagedUploadItem) => {
+    if (blocked || !onUploadStart || item.invalid) return;
+    const groupToRetry = sameReceipt ? validItems : [item];
+    void runUpload(groupToRetry, sameReceipt && groupToRetry.length > 1);
   };
 
   const formats = accepted
@@ -274,18 +342,69 @@ export function UploadStagingQueue({
                   <p className="truncate text-sm font-medium" title={item.file.name}>
                     {item.file.name}
                   </p>
+                  {item.status === "completed" && (
+                    <p className="flex items-center gap-1 text-xs text-[var(--color-success-700)]">
+                      <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" />
+                      {t("receiptOcr.staging.queuedForOcr")}
+                    </p>
+                  )}
                   {item.errorMessage && (
                     <p className="break-words text-xs text-[var(--color-error-700)]">{item.errorMessage}</p>
                   )}
-                  {item.status === "uploading" && (
-                    <progress
-                      aria-label={item.file.name}
-                      value={item.progressPercent}
-                      max={100}
-                      className="h-2 w-full"
-                    />
+                  {item.status === "uploading" && item.stage === "preparing" && (
+                    <div className="mt-1 space-y-1">
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        {t("receiptOcr.staging.preparing")}
+                      </p>
+                      <progress aria-label={item.file.name} className="h-2 w-full" />
+                    </div>
                   )}
+                  {item.status === "uploading" && item.stage === "confirming" && (
+                    <div className="mt-1 space-y-1">
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        {t("receiptOcr.staging.confirming")}
+                      </p>
+                      <progress aria-label={item.file.name} className="h-2 w-full" />
+                    </div>
+                  )}
+                  {item.status === "uploading" &&
+                    item.stage !== "preparing" &&
+                    item.stage !== "confirming" && (
+                      <div className="mt-1 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
+                          <span>
+                            {t("receiptOcr.staging.uploadingProgress", {
+                              percent: item.progressPercent,
+                            })}
+                          </span>
+                          <span className="tabular-nums">
+                            {formatSize(item.loadedBytes)} / {formatSize(item.totalBytes)}
+                          </span>
+                        </div>
+                        <progress
+                          aria-label={item.file.name}
+                          value={item.progressPercent}
+                          max={100}
+                          className="h-2 w-full"
+                        />
+                      </div>
+                    )}
                 </div>
+                {!uploading &&
+                  !item.invalid &&
+                  (item.status === "failed" || item.status === "cancelled") &&
+                  onUploadStart && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="lg"
+                      className="!px-0 w-11 shrink-0"
+                      aria-label={t("receiptOcr.staging.retryItem")}
+                      onClick={() => retrySingleItem(item)}
+                    >
+                      <RotateCcw aria-hidden="true" className="size-4" />
+                    </Button>
+                  )}
                 {sameReceipt && (
                   <div className="flex shrink-0 flex-col">
                     <Button
@@ -321,7 +440,9 @@ export function UploadStagingQueue({
                     aria-label={t("receiptOcr.staging.remove")}
                     onClick={() => {
                       release(item.id);
-                      setItems((pending) => pending.filter((current) => current.id !== item.id));
+                      setItems((pending) =>
+                        resetCompletedItems(pending.filter((current) => current.id !== item.id)),
+                      );
                     }}
                   >
                     <X aria-hidden="true" className="size-4" />
@@ -337,7 +458,11 @@ export function UploadStagingQueue({
                 <input
                   type="checkbox"
                   checked={sameReceipt}
-                  onChange={(event) => setCombine(event.target.checked)}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setCombine(checked);
+                    if (!checked) setItems((pending) => resetCompletedItems(pending));
+                  }}
                   disabled={blocked}
                   className="size-4 accent-[var(--color-primary)]"
                 />
