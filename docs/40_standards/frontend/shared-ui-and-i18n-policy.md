@@ -20,6 +20,7 @@ Xem cùng [Ngôn ngữ thiết kế UI/UX](ui-ux-language-policy.md) và [Kiến
 
 ### Quy tắc bắt buộc
 - Các form, dialog, toolbar và danh sách `MUST` tái sử dụng shared UI primitives từ `components/ui/*` (như `Button` / `buttonClassName`, `TextField`, `SelectField`, `TextareaField`, `EmptyState`, `TransactionRow`, `BudgetProgress`) thay vì tự viết `<button>`, `<input>`, `<select>` hoặc `<textarea>` với class thủ công rời rạc.
+- `SelectField` là primitive bắt buộc duy nhất cho dropdown chọn 1 giá trị: `features/**` `MUST NOT` sử dụng thẻ `<select>` thô (được kiểm tra tự động bởi `frontend/src/__tests__/shared-ui-adoption.test.ts`). Dùng `size="sm"` (`36px`, `rounded-[12px]`) cho toolbar/filter và `size="md"` (`44px`, `rounded-[14px]`) cho form/dialog.
 - Không sao chép các chuỗi class focus ring, border, radius hay disabled state khỏi primitive; nếu cần gắn style button lên thẻ `<Link>` hoặc trigger đặc biệt, dùng `buttonClassName(...)` hoặc `fieldControlClassName`.
 - Khi primitive mặc định xung đột với mental model của màn hình (theo [Ngôn ngữ thiết kế UI/UX §13](ui-ux-language-policy.md#13-component-dùng-chung-không-quyết-định-ngôn-ngữ-màn-hình)), `SHOULD` mở rộng variant chính thức hoặc tạo composition nhẹ trên nền primitive thay vì bỏ qua design system.
 - `components/ui/*` `MUST` giữ trạng thái presentation-only: không import từ `features/*`, không gọi BFF và không chứa logic nghiệp vụ (được kiểm tra tự động bởi `frontend/src/__tests__/frontend-source-boundaries.test.ts` và `frontend/src/__tests__/shared-ui-adoption.test.ts`).

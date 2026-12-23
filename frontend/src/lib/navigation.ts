@@ -190,7 +190,7 @@ export const navigationGroups: NavGroup[] = [
         headerTitleKey: "nav.settings",
         matchPaths: ["/settings"],
         icon: "settings",
-        desktopGroup: "utility",
+        desktopGroup: "hidden",
         mobileSlot: "more",
       },
       {

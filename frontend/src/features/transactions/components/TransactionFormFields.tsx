@@ -12,6 +12,7 @@ import {
 } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { buttonClassName } from "../../../components/ui/button";
+import { SelectField } from "../../../components/ui/field";
 import { useI18n } from "../../../components/i18n-provider";
 import { cn } from "../../../lib/cn";
 import { formatMoney, formatNumberAmount, getMoneyFractionDigits } from "../../../lib/money-format";
@@ -200,12 +201,6 @@ export function TransactionFormFields({
     return null;
   };
 
-  const selectClass = (field: TransactionFormFieldKey) =>
-    cn(
-      "h-11 w-full min-w-0 rounded-lg border bg-[var(--color-surface-default)] px-3 text-sm font-semibold text-[var(--color-text-base)] outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]",
-      fieldBorder(errors[field]),
-    );
-
   const renderAccountChoices = () => {
     const hasAccountNotice = accountsState === "error" || noActiveAccounts;
     const accountFieldError = !noActiveAccounts ? errors.accountId : undefined;
@@ -230,8 +225,9 @@ export function TransactionFormFields({
             {t("transactions.modal.account")}
           </label>
           <div>
-            <select
+            <SelectField
               id="transaction-account"
+              size="md"
               value={form.accountId}
               onChange={(event) =>
                 setForm((prev) => ({
@@ -245,7 +241,7 @@ export function TransactionFormFields({
               aria-invalid={accountFieldError ? "true" : "false"}
               aria-describedby={accountDescribedBy}
               data-error-field={accountFieldError ? "accountId" : undefined}
-              className={selectClass("accountId")}
+              controlClassName={fieldBorder(errors.accountId)}
             >
               {accountsState !== "ready" || accounts.length === 0 ? (
                 <option value="">{emptyOptionLabel}</option>
@@ -255,7 +251,7 @@ export function TransactionFormFields({
                   {account.name} {account.currency ? `(${account.currency.toUpperCase()})` : ""}
                 </option>
               ))}
-            </select>
+            </SelectField>
             {renderAccountStateNotice()}
             {!noActiveAccounts ? renderError("accountId", accountErrorId) : null}
           </div>
@@ -310,14 +306,15 @@ export function TransactionFormFields({
             {t("transactions.modal.toAccount")}
           </label>
           <div>
-            <select
+            <SelectField
               id="transaction-to-account"
+              size="md"
               value={form.toAccountId}
               onChange={(event) => setForm((prev) => ({ ...prev, toAccountId: event.target.value }))}
               disabled={transferAccounts.length === 0}
               aria-invalid={Boolean(errors.toAccountId) || undefined}
               data-error-field={errors.toAccountId ? "toAccountId" : undefined}
-              className={selectClass("toAccountId")}
+              controlClassName={fieldBorder(errors.toAccountId)}
             >
               <option value="">{t("transactions.modal.toAccountPlaceholder")}</option>
               {transferAccounts.map((account) => (
@@ -325,7 +322,7 @@ export function TransactionFormFields({
                   {account.name} {account.currency ? `(${account.currency.toUpperCase()})` : ""}
                 </option>
               ))}
-            </select>
+            </SelectField>
             {renderError("toAccountId")}
           </div>
         </div>
@@ -370,14 +367,16 @@ export function TransactionFormFields({
           </label>
           <div>
             <div className="flex gap-2">
-              <select
+              <SelectField
                 id="transaction-category"
+                size="md"
                 value={form.categoryId}
                 onChange={(event) => setForm((prev) => ({ ...prev, categoryId: event.target.value }))}
                 disabled={availableCategories.length === 0}
                 aria-invalid={Boolean(errors.categoryId) || undefined}
                 data-error-field={errors.categoryId ? "categoryId" : undefined}
-                className={selectClass("categoryId")}
+                wrapperClassName="min-w-0 flex-1"
+                controlClassName={fieldBorder(errors.categoryId)}
               >
                 <option value="">{t("transactions.modal.categoryPlaceholder")}</option>
                 {availableCategories.map((category) => (
@@ -385,11 +384,11 @@ export function TransactionFormFields({
                     {category.name}
                   </option>
                 ))}
-              </select>
+              </SelectField>
               {showManageCategories ? (
                 <Link
                   href="/categories"
-                  className="inline-flex h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--color-border-default)] px-3 text-xs font-semibold text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+                  className="inline-flex h-11 shrink-0 items-center justify-center rounded-[14px] border border-[var(--color-border-default)] px-3 text-xs font-semibold text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
                 >
                   {t("transactions.modal.manageCategories")}
                 </Link>

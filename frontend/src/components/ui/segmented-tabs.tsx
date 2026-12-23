@@ -29,7 +29,8 @@ export function SegmentedTabs<T extends string = string>({
     <div
       role="tablist"
       className={cn(
-        "inline-flex shrink-0 max-w-full items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar rounded-[12px] bg-[var(--color-bg-subtle)] p-0.5 sm:p-1",
+        "inline-flex shrink-0 max-w-full items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar rounded-[12px] bg-[var(--color-bg-subtle)] p-1",
+        size === "sm" && "h-9",
         className,
       )}
     >
@@ -47,7 +48,7 @@ export function SegmentedTabs<T extends string = string>({
             className={cn(
               "inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-1 sm:gap-1.5 transition-all duration-150 ease-out",
               size === "sm"
-                ? "h-7 rounded-[8px] px-2 text-xs"
+                ? "h-7 rounded-[9px] px-2.5 text-xs"
                 : "h-7 sm:h-8 rounded-[8px] sm:rounded-[9px] px-2.5 sm:px-3.5 text-xs sm:text-sm",
               isActive
                 ? "bg-[var(--color-surface-default)] font-semibold text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] border border-[var(--color-border-subtle)]"

@@ -11,6 +11,7 @@ import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
+import { SelectField } from "../../components/ui/field";
 import { Surface } from "../../components/ui/surface";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { extractErrorMessage } from "../../lib/api-error";
@@ -286,25 +287,24 @@ export function PdfImportFlow() {
                       }}
                     />
                   </label>
-                  <label className="body-sm text-[var(--color-text-muted)]">
-                    {t("pdfImport.accountLabel")}
-                    <select
-                      value={accountId}
-                      disabled={accounts.length === 0}
-                      onChange={(event) => {
-                        setAccountId(event.target.value);
-                        invalidatePreview();
-                      }}
-                      className="mt-2 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)]"
-                    >
-                      {accounts.length === 0 ? <option value="">—</option> : null}
-                      {accounts.map((account) => (
-                        <option key={account.id} value={account.id}>
-                          {account.name} ({account.currency})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <SelectField
+                    size="md"
+                    label={t("pdfImport.accountLabel")}
+                    labelClassName="body-sm font-medium text-[var(--color-text-muted)] normal-case tracking-normal"
+                    value={accountId}
+                    disabled={accounts.length === 0}
+                    onChange={(event) => {
+                      setAccountId(event.target.value);
+                      invalidatePreview();
+                    }}
+                  >
+                    {accounts.length === 0 ? <option value="">—</option> : null}
+                    {accounts.map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.name} ({account.currency})
+                      </option>
+                    ))}
+                  </SelectField>
                   {accounts.length === 0 && !referencesError ? (
                     <p className="body-sm md:col-span-2 text-[var(--color-text-muted)]">
                       {t("pdfImport.noAccounts")}{" "}
@@ -319,47 +319,44 @@ export function PdfImportFlow() {
                     {t("pdfImport.advancedOptions")}
                   </summary>
                   <div className="mt-4 grid gap-4 md:grid-cols-2">
-                    <label className="body-sm text-[var(--color-text-muted)]">
-                      {t("pdfImport.categoryLabel")}
-                      <select
-                        value={categoryId}
-                        onChange={(event) => setCategoryId(event.target.value)}
-                        className="mt-2 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)]"
-                      >
-                        <option value="">{t("pdfImport.none")}</option>
-                        {categories.map((category) => (
-                          <option key={category.id} value={category.id}>
-                            {category.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="body-sm text-[var(--color-text-muted)]">
-                      {t("pdfImport.profileLabel")}
-                      <select
-                        value={profileHint}
-                        onChange={(event) => {
-                          setProfileHint(event.target.value);
-                          invalidatePreview();
-                        }}
-                        className="mt-2 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)]"
-                      >
-                        <option value="AUTO">{t("pdfImport.automatic")}</option>
-                        <option value="SUICA">Suica</option>
-                      </select>
-                    </label>
-                    <label className="body-sm text-[var(--color-text-muted)]">
-                      {t("pdfImport.dedupeLabel")}
-                      <select
-                        value={dedupeStrategy}
-                        onChange={(event) => setDedupeStrategy(event.target.value)}
-                        className="mt-2 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)]"
-                      >
-                        <option value="SKIP">{t("pdfImport.skipDuplicates")}</option>
-                        <option value="ABORT">{t("pdfImport.stopDuplicates")}</option>
-                        <option value="ALLOW">{t("pdfImport.allowAll")}</option>
-                      </select>
-                    </label>
+                    <SelectField
+                      size="md"
+                      label={t("pdfImport.categoryLabel")}
+                      labelClassName="body-sm font-medium text-[var(--color-text-muted)] normal-case tracking-normal"
+                      value={categoryId}
+                      onChange={(event) => setCategoryId(event.target.value)}
+                    >
+                      <option value="">{t("pdfImport.none")}</option>
+                      {categories.map((category) => (
+                        <option key={category.id} value={category.id}>
+                          {category.name}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <SelectField
+                      size="md"
+                      label={t("pdfImport.profileLabel")}
+                      labelClassName="body-sm font-medium text-[var(--color-text-muted)] normal-case tracking-normal"
+                      value={profileHint}
+                      onChange={(event) => {
+                        setProfileHint(event.target.value);
+                        invalidatePreview();
+                      }}
+                    >
+                      <option value="AUTO">{t("pdfImport.automatic")}</option>
+                      <option value="SUICA">Suica</option>
+                    </SelectField>
+                    <SelectField
+                      size="md"
+                      label={t("pdfImport.dedupeLabel")}
+                      labelClassName="body-sm font-medium text-[var(--color-text-muted)] normal-case tracking-normal"
+                      value={dedupeStrategy}
+                      onChange={(event) => setDedupeStrategy(event.target.value)}
+                    >
+                      <option value="SKIP">{t("pdfImport.skipDuplicates")}</option>
+                      <option value="ABORT">{t("pdfImport.stopDuplicates")}</option>
+                      <option value="ALLOW">{t("pdfImport.allowAll")}</option>
+                    </SelectField>
                     <label className="body-sm md:col-span-2 text-[var(--color-text-muted)]">
                       {t("pdfImport.noteTemplate")}
                       <input

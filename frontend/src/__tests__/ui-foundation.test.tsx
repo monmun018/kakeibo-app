@@ -56,6 +56,32 @@ describe("ui foundation primitives", () => {
     expect(screen.getByRole("button", { name: "Saved" })).toBeEnabled();
   });
 
+  it("preserves external select labels, validation and descriptions alongside local hints", () => {
+    const { rerender } = render(
+      <>
+        <span id="account-label">Source account</span>
+        <span id="notice">Select an active account</span>
+        <SelectField
+          aria-labelledby="account-label"
+          aria-invalid="true"
+          aria-describedby="notice"
+          helperText="Required"
+        />
+      </>,
+    );
+    const field = screen.getByRole("combobox", { name: "Source account" });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription("Select an active account Required");
+    rerender(
+      <>
+        <span id="notice">No accounts</span>
+        <SelectField label="Account" aria-invalid="false" aria-describedby="notice" error="Cannot save" />
+      </>,
+    );
+    expect(screen.getByRole("combobox")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("combobox")).toHaveAccessibleDescription("No accounts Cannot save");
+  });
+
   it("renders field primitives with helper and error semantics", () => {
     render(
       <div>

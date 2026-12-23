@@ -9,7 +9,6 @@ import {
   Landmark,
   LayoutGrid,
   List,
-  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   ScanSearch,
@@ -21,6 +20,7 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 import { useCollapsedTooltip } from "./use-collapsed-tooltip";
+import { SidebarAccountMenu } from "./SidebarAccountMenu";
 import { isNavItemActive, type NavItem } from "../../../lib/navigation";
 import { useI18n } from "../../i18n-provider";
 import { NotificationBell } from "../../notification-center/NotificationBell";
@@ -28,8 +28,8 @@ import { NotificationBell } from "../../notification-center/NotificationBell";
 function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-[14px] bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] ${
-        compact ? "h-9 w-9 text-[16px]" : "h-10 w-10 text-[18px]"
+      className={`inline-flex items-center justify-center rounded-[10px] bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] ${
+        compact ? "h-8 w-8 text-[15px]" : "h-7 w-7 text-[14px]"
       }`}
     >
       <span className="font-extrabold leading-none">K</span>
@@ -52,15 +52,15 @@ function SidebarBrand({
 
   return (
     <div
-      className={`flex h-[72px] items-center border-b border-[var(--color-border-subtle)] ${
-        collapsed ? "justify-center px-3" : "px-5"
+      className={`flex h-[56px] items-center border-b border-[var(--color-border-subtle)] ${
+        collapsed ? "justify-center px-2" : "px-3.5"
       }`}
     >
       {collapsed ? (
         <button
           type="button"
           onClick={onToggle}
-          className="group relative inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+          className="group relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] transition hover:bg-[rgba(15,23,42,0.05)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--focus-ring)]"
           aria-label={label}
           aria-expanded={false}
           aria-describedby="sidebar-toggle-tooltip"
@@ -76,7 +76,7 @@ function SidebarBrand({
             className="absolute inset-0 inline-flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
             aria-hidden="true"
           >
-            <PanelLeftOpen className="h-5 w-5" strokeWidth={1.8} />
+            <PanelLeftOpen className="h-4 w-4" strokeWidth={1.8} />
           </span>
           <span
             id="sidebar-toggle-tooltip"
@@ -87,25 +87,22 @@ function SidebarBrand({
           </span>
         </button>
       ) : (
-        <div className="flex min-w-0 w-full items-center gap-3">
+        <div className="flex min-w-0 w-full items-center gap-2.5">
           <BrandMark />
           <div className="min-w-0 flex-1 overflow-hidden">
-            <div className="title-lg truncate font-extrabold leading-tight text-[var(--color-text-strong)]">
+            <div className="truncate text-[15px] font-bold leading-tight text-[var(--color-text-strong)]">
               Kakeibo
-            </div>
-            <div className="supporting-text truncate font-medium leading-tight text-[var(--color-text-muted)]">
-              Quản lý tài chính
             </div>
           </div>
           <button
             type="button"
             onClick={onToggle}
-            className="app-shell-icon-button group relative shrink-0"
+            className="app-shell-icon-button group relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-[var(--color-text-muted)] transition hover:bg-[rgba(15,23,42,0.05)] hover:text-[var(--color-text-strong)]"
             aria-label={label}
             aria-expanded={true}
             aria-describedby="sidebar-toggle-tooltip"
           >
-            <PanelLeftClose className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
+            <PanelLeftClose className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
             <span
               id="sidebar-toggle-tooltip"
               role="tooltip"
@@ -275,49 +272,6 @@ function SidebarNavItem({
   );
 }
 
-function LogoutButton({
-  label,
-  compact,
-  onLogout,
-  pending,
-}: {
-  label: string;
-  compact?: boolean;
-  onLogout: () => void;
-  pending: boolean;
-}) {
-  const isCompact = Boolean(compact);
-  const tooltip = useCollapsedTooltip(isCompact, label);
-  return (
-    <>
-      <button
-        {...tooltip.props}
-        aria-label={isCompact ? label : undefined}
-        type="button"
-        onClick={onLogout}
-        disabled={pending}
-        aria-busy={pending}
-        className={`app-sidebar-link app-sidebar-link-danger relative z-10 ${
-          isCompact ? "app-sidebar-link-collapsed" : ""
-        }`}
-      >
-        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center">
-          <LogOut className="h-[18px] w-[18px]" aria-hidden="true" strokeWidth={1.9} />
-        </span>
-        <span
-          className={`min-w-0 overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out ${
-            isCompact ? "max-w-0 -translate-x-1 opacity-0" : "max-w-[190px] translate-x-0 opacity-100"
-          }`}
-          aria-hidden={isCompact}
-        >
-          <span className="block truncate">{label}</span>
-        </span>
-      </button>
-      {tooltip.content}
-    </>
-  );
-}
-
 /**
  * Dedicated desktop left sidebar navigation rendered exclusively inside DesktopAppShell.
  */
@@ -350,7 +304,7 @@ export function DesktopSidebar({
     <aside
       data-testid="app-shell-sidebar"
       className={`app-shell-sidebar z-30 flex h-full shrink-0 flex-col border-r border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] ${
-        collapsed ? "w-[76px]" : "w-[260px]"
+        collapsed ? "w-[68px]" : "w-[244px]"
       } ${ready ? "" : "lg:invisible"} ${
         transitionsEnabled ? "transition-[width] duration-300 ease-out" : "transition-none"
       }`}
@@ -362,12 +316,12 @@ export function DesktopSidebar({
         collapseLabel={t("shell.collapseSidebar")}
       />
 
-      <div className={`flex-1 overflow-y-auto ${collapsed ? "px-2 py-4" : "px-4 py-4"}`}>
-        <div className={`mb-3 flex flex-col gap-2 ${collapsed ? "items-center" : ""}`}>
+      <div className={`flex-1 overflow-y-auto ${collapsed ? "px-2 py-3" : "px-2.5 py-3"}`}>
+        <div className={`mb-2 flex flex-col gap-1 ${collapsed ? "items-center" : ""}`}>
           <NotificationBell collapsed={collapsed} />
         </div>
 
-        <nav className="space-y-1.5" aria-label={t("shell.primaryNavigation")}>
+        <nav className="space-y-0.5" aria-label={t("shell.primaryNavigation")}>
           {primaryItems.map((item) => (
             <SidebarNavItem
               key={item.id}
@@ -379,9 +333,13 @@ export function DesktopSidebar({
           ))}
         </nav>
 
-        <div className="my-5 border-t border-[var(--color-border-subtle)]" aria-hidden="true" />
-        {!collapsed ? <p className="eyebrow-label mb-2 px-3">{t("shell.secondaryNavigation")}</p> : null}
-        <nav className="space-y-1.5" aria-label={t("shell.secondaryNavigation")}>
+        <div className="my-4 border-t border-[var(--color-border-subtle)]" aria-hidden="true" />
+        {!collapsed ? (
+          <p className="mb-1.5 px-2.5 text-xs font-medium text-[var(--color-text-muted)]">
+            {t("shell.secondaryNavigation")}
+          </p>
+        ) : null}
+        <nav className="space-y-0.5" aria-label={t("shell.secondaryNavigation")}>
           {secondaryItems.map((item) => (
             <SidebarNavItem
               key={item.id}
@@ -394,26 +352,26 @@ export function DesktopSidebar({
         </nav>
       </div>
 
-      <div className={`border-t border-[var(--color-border-subtle)] ${collapsed ? "px-2 py-3" : "p-4"}`}>
-        <nav className="grid gap-1.5" aria-label={t("navGroups.system")}>
-          {utilityItems.map((item) => (
-            <SidebarNavItem
-              key={item.id}
-              item={item}
-              pathname={pathname}
-              collapsed={collapsed}
-              label={t(item.labelKey)}
-            />
-          ))}
-        </nav>
-        <div className="mt-1.5 grid">
-          <LogoutButton
-            label={t("common.logout")}
-            compact={collapsed}
-            onLogout={logout}
-            pending={logoutPending}
-          />
-        </div>
+      <div className={`border-t border-[var(--color-border-subtle)] ${collapsed ? "px-2 py-2.5" : "p-2.5"}`}>
+        {utilityItems.length > 0 ? (
+          <nav className="mb-1 grid gap-0.5" aria-label={t("navGroups.system")}>
+            {utilityItems.map((item) => (
+              <SidebarNavItem
+                key={item.id}
+                item={item}
+                pathname={pathname}
+                collapsed={collapsed}
+                label={t(item.labelKey)}
+              />
+            ))}
+          </nav>
+        ) : null}
+        <SidebarAccountMenu
+          collapsed={collapsed}
+          pathname={pathname}
+          onLogout={logout}
+          logoutPending={logoutPending}
+        />
       </div>
     </aside>
   );

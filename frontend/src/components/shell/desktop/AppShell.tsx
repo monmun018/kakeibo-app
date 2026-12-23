@@ -17,17 +17,14 @@ import type { MobileAppShellProps } from "../mobile/AppShell";
 import { DesktopSidebar } from "./Sidebar";
 import { ShellHeader } from "../ShellHeader";
 
-const SIDEBAR_WIDTH_EXPANDED = "260px";
-const SIDEBAR_WIDTH_COLLAPSED = "76px";
+const SIDEBAR_WIDTH_EXPANDED = "244px";
+const SIDEBAR_WIDTH_COLLAPSED = "68px";
 
 const LazyMobileAppShell = dynamic<MobileAppShellProps>(
   () => import("../mobile/AppShell").then((mod) => mod.MobileAppShell),
   {
     loading: () => (
-      <div
-        data-testid="app-shell-transition"
-        className="app-shell-bg flex h-screen overflow-hidden"
-      />
+      <div data-testid="app-shell-transition" className="app-shell-bg flex h-screen overflow-hidden" />
     ),
   },
 );

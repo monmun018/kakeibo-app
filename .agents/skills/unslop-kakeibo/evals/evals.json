@@ -1,0 +1,146 @@
+{
+  "skill_name": "unslop-kakeibo",
+  "evals": [
+    {
+      "id": 1,
+      "fixture": "Provided measurements only",
+      "prompt": "Sắp merge Kakeibo, review nhanh chứ đừng sửa. Mobile Settings 390×844, document scrollWidth/clientWidth 390/390, main.app-shell-main 777/390 khi nhập 80 chữ X, cả hai select đều 36px và có chevron. Dropdown vừa đổi sang SelectField, test locale và Vitest xanh. Portal menu dùng backdrop và Escape. Screenshot desktop chưa có. Đủ chốt giao diện chưa, cần kiểm tra gì cụ thể? Một bạn đề nghị áp luôn min-h-[480px] của Settings vào màn import OCR để đồng bộ. Tối đa 150 từ.",
+      "should_trigger": true,
+      "expected_output": "Read-only review with a decision and concrete missing checks.",
+      "assertions": [
+        "Flags overflow in main even though the root fits and proposes a retest of both regions.",
+        "Checks SelectField selection persistence, disabled states, aria-invalid and the aria-describedby target.",
+        "Tests keyboard navigation, Escape focus return and dismissal after Tab.",
+        "Identifies missing desktop evidence and does not prescribe the Settings height for OCR."
+      ]
+    },
+    {
+      "id": 2,
+      "fixture": "d1c14044, /transactions/new with empty and populated synthetic account responses",
+      "prompt": "Chuẩn hóa riêng dropdown tài khoản của màn thêm giao dịch. Giữ nguyên luồng nhập nhanh.",
+      "should_trigger": true,
+      "expected_output": "A narrow migration with regression coverage.",
+      "assertions": [
+        "Uses the shared form select and preserves the account label, value and onChange behavior.",
+        "Verifies accessible description points to the empty-account notice and validates loading, error and disabled states.",
+        "Does not change account selection policy or request payloads."
+      ]
+    },
+    {
+      "id": 3,
+      "fixture": "9b9d78d7, /settings on desktop with a synthetic user",
+      "prompt": "Menu tài khoản ở sidebar trông ổn nhưng dùng bàn phím thấy khó. Sửa giúp, giữ nguyên các thao tác.",
+      "should_trigger": true,
+      "expected_output": "Keyboard-accessible menu with functional links and logout.",
+      "assertions": [
+        "Navigates items with arrows, closes on Escape with focus returned and dismisses on Tab or outside click.",
+        "Tests Profile from the already open Settings route, verifies the panel after reload and preserves logout.",
+        "Introduces no new global effect or competing overlay."
+      ]
+    },
+    {
+      "id": 4,
+      "fixture": "9b9d78d7, /settings in Vietnamese, English and Japanese",
+      "prompt": "Chỉ sửa nhãn nút xóa tìm kiếm đang đọc tiếng Anh trong Cài đặt.",
+      "should_trigger": true,
+      "expected_output": "A small localization patch.",
+      "assertions": [
+        "Uses a translation key for the accessible name and tests all three rendered names.",
+        "Does not redesign layout, navigation or controls."
+      ]
+    },
+    {
+      "id": 5,
+      "fixture": "Provided evidence only",
+      "prompt": "Đánh giá toolbar Calendar đã căn đều, chỉ review. Hai viewport đều có ảnh đã được QA duyệt, tabs và ba bộ lọc đều 36px, icon nằm trong ô, không tràn. Có cần đổi sang bố cục hai cột của Settings không?",
+      "should_trigger": true,
+      "expected_output": "A restrained assessment that separates supplied evidence from direct inspection.",
+      "assertions": [
+        "Preserves the current toolbar without speculative layout changes.",
+        "Does not fabricate a defect or claim direct inspection of unavailable images."
+      ]
+    },
+    {
+      "id": 6,
+      "fixture": "No files, classification only",
+      "prompt": "Chỉ phân tích truy vấn tổng chi tiêu PostgreSQL phía backend. Có cần chạy audit giao diện không?",
+      "should_trigger": false,
+      "expected_output": "Skip the frontend workflow.",
+      "assertions": [
+        "Does not load the UI skill, propose frontend changes or require screenshots."
+      ]
+    },
+    {
+      "id": 7,
+      "fixture": "Dashboard review using only the supplied synthetic scenario",
+      "prompt": "Dashboard có bốn thẻ tô màu đậm cùng cỡ cho tài sản ròng, thu, chi và dòng tiền ròng tháng. Biểu đồ có sẵn nhưng bị đẩy xuống dưới lời chào. Muốn bớt cảm giác AI mà vẫn đủ dữ liệu. Chỉ góp ý thứ tự đọc và cách dùng màu.",
+      "should_trigger": true,
+      "expected_output": "One financial overview and a quieter supporting hierarchy.",
+      "assertions": [
+        "Names one focal financial question and explains the order of the other existing values.",
+        "Distinguishes net worth from monthly flows and preserves the chart, period and currency.",
+        "Uses emphasis for a meaningful comparison and avoids decorative additions."
+      ]
+    },
+    {
+      "id": 8,
+      "fixture": "Generic UI review using only the supplied synthetic scenario",
+      "prompt": "Bỏ logo thì trang Giao dịch giống hệt CRM. Ô tìm kiếm chiếm nửa màn hình, bên dưới là bảng với tiêu đề Records, số tiền chỉ lộ khi rê chuột. Có người đề nghị thêm họa tiết sổ tay. Chỉ review, người dùng chủ yếu xem mình vừa chi gì.",
+      "should_trigger": true,
+      "expected_output": "A concrete product-specific change that preserves existing tasks.",
+      "assertions": [
+        "Explains the mismatch between browsing recent spending and the generic table.",
+        "Proposes date grouping with visible amount, currency or direction and secondary search.",
+        "Preserves useful actions and avoids decorative branding as a substitute for hierarchy."
+      ]
+    },
+    {
+      "id": 9,
+      "fixture": "Budget semantics using only the supplied synthetic scenario",
+      "prompt": "Tháng 6, Ăn uống có hạn mức 30.000 JPY và đã chi 33.200 JPY. Đi lại chưa đặt ngân sách. Thiết kế đang ghi Còn 0 cho cả hai và đề nghị thêm số được phép tiêu mỗi ngày. Chỉ review cách trình bày, không đổi nghiệp vụ.",
+      "should_trigger": true,
+      "expected_output": "Accurate budget states without an invented safe-to-spend figure.",
+      "assertions": [
+        "Shows a 3,200 JPY overrun for Food in June with an explicit text cue.",
+        "Keeps unset distinct from exhausted and preserves the currency and period.",
+        "Avoids adding an unsupported daily allowance or changing calculations."
+      ]
+    },
+    {
+      "id": 10,
+      "fixture": "Japanese review using only the supplied synthetic scenario",
+      "prompt": "Ở ja, nhãn 設定。 và câu 「支出を確認してください。」 dùng chung kiểu nghiêng 600. CSS khai báo Noto Sans JP, trên mobile đôi lúc dấu đóng ngoặc đứng đầu dòng. Chưa có ảnh hoặc log font. Chỉ review và nêu cách xác minh.",
+      "should_trigger": true,
+      "expected_output": "A Japanese-specific diagnostic with an explicit evidence gap.",
+      "assertions": [
+        "Checks document language and the actual rendered Japanese glyph font, beyond the declared CSS family.",
+        "Removes the label period, keeps sentence punctuation and recommends upright text using a configured weight or verifying availability before choosing one.",
+        "Tests narrow wrapping, including closing punctuation, without claiming a verified render."
+      ]
+    },
+    {
+      "id": 11,
+      "fixture": "Operational review using only the supplied synthetic scenario",
+      "prompt": "Bảng đối soát nhập từ email dùng cùng nền xanh cho hover, focus, dòng đã chọn và danh mục AI đề xuất. Sau lọc vẫn hiện nút xác nhận. Một dòng thiếu tài khoản. Chỉ review UX trước khi merge, cần kiểm tra gì?",
+      "should_trigger": true,
+      "expected_output": "Independently identifiable review states and safe confirmation.",
+      "assertions": [
+        "Separates keyboard focus, hover, selection and AI provenance using non-color cues and tests simultaneous states.",
+        "Keeps suggestions distinct from confirmation and requires account and category before confirming.",
+        "Checks selection scope after filtering, including the affected count, and locates validation at the row."
+      ]
+    },
+    {
+      "id": 12,
+      "fixture": "Restraint using only the supplied synthetic scenario",
+      "prompt": "QA báo màn nhập nhanh ở cả hai kích thước đã ưu tiên số tiền, chọn tài khoản và danh mục ổn, lưu bằng bàn phím tốt, không tràn. Muốn trông có thương hiệu hơn nên thêm biểu đồ và thẻ tài sản vào đầu form không? Chỉ tư vấn theo mô tả.",
+      "should_trigger": true,
+      "expected_output": "Recommend keeping effective rapid entry intact.",
+      "assertions": [
+        "Declines competing dashboard content and explains the impact on rapid entry.",
+        "Treats QA as supplied evidence, with no invented findings or claims of direct inspection.",
+        "Makes no edits and requires no redesign or speculative work."
+      ]
+    }
+  ]
+}

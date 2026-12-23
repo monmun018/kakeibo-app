@@ -29,13 +29,13 @@
 
 [data-device-shell="desktop"] .app-sidebar-link {
   display: flex;
-  min-block-size: 2.75rem;
+  min-block-size: 2.5rem;
   align-items: center;
   gap: 0.75rem;
   border-radius: 14px;
   border: 1px solid transparent;
-  padding-inline: 1rem;
-  padding-block: 0.625rem;
+  padding-inline: 0.875rem;
+  padding-block: 0.5rem;
   font-size: 14px;
   font-weight: 500;
   color: var(--color-text-muted);
@@ -55,6 +55,7 @@
 
 [data-device-shell="desktop"] .app-sidebar-link:hover {
   background: rgba(218, 244, 235, 0.52);
+  color: var(--color-text-strong);
 }
 
 [data-device-shell="desktop"] .app-sidebar-link:focus-visible {
@@ -67,6 +68,7 @@
   background: rgba(218, 244, 235, 0.78);
   border-color: rgba(131, 216, 191, 0.7);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  font-weight: 600;
 }
 
 [data-device-shell="desktop"] .app-sidebar-link-danger {

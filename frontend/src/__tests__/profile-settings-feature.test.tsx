@@ -35,7 +35,8 @@ const mockRedirect = vi.fn((url: string) => {
   throw new Error("NEXT_REDIRECT");
 });
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
+  useSearchParams: (await import("./settings-navigation")).useTestSearchParams,
   usePathname: () => mockPathname,
   useRouter: () => ({
     replace: vi.fn(),
@@ -263,6 +264,7 @@ describe("Profile & Settings Feature Integration", () => {
   describe("SettingsScreen", () => {
     beforeEach(() => {
       mockPathname = "/settings";
+      window.history.replaceState(null, "", "/settings");
     });
 
     it("renders settings screen and sets page header title", async () => {
@@ -289,12 +291,12 @@ describe("Profile & Settings Feature Integration", () => {
         expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
       });
 
-      expect(screen.getByRole("button", { name: /base currency/i })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /^language/i })).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: /base currency/i })).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: /^language/i })).toBeInTheDocument();
       expect(screen.queryByRole("switch", { name: /dark theme/i })).not.toBeInTheDocument();
     });
 
-    it("changes base currency via mutation", async () => {
+    it("changes base currency via inline select mutation", async () => {
       const user = userEvent.setup();
       const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
         const method = init?.method || "GET";
@@ -320,11 +322,8 @@ describe("Profile & Settings Feature Integration", () => {
 
       renderWithShell(<SettingsScreen />);
 
-      const currencyBtn = await screen.findByRole("button", { name: /base currency/i });
-      await user.click(currencyBtn);
-
-      const jpyOption = await screen.findByRole("button", { name: "JPY" });
-      await user.click(jpyOption);
+      const currencySelect = await screen.findByRole("combobox", { name: /base currency/i });
+      await user.selectOptions(currencySelect, "JPY");
 
       await waitFor(() => {
         expect(fetchMock).toHaveBeenCalledWith(
@@ -337,7 +336,7 @@ describe("Profile & Settings Feature Integration", () => {
       });
     });
 
-    it("manages income categories inside modal using category mutations", async () => {
+    it("manages income categories inline using category mutations", async () => {
       const user = userEvent.setup();
       const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
         const method = init?.method || "GET";
@@ -369,18 +368,17 @@ describe("Profile & Settings Feature Integration", () => {
 
       renderWithShell(<SettingsScreen />);
 
-      const incomeRow = await screen.findByRole("button", { name: /income categories/i });
-      await user.click(incomeRow);
+      const incomeTabs = await screen.findAllByRole("button", { name: /income categories/i });
+      await user.click(incomeTabs[0]);
 
-      const modal = await screen.findByRole("dialog");
-      expect(within(modal).getByText("Lương tháng")).toBeInTheDocument();
+      expect(await screen.findByText("Lương tháng")).toBeInTheDocument();
       // Expense category is filtered out
-      expect(within(modal).queryByText("Ăn uống")).not.toBeInTheDocument();
+      expect(screen.queryByText("Ăn uống")).not.toBeInTheDocument();
 
       // Add a new income category
-      const input = within(modal).getByRole("textbox");
+      const input = screen.getByRole("textbox");
       await user.type(input, "Thưởng");
-      const addBtn = within(modal).getByRole("button", { name: /add/i });
+      const addBtn = screen.getByRole("button", { name: /^add$/i });
       await user.click(addBtn);
 
       await waitFor(() => {

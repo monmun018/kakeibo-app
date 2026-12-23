@@ -11,17 +11,13 @@ import { getCategoryIcon, ICON_OPTIONS } from "../../lib/category-icons";
 import { extractErrorMessage } from "../../lib/api-error";
 import { Button } from "../../components/button";
 import { EmptyState } from "../../components/ui/empty-state";
+import { SelectField } from "../../components/ui/field";
 import { SegmentedTabs } from "../../components/ui/segmented-tabs";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { AccountCard, AddAccountCard } from "./components/AccountCard";
 import { AccountDeletionModal } from "./components/AccountDeletionModal";
 import { MoneyText } from "../../components/ui/money-text";
-import {
-  type Account,
-  type AccountType,
-  DEFAULT_ACCOUNT_COLOR,
-  sanitizeAccountColor,
-} from "./model";
+import { type Account, type AccountType, DEFAULT_ACCOUNT_COLOR, sanitizeAccountColor } from "./model";
 import {
   useAccounts,
   useCreateAccountMutation,
@@ -115,7 +111,8 @@ export function AccountsScreen() {
       }
 
       const defaultName = searchParams.get("name") || (providerCode === 101 ? "三菱UFJ銀行" : "");
-      const defaultType = (searchParams.get("type") as AccountType) || (providerCode === 101 ? "bank" : "cash");
+      const defaultType =
+        (searchParams.get("type") as AccountType) || (providerCode === 101 ? "bank" : "cash");
       const defaultCurrency = searchParams.get("currency") || (providerCode === 101 ? "JPY" : "VND");
 
       setEditing(null);
@@ -447,75 +444,59 @@ export function AccountsScreen() {
                       />
                     </label>
 
-                    <label className="block space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
-                        {t("accountsPage.table.type")}
-                      </span>
-                      <select
-                        value={form.type}
-                        onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as AccountType }))}
-                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-                      >
-                        <option value="cash">{t("accountsPage.filters.cash")}</option>
-                        <option value="bank">{t("accountsPage.filters.bank")}</option>
-                        <option value="card">{t("accountsPage.filters.card")}</option>
-                        <option value="ewallet">{t("accountsPage.filters.ewallet")}</option>
-                      </select>
-                    </label>
+                    <SelectField
+                      size="md"
+                      label={t("accountsPage.table.type")}
+                      labelClassName="text-[12px] font-semibold text-[var(--color-text-muted)] normal-case tracking-normal"
+                      value={form.type}
+                      onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as AccountType }))}
+                    >
+                      <option value="cash">{t("accountsPage.filters.cash")}</option>
+                      <option value="bank">{t("accountsPage.filters.bank")}</option>
+                      <option value="card">{t("accountsPage.filters.card")}</option>
+                      <option value="ewallet">{t("accountsPage.filters.ewallet")}</option>
+                    </SelectField>
 
-                    <label className="block space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
-                        連携プロバイダー
-                      </span>
-                      <select
-                        aria-label="連携プロバイダー"
-                        value={form.providerCode ? String(form.providerCode) : ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          const code = val ? Number(val) : null;
-                          setForm((f) => ({
-                            ...f,
-                            providerCode: code,
-                            ...(code === 101 && !f.name ? { name: "三菱UFJ銀行" } : {}),
-                            ...(code === 101 ? { type: "bank", currency: "JPY" } : {}),
-                          }));
-                        }}
-                        className="w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-[14px] text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-                      >
-                        {PROVIDER_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <SelectField
+                      size="md"
+                      label={t("accountsPage.modal.provider")}
+                      labelClassName="text-[12px] font-semibold text-[var(--color-text-muted)] normal-case tracking-normal"
+                      aria-label={t("accountsPage.modal.provider")}
+                      value={form.providerCode ? String(form.providerCode) : ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const code = val ? Number(val) : null;
+                        setForm((f) => ({
+                          ...f,
+                          providerCode: code,
+                          ...(code === 101 && !f.name ? { name: "三菱UFJ銀行" } : {}),
+                          ...(code === 101 ? { type: "bank", currency: "JPY" } : {}),
+                        }));
+                      }}
+                    >
+                      {PROVIDER_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </SelectField>
 
-                    <label className="block space-y-2">
-                      <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
-                        {t("accountsPage.table.currency")}
-                      </span>
-                      <select
-                        value={form.currency}
-                        onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))}
-                        disabled={editing !== null}
-                        className={`w-full rounded-[12px] border border-[var(--color-border-default)] px-3 py-2 text-[14px] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)] ${
-                          editing !== null
-                            ? "cursor-not-allowed bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"
-                            : "bg-[var(--color-surface-default)] text-[var(--color-text-strong)]"
-                        }`}
-                      >
-                        {CURRENCY_OPTIONS.map((cur) => (
-                          <option key={cur} value={cur}>
-                            {cur}
-                          </option>
-                        ))}
-                      </select>
-                      {editing !== null ? (
-                        <p className="text-[11px] text-[var(--color-text-muted)]">
-                          {t("accountsPage.modal.currencyLockedHint")}
-                        </p>
-                      ) : null}
-                    </label>
+                    <SelectField
+                      size="md"
+                      label={t("accountsPage.table.currency")}
+                      labelClassName="text-[12px] font-semibold text-[var(--color-text-muted)] normal-case tracking-normal"
+                      value={form.currency}
+                      onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))}
+                      disabled={editing !== null}
+                      helperText={editing !== null ? t("accountsPage.modal.currencyLockedHint") : undefined}
+                      helperClassName="text-[11px] mt-1.5"
+                    >
+                      {CURRENCY_OPTIONS.map((cur) => (
+                        <option key={cur} value={cur}>
+                          {cur}
+                        </option>
+                      ))}
+                    </SelectField>
 
                     <label className="block space-y-2">
                       <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">

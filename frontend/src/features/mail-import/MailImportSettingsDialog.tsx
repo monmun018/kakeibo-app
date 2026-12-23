@@ -10,6 +10,7 @@ import { useNotification } from "../../components/notification-provider";
 import { copyTextToClipboard } from "../../lib/clipboard";
 import { useSafeQueryClient } from "../../lib/query-client";
 import { Badge } from "../../components/ui/badge";
+import { SelectField } from "../../components/ui/field";
 import {
   checkVerification,
   listAccounts,
@@ -206,7 +207,6 @@ export function MailImportSettingsDialog({
 
                   {/* Body Content - Scrollable */}
                   <div className="flex-1 overflow-y-auto p-6 space-y-5">
-
                     {error ? (
                       <p
                         role="alert"
@@ -249,13 +249,13 @@ export function MailImportSettingsDialog({
                           </button>
                         ) : null}
                       </div>
-                      <select
+                      <SelectField
                         id="mail-import-default-account-select"
+                        size="md"
                         aria-label={t("mailImport.settings.defaultAccountLabel")}
                         value={selectedAccountId}
                         disabled={busy}
                         onChange={(e) => void handleDefaultAccountChange(e.target.value)}
-                        className="h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[14px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
                       >
                         <option value="">{t("mailImport.settings.noDefaultAccount")}</option>
                         {jpyAccounts.map((account) => (
@@ -263,7 +263,7 @@ export function MailImportSettingsDialog({
                             {account.name}
                           </option>
                         ))}
-                      </select>
+                      </SelectField>
                       <p className="text-[12px] text-[var(--color-text-muted)] leading-relaxed">
                         {t("mailImport.settings.defaultAccountDescription")}
                       </p>

@@ -368,7 +368,9 @@ describe("AccountsScreen with React Query & Top Header Slot", () => {
   });
 
   it("supports prefilled account provisioning flow from query params and submits providerCode", async () => {
-    mockSearchParams = new URLSearchParams("create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行");
+    mockSearchParams = new URLSearchParams(
+      "create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行",
+    );
     let createdPayload: any = null;
 
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -402,7 +404,7 @@ describe("AccountsScreen with React Query & Top Header Slot", () => {
     const nameInput = screen.getByLabelText(/^name$/i) as HTMLInputElement;
     expect(nameInput.value).toBe("三菱UFJ銀行");
 
-    const providerSelect = screen.getByLabelText("連携プロバイダー") as HTMLSelectElement;
+    const providerSelect = screen.getByLabelText(/linked provider/i) as HTMLSelectElement;
     expect(providerSelect.value).toBe("101");
 
     const submitBtn = screen.getByRole("button", { name: /create account/i });

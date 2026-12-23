@@ -2,6 +2,7 @@
 
 import { Button } from "../../components/button";
 import { Badge } from "../../components/ui/badge";
+import { SelectField } from "../../components/ui/field";
 import { Surface } from "../../components/ui/surface";
 import type { MailCandidate, MailImportAccount, MailImportCategory } from "./mail-import-types";
 
@@ -90,11 +91,12 @@ export function CandidateRow({
       </td>
       <td className="py-3">
         {isReviewable ? (
-          <select
+          <SelectField
+            size="sm"
             aria-label={`${t("mailImport.detail.account")} (${item.merchant})`}
             value={item.accountId || ""}
             onChange={(e) => onAccountChange(e.target.value)}
-            className="h-8 w-full rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 text-[12px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+            className="text-[12px]"
           >
             <option value="">{t("mailImport.detail.chooseAccount")}</option>
             {jpyAccounts.map((account) => (
@@ -102,7 +104,7 @@ export function CandidateRow({
                 {account.name}
               </option>
             ))}
-          </select>
+          </SelectField>
         ) : (
           <span className="text-[12px] text-[var(--color-text-muted)] truncate block">
             {accounts.find((a) => a.id === item.accountId)?.name || item.accountId || "-"}
@@ -112,11 +114,12 @@ export function CandidateRow({
       <td className="py-3">
         {isReviewable ? (
           <div className="flex flex-col gap-1">
-            <select
+            <SelectField
+              size="sm"
               aria-label={`${t("mailImport.detail.category")} (${item.merchant})`}
               value={item.categoryId || ""}
               onChange={(e) => onCategoryChange(e.target.value || null)}
-              className="h-8 w-full rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 text-[12px] text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+              className="text-[12px]"
             >
               <option value="">{t("common.none")}</option>
               {categories.map((category) => (
@@ -124,7 +127,7 @@ export function CandidateRow({
                   {category.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
             <AiCategoryBadge item={item} t={t} />
           </div>
         ) : (
@@ -298,14 +301,15 @@ export function CandidateMobileCard({
       {item.status === "PENDING_REVIEW" || item.status === "DEFERRED" ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[var(--color-border-subtle)]">
           <div>
-            <label className="text-[11px] font-medium text-[var(--color-text-muted)] block mb-1">
+            <span className="text-[11px] font-medium text-[var(--color-text-muted)] block mb-1">
               {t("mailImport.detail.account")}
-            </label>
-            <select
+            </span>
+            <SelectField
+              size="sm"
               aria-label={`${t("mailImport.detail.account")} (${item.merchant})`}
               value={item.accountId || ""}
               onChange={(e) => onAccountChange(e.target.value)}
-              className="h-9 w-full rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 text-[13px] text-[var(--color-text-strong)]"
+              className="text-[13px]"
             >
               <option value="">{t("mailImport.detail.chooseAccount")}</option>
               {jpyAccounts.map((account) => (
@@ -313,20 +317,21 @@ export function CandidateMobileCard({
                   {account.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </div>
           <div>
             <div className="flex items-center justify-between gap-1.5 mb-1">
-              <label className="text-[11px] font-medium text-[var(--color-text-muted)] block">
+              <span className="text-[11px] font-medium text-[var(--color-text-muted)] block">
                 {t("mailImport.detail.category")}
-              </label>
+              </span>
               <AiCategoryBadge item={item} t={t} />
             </div>
-            <select
+            <SelectField
+              size="sm"
               aria-label={`${t("mailImport.detail.category")} (${item.merchant})`}
               value={item.categoryId || ""}
               onChange={(e) => onCategoryChange(e.target.value || null)}
-              className="h-9 w-full rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 text-[13px] text-[var(--color-text-strong)]"
+              className="text-[13px]"
             >
               <option value="">{t("common.none")}</option>
               {categories.map((category) => (
@@ -334,7 +339,7 @@ export function CandidateMobileCard({
                   {category.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </div>
         </div>
       ) : null}

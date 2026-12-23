@@ -1,7 +1,7 @@
 import React from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DeviceProvider } from "../components/device-provider";
@@ -73,6 +73,14 @@ vi.mock("recharts", () => ({
 
 describe("ProtectedShell", () => {
   beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     const qc = getQueryClient();
     qc.clear();
     qc.setDefaultOptions({ queries: { retry: false } });
@@ -107,7 +115,7 @@ describe("ProtectedShell", () => {
     expect(screen.getByRole("navigation", { name: /secondary navigation/i })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: /mobile navigation/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^transactions$/i }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /logout/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^account$/i })).toBeInTheDocument();
   });
 
   it("keeps transactions active for nested transaction routes", async () => {
@@ -147,6 +155,65 @@ describe("ProtectedShell", () => {
     expect(screen.getByRole("link", { name: /tools|công cụ/i })).toHaveAttribute("aria-current", "page");
   });
 
+  it("moves through account actions with the keyboard and dismisses on Escape or Tab", async () => {
+    const user = userEvent.setup();
+    render(
+      <I18nProvider>
+        <AppShell>
+          <input aria-label="Next control" />
+        </AppShell>
+      </I18nProvider>,
+    );
+    const trigger = screen.getByRole("button", { name: "Account" });
+    act(() => trigger.focus());
+    await user.keyboard("{ArrowDown}");
+    const menu = await screen.findByRole("menu");
+    const [profile, settings] = within(menu).getAllByRole("menuitem");
+    expect(profile).toHaveAttribute("href", "/settings?section=account");
+    await waitFor(() => expect(menu).toHaveAttribute("aria-activedescendant", profile.id));
+    await user.keyboard("{ArrowDown}");
+    expect(menu).toHaveAttribute("aria-activedescendant", settings.id);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("menu");
+    await user.tab();
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(screen.getByRole("textbox")).toHaveFocus();
+  });
+
+  it("omits the redundant desktop Settings link and marks Account active on settings routes", async () => {
+    const user = userEvent.setup();
+    mockPathname = "/settings";
+
+    render(
+      <I18nProvider>
+        <AppShell>
+          <ProtectedShell title="Settings" hideContentHeader>
+            <div>Body</div>
+          </ProtectedShell>
+        </AppShell>
+      </I18nProvider>,
+    );
+
+    const sidebar = screen.getByTestId("app-shell-sidebar");
+    expect(within(sidebar).queryByRole("link", { name: /^settings$/i })).not.toBeInTheDocument();
+    expect(within(sidebar).queryByRole("navigation", { name: /system/i })).not.toBeInTheDocument();
+
+    const trigger = within(sidebar).getByRole("button", { name: /^account$/i });
+    expect(trigger).toHaveClass("app-sidebar-link-active");
+    expect(trigger).toHaveAttribute("data-active", "true");
+
+    await user.click(trigger);
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: /^profile$/i })).toHaveAttribute(
+      "href",
+      "/settings?section=account",
+    );
+    expect(within(menu).getByRole("menuitem", { name: /^settings$/i })).toHaveAttribute("href", "/settings");
+  });
+
   it("logs out through the BFF without reading browser tokens", async () => {
     const user = userEvent.setup();
 
@@ -160,7 +227,8 @@ describe("ProtectedShell", () => {
       </I18nProvider>,
     );
 
-    await user.click(screen.getByRole("button", { name: /logout/i }));
+    await user.click(screen.getByRole("button", { name: /^account$/i }));
+    await user.click(await screen.findByRole("menuitem", { name: /logout/i }));
     expect(fetch).toHaveBeenCalledWith("/api/auth/logout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -185,10 +253,12 @@ describe("ProtectedShell", () => {
       </I18nProvider>,
     );
 
-    const button = screen.getByRole("button", { name: /logout/i });
-    await user.click(button);
+    const accountTrigger = screen.getByRole("button", { name: /^account$/i });
+    await user.click(accountTrigger);
+    const logoutItem = await screen.findByRole("menuitem", { name: /logout/i });
+    await user.click(logoutItem);
     expect(replaceMock).not.toHaveBeenCalled();
-    expect(button).toBeEnabled();
+    expect(accountTrigger).toBeEnabled();
     expect(screen.getByText("Body")).toBeInTheDocument();
   });
 
@@ -205,10 +275,12 @@ describe("ProtectedShell", () => {
       </I18nProvider>,
     );
 
-    const button = screen.getByRole("button", { name: /logout/i });
-    await user.click(button);
+    const accountTrigger = screen.getByRole("button", { name: /^account$/i });
+    await user.click(accountTrigger);
+    const logoutItem = await screen.findByRole("menuitem", { name: /logout/i });
+    await user.click(logoutItem);
     expect(replaceMock).not.toHaveBeenCalled();
-    expect(button).toBeEnabled();
+    expect(accountTrigger).toBeEnabled();
   });
 
   it("clears stale page metadata synchronously when navigation enters loading content", () => {
@@ -412,7 +484,9 @@ describe("ProtectedShell", () => {
         expect.stringMatching(/^\/api\/bff\/categories$/),
       ]),
     );
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/dashboard|overview/i));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/dashboard|overview/i),
+    );
     expect(screen.getByRole("heading", { level: 1 }).textContent).not.toContain("Test User");
     expect(screen.getByRole("navigation", { name: /primary navigation/i })).toBeInTheDocument();
   });
@@ -531,10 +605,7 @@ describe("ProtectedShell", () => {
       join(process.cwd(), "src/components/shell/desktop/AppShell.tsx"),
       "utf8",
     );
-    const mobileShell = readFileSync(
-      join(process.cwd(), "src/components/shell/mobile/AppShell.tsx"),
-      "utf8",
-    );
+    const mobileShell = readFileSync(join(process.cwd(), "src/components/shell/mobile/AppShell.tsx"), "utf8");
     const mobileCss = readFileSync(join(process.cwd(), "src/app/mobile.css"), "utf8");
     expect(desktopShell).toContain("pt-4");
     expect(mobileShell).toContain("pt-4");

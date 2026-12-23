@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import {
   ComponentPropsWithoutRef,
   ReactNode,
@@ -62,8 +63,8 @@ function FieldFrame({
   controlId,
   children,
 }: FieldFrameProps & { children: ReactNode }) {
-  return (
-    <label className={cn("block", wrapperClassName)} htmlFor={controlId}>
+  const content = (
+    <>
       {label ? (
         <span id={labelId(controlId!)} className={cn("field-label", labelClassName)}>
           {label}
@@ -86,12 +87,25 @@ function FieldFrame({
           {error}
         </span>
       ) : null}
+    </>
+  );
+
+  if (!label) {
+    return <div className={cn("block", wrapperClassName)}>{content}</div>;
+  }
+
+  return (
+    <label className={cn("block", wrapperClassName)} htmlFor={controlId}>
+      {content}
     </label>
   );
 }
 
+type FieldSize = "sm" | "md";
+
 type TextFieldProps = Omit<ComponentPropsWithoutRef<"input">, "size"> &
   FieldFrameProps & {
+    size?: FieldSize;
     controlClassName?: string;
   };
 
@@ -104,6 +118,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
     labelClassName,
     helperClassName,
     controlClassName,
+    size = "md",
     id,
     className,
     ...props
@@ -133,6 +148,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         aria-describedby={describedBy(controlId, helperText, error)}
         className={cn(
           fieldControlClassName,
+          size === "sm" && "h-9 rounded-[12px] px-3 py-1.5 text-[13px] shadow-none",
           toneClasses[tone],
           label ? "mt-2" : "",
           controlClassName,
@@ -143,8 +159,9 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
   );
 });
 
-type SelectFieldProps = SelectHTMLAttributes<HTMLSelectElement> &
+type SelectFieldProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> &
   FieldFrameProps & {
+    size?: FieldSize;
     controlClassName?: string;
   };
 
@@ -157,6 +174,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
     labelClassName,
     helperClassName,
     controlClassName,
+    size = "md",
     id,
     className,
     children,
@@ -178,24 +196,39 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
       helperClassName={helperClassName}
       controlId={controlId}
     >
-      <select
-        {...props}
-        ref={ref}
-        id={controlId}
-        aria-labelledby={label ? labelId(controlId) : undefined}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(controlId, helperText, error)}
-        className={cn(
-          fieldControlClassName,
-          toneClasses[tone],
-          label ? "mt-2" : "",
-          "appearance-none pr-10 font-medium",
-          controlClassName,
-          className,
-        )}
-      >
-        {children}
-      </select>
+      <div className={cn("relative w-full", label ? "mt-2" : "")}>
+        <select
+          {...props}
+          ref={ref}
+          id={controlId}
+          aria-labelledby={props["aria-labelledby"] ?? (label ? labelId(controlId) : undefined)}
+          aria-invalid={error ? true : props["aria-invalid"]}
+          aria-describedby={
+            [props["aria-describedby"], describedBy(controlId, helperText, error)]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
+          className={cn(
+            fieldControlClassName,
+            "kakeibo-select appearance-none font-medium",
+            size === "sm"
+              ? "h-9 rounded-[12px] py-1.5 pl-3 pr-8 text-[13px] shadow-none"
+              : "h-11 rounded-[14px] py-2.5 pl-3.5 pr-10 text-sm shadow-[var(--shadow-soft)]",
+            toneClasses[tone],
+            controlClassName,
+            className,
+          )}
+        >
+          {children}
+        </select>
+        <ChevronDown
+          className={cn(
+            "pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]",
+            size === "sm" ? "right-2.5" : "right-3",
+          )}
+          aria-hidden="true"
+        />
+      </div>
     </FieldFrame>
   );
 });
