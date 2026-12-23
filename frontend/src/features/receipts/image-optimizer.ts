@@ -20,9 +20,15 @@ export const DEFAULT_JPEG_QUALITY = 0.85;
 export const DEFAULT_SKIP_BELOW_BYTES = 400_000;
 export const DEFAULT_MIN_SAVINGS_RATIO = 0.95;
 
-const OPTIMIZABLE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
+export const OPTIMIZABLE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
 
-function toJpegFileName(name: string): string {
+export function toJpegFileName(name: string): string {
   const dot = name.lastIndexOf(".");
   const base = dot > 0 ? name.slice(0, dot) : name;
   return `${base}.jpg`;
