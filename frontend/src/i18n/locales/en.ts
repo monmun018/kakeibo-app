@@ -410,6 +410,7 @@ export const enTranslations: Record<string, any> = {
     logout: "Logout",
     language: "Language",
     refresh: "Refresh",
+    retry: "Retry",
     cancel: "Cancel",
     save: "Save",
     saveChanges: "Save changes",

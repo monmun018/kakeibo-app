@@ -56,4 +56,10 @@ describe("i18n translations barrel and locale modules", () => {
       expect(invalid, `invalid or empty i18n entries in ${locale}`).toEqual([]);
     }
   });
+
+  it("defines common.retry across en, ja, and vi locales", () => {
+    expect(translations.en.common.retry).toBe("Retry");
+    expect(translations.ja.common.retry).toBe("再試行");
+    expect(translations.vi.common.retry).toBe("Thử lại");
+  });
 });

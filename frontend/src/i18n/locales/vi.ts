@@ -407,6 +407,7 @@ export const viTranslations: Record<string, any> = {
     logout: "Đăng xuất",
     language: "Ngôn ngữ",
     refresh: "Làm mới",
+    retry: "Thử lại",
     cancel: "Hủy",
     save: "Lưu",
     saveChanges: "Lưu thay đổi",
