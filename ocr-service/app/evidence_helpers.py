@@ -22,11 +22,17 @@ class EvidenceLineInput:
 
 _DASH_VARIANTS_RE = re.compile(r"[‐‑‒–—−ーｰ]")
 
+# Preserve boundaries between merchant words and between a date and its time.
+_CONTACT_NOISE_RE = re.compile(
+    r"(?<![a-z])(?:t\s*e\s*l|f\s*a\s*x)(?![a-z])|"
+    r"\b\d{3,}\s*-\s*\d{2,4}\s*-\s*\d{3,}\b",
+    re.IGNORECASE,
+)
+
 _DATE_NOISE_RE = re.compile(
     r"(レシート\s*no|レシ-ト\s*no|伝票\s*no|\bno\s*[:：.]?\s*\d|登録番号|番号|"
     r"t\d{1,2}-?\d{4}-?\d{4}-?\d{4}|\bt\d{13}\b|"
-    r"tel|電話|fax|会員|カード番号|端末|承認番号|口座|郵便|"
-    r"\b\d{3,}-\d{2,4}-\d{3,}\b)",
+    r"電話|会員|カード番号|端末|承認番号|口座|郵便)",
     re.IGNORECASE,
 )
 
@@ -45,11 +51,11 @@ _MERCHANT_TITLE_NOISE_RE = re.compile(
 _MERCHANT_META_NOISE_RE = re.compile(
     r"(登録番号|番号|t\d{1,2}-?\d{4}-?\d{4}-?\d{4}|\bt\d{13}\b|"
     r"レシ-ト|レシート\s*no|伝票\s*no|\bno\s*[:：.]?\s*[\d-]|"
-    r"採用|担当|擔当|担當|擔當|スタッフ|アルバイト|パート|募集|時給|シフト|"
-    r"tel|電話|fax|〒|https?://|www\.|"
+    r"採用|担当|擔当|担當|擔當|スタッフ|アルバイト|"
+    r"^パ-ト$|パ-ト(?:さん|タイム|急募|歓迎|従業員|:)|募集|時給|シフト|"
+    r"電話|〒|https?://|www\.|"
     r"レジ|営業時間|定休日|ご利用ありがとう|毎度ありがとう|"
-    r"ありがとうございます|お問い合わせ|お電話|ポイント|会員|口座|承認番号|取扱|"
-    r"\b\d{3,}-\d{2,4}-\d{3,}\b)",
+    r"ありがとうございます|お問い合わせ|お電話|ポイント|会員|口座|承認番号|取扱)",
     re.IGNORECASE,
 )
 
@@ -84,7 +90,11 @@ def is_date_noise_line(text: str) -> bool:
         return True
     dash_norm = _normalize_dashes(norm)
     dash_compact = re.sub(r"[\s　]+", "", dash_norm)
-    return bool(_DATE_NOISE_RE.search(dash_norm) or _DATE_NOISE_RE.search(dash_compact))
+    return bool(
+        _CONTACT_NOISE_RE.search(dash_norm)
+        or _DATE_NOISE_RE.search(dash_norm)
+        or _DATE_NOISE_RE.search(dash_compact)
+    )
 
 
 def is_non_purchase_date_line(text: str) -> bool:
@@ -123,7 +133,11 @@ def is_merchant_noise_line(text: str) -> bool:
         return True
     dash_norm = _normalize_dashes(norm)
     dash_compact = re.sub(r"[\s　]+", "", dash_norm)
-    if _MERCHANT_META_NOISE_RE.search(dash_norm) or _MERCHANT_META_NOISE_RE.search(dash_compact):
+    if (
+        _CONTACT_NOISE_RE.search(dash_norm)
+        or _MERCHANT_META_NOISE_RE.search(dash_norm)
+        or _MERCHANT_META_NOISE_RE.search(dash_compact)
+    ):
         return True
     if _TIME_RANGE_RE.search(dash_norm):
         return True

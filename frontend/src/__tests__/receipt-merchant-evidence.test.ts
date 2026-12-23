@@ -47,6 +47,34 @@ describe("receipt evidence helpers", () => {
     expect(extractIsoDateFromEvidence("2026-02-30")).toBeNull();
   });
 
+  it("keeps timestamp evidence separate from phone numbers", () => {
+    expect(extractIsoDateFromEvidence("2026-11-25 11:36")).toBe("2026-11-25");
+    expect(extractIsoDateFromEvidence("2026-11-25 9:15")).toBe("2026-11-25");
+    expect(extractIsoDateFromEvidence("042 ー 729 ー 3199 2026/11/25")).toBeNull();
+  });
+
+  it("distinguishes contact labels from merchant names", () => {
+    const items = [
+      ev("1", "merchantName", "WHITE LILY 駅前店"),
+      ev("2", "merchantName", "HOTEL SAKURA"),
+      ev("3", "merchantName", "T E L：03-0123-4567"),
+      ev("4", "merchantName", "FAX: 0312345678"),
+    ];
+    expect(extractMerchantCandidates(items).map((c) => c.value)).toEqual([
+      "WHITE LILY 駅前店",
+      "HOTEL SAKURA",
+    ]);
+  });
+
+  it("filters part-time ads while keeping department stores", () => {
+    const items = [
+      ev("1", "merchantName", "パートさん大歓迎"),
+      ev("2", "merchantName", "パ ｰ ト：てすと"),
+      ev("3", "merchantName", "さくらデパート"),
+    ];
+    expect(extractMerchantCandidates(items).map((c) => c.value)).toEqual(["さくらデパート"]);
+  });
+
   it("matches date evidence strictly against the active form date", () => {
     expect(matchesDateEvidence("2026年 11月 25日 (水) 11:36TM", "2026-11-25")).toBe(true);
     expect(matchesDateEvidence("2026年 11月 25日 (水) 11:36TM", "2026-11-26")).toBe(false);

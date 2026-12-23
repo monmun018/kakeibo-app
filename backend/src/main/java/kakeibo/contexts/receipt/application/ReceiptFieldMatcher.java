@@ -23,12 +23,18 @@ public final class ReceiptFieldMatcher {
 
     private static final Pattern DASH_VARIANTS = Pattern.compile("[‐‑‒–—−ーｰ]");
 
+    // Keep word and digit boundaries so a purchase date cannot join the following time.
+    private static final Pattern CONTACT_NOISE =
+            Pattern.compile(
+                    "(?<![a-z])(?:t\\s*e\\s*l|f\\s*a\\s*x)(?![a-z])|"
+                            + "\\b\\d{3,}\\s*-\\s*\\d{2,4}\\s*-\\s*\\d{3,}\\b",
+                    Pattern.CASE_INSENSITIVE);
+
     private static final Pattern DATE_NOISE =
             Pattern.compile(
                     "(レシート\\s*no|レシ-ト\\s*no|伝票\\s*no|\\bno\\s*[:：.]?\\s*\\d|登録番号|番号|"
                             + "t\\d{1,2}-?\\d{4}-?\\d{4}-?\\d{4}|\\bt\\d{13}\\b|"
-                            + "tel|電話|fax|会員|カード番号|端末|承認番号|口座|郵便|"
-                            + "\\b\\d{3,}-\\d{2,4}-\\d{3,}\\b)",
+                            + "電話|会員|カード番号|端末|承認番号|口座|郵便)",
                     Pattern.CASE_INSENSITIVE);
 
     private static final Pattern NON_PURCHASE_DATE =
@@ -46,11 +52,11 @@ public final class ReceiptFieldMatcher {
             Pattern.compile(
                     "(登録番号|番号|t\\d{1,2}-?\\d{4}-?\\d{4}-?\\d{4}|\\bt\\d{13}\\b|"
                             + "レシ-ト|レシート\\s*no|伝票\\s*no|\\bno\\s*[:：.]?\\s*[\\d-]|"
-                            + "採用|担当|擔当|担當|擔當|スタッフ|アルバイト|パート|募集|時給|シフト|"
-                            + "tel|電話|fax|〒|https?://|www\\.|"
+                            + "採用|担当|擔当|担當|擔當|スタッフ|アルバイト|"
+                            + "^パ-ト$|パ-ト(?:さん|タイム|急募|歓迎|従業員|:)|募集|時給|シフト|"
+                            + "電話|〒|https?://|www\\.|"
                             + "レジ|営業時間|定休日|ご利用ありがとう|毎度ありがとう|"
-                            + "ありがとうございます|お問い合わせ|お電話|ポイント|会員|口座|承認番号|取扱|"
-                            + "\\b\\d{3,}-\\d{2,4}-\\d{3,}\\b)",
+                            + "ありがとうございます|お問い合わせ|お電話|ポイント|会員|口座|承認番号|取扱)",
                     Pattern.CASE_INSENSITIVE);
 
     private static final Pattern TIME_RANGE =
@@ -78,7 +84,9 @@ public final class ReceiptFieldMatcher {
         }
         String dashNorm = normalizeDashes(normalized);
         String dashCompact = dashNorm.replaceAll("[\\s　]+", "");
-        return DATE_NOISE.matcher(dashNorm).find() || DATE_NOISE.matcher(dashCompact).find();
+        return CONTACT_NOISE.matcher(dashNorm).find()
+                || DATE_NOISE.matcher(dashNorm).find()
+                || DATE_NOISE.matcher(dashCompact).find();
     }
 
     /** Returns {@code true} when a line describes a return/expiry/campaign date instead of purchase. */
@@ -146,7 +154,8 @@ public final class ReceiptFieldMatcher {
         }
         String dashNorm = normalizeDashes(normalized);
         String dashCompact = dashNorm.replaceAll("[\\s　]+", "");
-        if (MERCHANT_META_NOISE.matcher(dashNorm).find()
+        if (CONTACT_NOISE.matcher(dashNorm).find()
+                || MERCHANT_META_NOISE.matcher(dashNorm).find()
                 || MERCHANT_META_NOISE.matcher(dashCompact).find()) {
             return true;
         }

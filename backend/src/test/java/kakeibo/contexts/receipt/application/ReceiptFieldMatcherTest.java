@@ -23,6 +23,30 @@ class ReceiptFieldMatcherTest {
     }
 
     @Test
+    void keepsTimestampSeparateFromPhoneNumbers() {
+        assertThat(ReceiptFieldMatcher.detectPurchaseDate("2026-11-25 11:36\n返品期限 2026/12/02"))
+                .isEqualTo(LocalDate.of(2026, 11, 25));
+        assertThat(ReceiptFieldMatcher.extractValidDate("2026-11-25 9:15"))
+                .contains(LocalDate.of(2026, 11, 25));
+        assertThat(ReceiptFieldMatcher.isDateNoiseLine("042 ー 729 ー 3199")).isTrue();
+    }
+
+    @Test
+    void distinguishesContactLabelsFromMerchantNames() {
+        assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("WHITE LILY 駅前店")).isFalse();
+        assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("HOTEL SAKURA")).isFalse();
+        assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("T E L：03-0123-4567")).isTrue();
+        assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("FAX: 0312345678")).isTrue();
+    }
+
+    @Test
+    void recognizesPartTimeAdsWithoutRejectingDepartmentStores() {
+        assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("パートさん大歓迎")).isTrue();
+        assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("パ ｰ ト：てすと")).isTrue();
+        assertThat(ReceiptFieldMatcher.isMerchantNoiseLine("さくらデパート")).isFalse();
+    }
+
+    @Test
     void prioritizesPurchaseDateOverReturnDeadline() {
         String text =
                 """

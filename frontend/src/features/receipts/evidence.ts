@@ -2,8 +2,12 @@ import type { ReceiptEvidenceItem } from "./model";
 
 const DASH_VARIANTS = /[‐‑‒–—−ーｰ]/g;
 
+// Preserve boundaries between merchant words and between a date and its time.
+const CONTACT_NOISE_PATTERN =
+  /(?<![a-z])(?:t\s*e\s*l|f\s*a\s*x)(?![a-z])|\b\d{3,}\s*-\s*\d{2,4}\s*-\s*\d{3,}\b/i;
+
 const DATE_NOISE_PATTERN =
-  /(レシート\s*no|レシ-ト\s*no|伝票\s*no|\bno\s*[:：.]?\s*\d|登録番号|番号|t\d{1,2}-?\d{4}-?\d{4}-?\d{4}|\bt\d{13}\b|tel|電話|fax|会員|カード番号|端末|承認番号|口座|郵便|\b\d{3,}-\d{2,4}-\d{3,}\b)/i;
+  /(レシート\s*no|レシ-ト\s*no|伝票\s*no|\bno\s*[:：.]?\s*\d|登録番号|番号|t\d{1,2}-?\d{4}-?\d{4}-?\d{4}|\bt\d{13}\b|電話|会員|カード番号|端末|承認番号|口座|郵便)/i;
 
 const DATE_PATTERN = /(?<!\d)(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?(?!\d)/g;
 
@@ -11,7 +15,7 @@ const MERCHANT_TITLE_NOISE =
   /^(?:[A-Za-z0-9]{1,3}\s+)?(領収書|領収証|レシート|お買い上げ|御買上|明細書|お客様控え|店舗控え|売上票|クレジット控え|控)$/;
 
 const MERCHANT_META_NOISE =
-  /(登録番号|番号|t\d{1,2}-?\d{4}-?\d{4}-?\d{4}|\bt\d{13}\b|レシ-ト|レシート\s*no|伝票\s*no|\bno\s*[:：.]?\s*[\d-]|採用|担当|擔当|担當|擔當|スタッフ|アルバイト|パート|募集|時給|シフト|tel|電話|fax|〒|https?:\/\/|www\.|レジ|営業時間|定休日|ご利用ありがとう|毎度ありがとう|ありがとうございます|お問い合わせ|お電話|ポイント|会員|口座|承認番号|取扱|\b\d{3,}-\d{2,4}-\d{3,}\b)/i;
+  /(登録番号|番号|t\d{1,2}-?\d{4}-?\d{4}-?\d{4}|\bt\d{13}\b|レシ-ト|レシート\s*no|伝票\s*no|\bno\s*[:：.]?\s*[\d-]|採用|担当|擔当|担當|擔當|スタッフ|アルバイト|^パ-ト$|パ-ト(?:さん|タイム|急募|歓迎|従業員|:)|募集|時給|シフト|電話|〒|https?:\/\/|www\.|レジ|営業時間|定休日|ご利用ありがとう|毎度ありがとう|ありがとうございます|お問い合わせ|お電話|ポイント|会員|口座|承認番号|取扱)/i;
 
 const TIME_RANGE_PATTERN = /\d{1,2}:\d{2}\s*[~〜～-]\s*\d{1,2}:\d{2}/;
 
@@ -38,7 +42,11 @@ function isDateNoiseText(text: string | null | undefined): boolean {
   if (!norm) return true;
   const dashNorm = normalizeDashes(norm);
   const dashCompact = compactText(dashNorm);
-  return DATE_NOISE_PATTERN.test(dashNorm) || DATE_NOISE_PATTERN.test(dashCompact);
+  return (
+    CONTACT_NOISE_PATTERN.test(dashNorm) ||
+    DATE_NOISE_PATTERN.test(dashNorm) ||
+    DATE_NOISE_PATTERN.test(dashCompact)
+  );
 }
 
 /** Returns whether OCR text should be ignored as a merchant candidate. */
@@ -50,7 +58,12 @@ export function isMerchantNoiseText(text: string | null | undefined): boolean {
   if (MERCHANT_TITLE_NOISE.test(norm) || MERCHANT_TITLE_NOISE.test(compact)) return true;
   const dashNorm = normalizeDashes(norm);
   const dashCompact = compactText(dashNorm);
-  if (MERCHANT_META_NOISE.test(dashNorm) || MERCHANT_META_NOISE.test(dashCompact)) return true;
+  if (
+    CONTACT_NOISE_PATTERN.test(dashNorm) ||
+    MERCHANT_META_NOISE.test(dashNorm) ||
+    MERCHANT_META_NOISE.test(dashCompact)
+  )
+    return true;
   if (TIME_RANGE_PATTERN.test(dashNorm)) return true;
   if (extractIsoDateFromEvidence(norm) !== null) return true;
   return false;

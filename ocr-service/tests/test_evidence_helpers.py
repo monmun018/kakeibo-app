@@ -3,6 +3,7 @@
 from app.evidence_helpers import (
     EvidenceLineInput,
     extract_valid_iso_date,
+    is_date_noise_line,
     is_merchant_noise_line,
     rank_date_candidates,
     rank_merchant_candidates,
@@ -28,6 +29,25 @@ def test_extract_valid_iso_date_supports_spaced_jp_format_and_rejects_noise() ->
     assert extract_valid_iso_date("登録番号:T1-0000-0000-0000") is None
     assert extract_valid_iso_date("登銀番号:T1-0000-0000-0000") is None
     assert extract_valid_iso_date("2026-02-30") is None
+
+
+def test_timestamp_is_not_a_phone_number() -> None:
+    assert extract_valid_iso_date("2026-11-25 11:36") == "2026-11-25"
+    assert extract_valid_iso_date("2026-11-25 9:15") == "2026-11-25"
+    assert is_date_noise_line("042 ー 729 ー 3199")
+
+
+def test_contact_labels_are_distinct_from_merchant_names() -> None:
+    assert not is_merchant_noise_line("WHITE LILY 駅前店")
+    assert not is_merchant_noise_line("HOTEL SAKURA")
+    assert is_merchant_noise_line("T E L：03-0123-4567")
+    assert is_merchant_noise_line("FAX: 0312345678")
+
+
+def test_part_time_ads_are_distinct_from_department_stores() -> None:
+    assert is_merchant_noise_line("パートさん大歓迎")
+    assert is_merchant_noise_line("パ ｰ ト：てすと")
+    assert not is_merchant_noise_line("さくらデパート")
 
 
 def test_rank_merchant_candidates_skips_header_noise_and_limits_to_five() -> None:
