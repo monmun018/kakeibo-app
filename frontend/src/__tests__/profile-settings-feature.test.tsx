@@ -399,19 +399,10 @@ describe("Profile & Settings Feature Integration", () => {
   });
 
   describe("Tools Hub & Subpages Page Headers", () => {
-    it("renders Tools landing page and sets PageHeader title", async () => {
-      mockPathname = "/tools";
-      renderWithShell(<ToolsLandingPage />);
-
-      await waitFor(() => {
-        const topHeader = screen.getByTestId("app-shell-top-header");
-        expect(within(topHeader).getByRole("heading", { name: /tools|công cụ/i })).toBeInTheDocument();
-      });
-      expect(screen.getByText("Import statement")).toBeInTheDocument();
-      expect(screen.getByText("Receipts OCR")).toBeInTheDocument();
-      expect(screen.getAllByText("CSV")[0]).toBeInTheDocument();
-      expect(screen.getAllByText("Export dữ liệu")[0]).toBeInTheDocument();
-      expect(screen.getAllByText("Sao lưu & Phục hồi")[0]).toBeInTheDocument();
+    it("redirects legacy /tools landing route to the receipts intake workspace", () => {
+      mockRedirect.mockClear();
+      expect(() => ToolsLandingPage()).toThrow("NEXT_REDIRECT");
+      expect(mockRedirect).toHaveBeenCalledWith("/tools/receipt-ocr");
     });
 
     it("renders Export page and sets PageHeader title", async () => {
@@ -430,7 +421,9 @@ describe("Profile & Settings Feature Integration", () => {
 
       await waitFor(() => {
         const topHeader = screen.getByTestId("app-shell-top-header");
-        expect(within(topHeader).getByRole("heading", { name: "Export dữ liệu" })).toBeInTheDocument();
+        expect(
+          within(topHeader).getByRole("heading", { name: /export data|xuất dữ liệu/i }),
+        ).toBeInTheDocument();
       });
     });
 
@@ -440,7 +433,9 @@ describe("Profile & Settings Feature Integration", () => {
 
       await waitFor(() => {
         const topHeader = screen.getByTestId("app-shell-top-header");
-        expect(within(topHeader).getByRole("heading", { name: "Sao lưu & Phục hồi" })).toBeInTheDocument();
+        expect(
+          within(topHeader).getByRole("heading", { name: /backup & restore|sao lưu & phục hồi/i }),
+        ).toBeInTheDocument();
       });
     });
 

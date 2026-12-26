@@ -1,21 +1,27 @@
 "use client";
 
-import { Download, Wrench } from "lucide-react";
+import { Download, List } from "lucide-react";
 import { Breadcrumb } from "../../../../components/breadcrumb";
+import { useI18n } from "../../../../components/i18n-provider";
 import { usePageHeader } from "../../../../hooks/use-page-header";
 import { ExportScreen } from "../../../../features/export";
 
 export default function ExportPage() {
-  usePageHeader({
-    title: "Export dữ liệu",
-  });
+  const { t } = useI18n();
+
+  usePageHeader(
+    {
+      title: t("exportPage.title"),
+    },
+    [t],
+  );
 
   return (
     <div className="space-y-4">
       <Breadcrumb
         items={[
-          { label: "Công cụ", href: "/tools", icon: Wrench },
-          { label: "Export dữ liệu", icon: Download },
+          { label: t("nav.transactions"), href: "/transactions", icon: List },
+          { label: t("exportPage.title"), icon: Download },
         ]}
       />
       <div className="mt-4">

@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog, Transition } from "@headlessui/react";
-import { History, Mail, Wrench, X } from "lucide-react";
+import { History, Mail, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useCallback, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/button";
@@ -290,8 +290,7 @@ export function MailImportHistoryScreen({ embedded = false }: MailImportHistoryS
     <ProtectedShell title={t("mailImport.history.title")} hideContentHeader>
       <Breadcrumb
         items={[
-          { label: t("navGroups.tools"), href: "/tools", icon: Wrench },
-          { label: t("mailImport.title"), href: "/tools/mail-import", icon: Mail },
+          { label: t("intake.tabs.email"), href: "/tools/mail-import", icon: Mail },
           { label: t("mailImport.history.title") },
         ]}
       />

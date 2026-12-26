@@ -42,9 +42,9 @@ describe("MobileBottomNavigation", () => {
       "/transactions/new",
     );
     expect(screen.getByRole("link", { name: /scan receipt/i })).toHaveAttribute("href", "/tools/receipt-ocr");
-    expect(screen.getByRole("link", { name: /import statement/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /import ic pdf/i })).toHaveAttribute(
       "href",
-      "/transactions?import=1",
+      "/tools/import-pdf/start",
     );
   });
 
@@ -59,9 +59,10 @@ describe("MobileBottomNavigation", () => {
     await user.click(screen.getByRole("button", { name: /^more$/i }));
 
     const dialog = screen.getByRole("dialog", { name: /^more$/i });
-    for (const label of ["Accounts", "Budgets", "Tools", "Settings"]) {
+    for (const label of ["Accounts", "Budgets", "Inbox", "Bank Integration", "Settings"]) {
       expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
     }
+    expect(screen.queryByRole("link", { name: "Tools" })).not.toBeInTheDocument();
     expect(dialog).toBeInTheDocument();
 
     await user.keyboard("{Escape}");

@@ -1,8 +1,7 @@
 "use client";
 
-import { Mail, Wrench } from "lucide-react";
 import { useCallback, useState } from "react";
-import { Breadcrumb } from "../../../../components/breadcrumb";
+import { IntakeSourceTabs } from "../../../../components/intake-source-tabs";
 import { useI18n } from "../../../../components/i18n-provider";
 import { SegmentedTabs } from "../../../../components/ui/segmented-tabs";
 import { usePageHeader } from "../../../../hooks/use-page-header";
@@ -19,7 +18,7 @@ export default function MailImportPage() {
 
   usePageHeader(
     {
-      title: t("mailImport.title"),
+      title: t("nav.intake"),
     },
     [t],
   );
@@ -29,13 +28,8 @@ export default function MailImportPage() {
   }, []);
 
   return (
-    <div className="space-y-4">
-      <Breadcrumb
-        items={[
-          { label: t("navGroups.tools"), href: "/tools", icon: Wrench },
-          { label: t("mailImport.title"), icon: Mail },
-        ]}
-      />
+    <div className="mx-auto w-full max-w-7xl min-w-0 space-y-4">
+      <IntakeSourceTabs active="email" />
       <div className="space-y-6">
         <MailImportOnboarding onRunComplete={handleRunComplete} />
 

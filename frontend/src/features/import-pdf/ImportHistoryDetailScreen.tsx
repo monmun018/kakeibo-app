@@ -44,11 +44,8 @@ export function ImportHistoryDetailScreen() {
     <ProtectedShell title={t("pdfImport.detailTitle")} showRouteBreadcrumb={false}>
       <Breadcrumb
         items={importPdfBreadcrumb("detail", {
-          tools: t("navGroups.tools"),
-          tool: t("nav.importStatement"),
-          overview: t("navGroups.overview"),
-          start: t("toolsPage.startImport"),
-          history: t("toolsPage.importHistory"),
+          tool: t("intake.tabs.icPdf"),
+          start: t("nav.importIcPdf"),
           detail: t("shell.detail"),
         })}
       />

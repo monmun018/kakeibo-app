@@ -1,18 +1,14 @@
-import { FileStack, ScanSearch, Wrench } from "lucide-react";
+import { FileText, ScanSearch } from "lucide-react";
 import type { Crumb } from "../components/breadcrumb";
 
 type ReceiptOcrBreadcrumbLabels = {
-  tools: string;
   receiptOcr: string;
   detail: string;
 };
 
 export type ImportPdfBreadcrumbLabels = {
-  tools: string;
   tool: string;
-  overview: string;
   start: string;
-  history: string;
   detail: string;
 };
 
@@ -27,22 +23,19 @@ export function importPdfBreadcrumb(
   labels: ImportPdfBreadcrumbLabels,
 ): Crumb[] {
   const base: Crumb[] = [
-    { label: labels.tools, href: "/tools", icon: Wrench },
     {
       label: labels.tool,
       href: level === "history" ? undefined : "/tools/import-pdf/history",
-      icon: FileStack,
+      icon: FileText,
     },
   ];
-  if (level === "overview") return [...base, { label: labels.overview }];
   if (level === "start") return [...base, { label: labels.start }];
-  if (level === "history") return [...base, { label: labels.history }];
-  return [...base, { label: labels.history, href: "/tools/import-pdf/history" }, { label: labels.detail }];
+  if (level === "detail") return [...base, { label: labels.detail }];
+  return base;
 }
 
 export function receiptOcrBreadcrumb(level: "list" | "detail", labels: ReceiptOcrBreadcrumbLabels): Crumb[] {
   const base: Crumb[] = [
-    { label: labels.tools, href: "/tools", icon: Wrench },
     {
       label: labels.receiptOcr,
       href: level === "detail" ? "/tools/receipt-ocr" : undefined,

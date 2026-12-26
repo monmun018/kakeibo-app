@@ -443,7 +443,6 @@ export function SettingsScreen() {
               }
             />
             <SettingsRow title={t("settingsPage.premium")} comingSoon comingSoonLabel={comingSoonLabel} />
-            <SettingsRow title={t("settingsPage.exportData")} comingSoon comingSoonLabel={comingSoonLabel} />
             <SettingsRow
               title={t("settingsPage.deleteAccount")}
               description={t("settingsPage.deleteAccountDescription")}

@@ -459,8 +459,7 @@ export function ReceiptDetailScreen() {
           <div className="hidden lg:block">
             <Breadcrumb
               items={receiptOcrBreadcrumb("detail", {
-                tools: t("navGroups.tools"),
-                receiptOcr: t("nav.receiptOcr"),
+                receiptOcr: t("intake.tabs.receipts"),
                 detail: t("receiptOcr.detail.title"),
               })}
               onNavigate={handleSafeNavigation}

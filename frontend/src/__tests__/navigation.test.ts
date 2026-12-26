@@ -4,6 +4,7 @@ import {
   moreMobileNavItems,
   primaryDesktopNavItems,
   primaryMobileNavItems,
+  resolveRouteHeaderTitleKey,
   secondaryDesktopNavItems,
   utilityDesktopNavItems,
 } from "../lib/navigation";
@@ -17,7 +18,7 @@ describe("navigation information architecture", () => {
       "budgets",
       "accounts",
     ]);
-    expect(secondaryDesktopNavItems.map(({ id }) => id)).toEqual(["tools", "bank-integration"]);
+    expect(secondaryDesktopNavItems.map(({ id }) => id)).toEqual(["intake", "bank-integration"]);
     expect(utilityDesktopNavItems.map(({ id }) => id)).toEqual([]);
   });
 
@@ -26,12 +27,12 @@ describe("navigation information architecture", () => {
     expect(mobileAddItems.map(({ href }) => href)).toEqual([
       "/transactions/new",
       "/tools/receipt-ocr",
-      "/transactions?import=1",
+      "/tools/import-pdf/start",
     ]);
     expect(moreMobileNavItems.map(({ id }) => id)).toEqual([
       "accounts",
       "budgets",
-      "tools",
+      "intake",
       "bank-integration",
       "settings",
     ]);
@@ -42,5 +43,15 @@ describe("navigation information architecture", () => {
     expect(bankNav).toBeDefined();
     expect(bankNav?.href).toBe("/banks");
     expect(bankNav?.children).toBeUndefined();
+  });
+
+  it("resolves accurate fallback header titles for intake and contextual utility routes", () => {
+    expect(resolveRouteHeaderTitleKey("/tools/receipt-ocr")).toBe("nav.intake");
+    expect(resolveRouteHeaderTitleKey("/tools/mail-import")).toBe("nav.intake");
+    expect(resolveRouteHeaderTitleKey("/tools/import-pdf/history")).toBe("nav.intake");
+    expect(resolveRouteHeaderTitleKey("/tools/import-pdf/start")).toBe("nav.importIcPdf");
+    expect(resolveRouteHeaderTitleKey("/tools/csv")).toBe("csvImport.title");
+    expect(resolveRouteHeaderTitleKey("/tools/export")).toBe("exportPage.title");
+    expect(resolveRouteHeaderTitleKey("/tools/backup")).toBe("backupPage.title");
   });
 });

@@ -149,11 +149,10 @@ describe("Settings capability states", () => {
     expectComingSoon([/Two-factor authentication|Xác thực hai yếu tố/i, /App lock|Khoá ứng dụng/i]);
 
     fireEvent.click(screen.getAllByRole("button", { name: /data & info|dữ liệu & thông tin/i })[0]);
-    expectComingSoon([
-      /Upgrade to Premium|Nâng cấp Premium/i,
-      /Export data|Xuất dữ liệu/i,
-      /Delete account|Xóa tài khoản/i,
-    ]);
+    expect(
+      screen.getAllByRole("link", { name: /^open|mở$/i }).map((link) => link.getAttribute("href")),
+    ).toEqual(["/tools/backup", "/tools/export"]);
+    expectComingSoon([/Upgrade to Premium|Nâng cấp Premium/i, /Delete account|Xóa tài khoản/i]);
   });
 
   it("filters settings via the search box and navigates to the matched section", async () => {

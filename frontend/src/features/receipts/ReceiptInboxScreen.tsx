@@ -3,7 +3,7 @@
 import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Breadcrumb } from "../../components/breadcrumb";
+import { IntakeSourceTabs } from "../../components/intake-source-tabs";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
@@ -11,7 +11,6 @@ import { Button } from "../../components/ui/button";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
 import { Surface } from "../../components/ui/surface";
 import { usePageHeader } from "../../hooks/use-page-header";
-import { receiptOcrBreadcrumb } from "../../lib/route-context";
 import { fetchReceipts, fetchReceiptCapabilities, cancelReceipt, generateIdempotencyKey } from "./api";
 import type { ReceiptCapabilities, ReceiptSummary } from "./model";
 import { ReceiptListItemCard } from "./components/ReceiptListItemCard";
@@ -409,15 +408,36 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
     [initialReceipts],
   );
 
-  const title = t("nav.receiptOcr");
+  const title = t("nav.intake");
   const uploadLabel = t("receiptOcr.staging.title");
   usePageHeader(
     {
       title,
-      stackControlsOnMobile: true,
-      controls: (
+      actions: (
+        <Button
+          type="button"
+          variant="secondary"
+          aria-label={uploadLabel}
+          aria-expanded={uploadOpen}
+          aria-controls={uploadPanelId}
+          className="w-10 !border-[var(--color-primary-200)] !px-0 !text-[var(--color-primary-800)] hover:!bg-[var(--color-primary-50)] lg:w-auto lg:!px-4"
+          leftIcon={<Plus aria-hidden="true" className="size-4" />}
+          onClick={() => setUploadOpen((open) => !open)}
+        >
+          <span className="hidden lg:inline">{uploadLabel}</span>
+        </Button>
+      ),
+    },
+    [title, uploadLabel, uploadOpen, uploadPanelId],
+  );
+
+  return (
+    <ProtectedShell title={title} hideContentHeader>
+      <div className="mx-auto w-full max-w-7xl min-w-0 space-y-4">
+        <IntakeSourceTabs active="receipts" />
+
         <nav
-          className="flex min-w-0 scroll-px-1 items-center gap-1 overflow-x-auto rounded-xl bg-[var(--color-bg-subtle)] p-1"
+          className="flex w-fit max-w-full min-w-0 scroll-px-1 items-center gap-1 overflow-x-auto rounded-xl bg-[var(--color-bg-subtle)] p-1"
           aria-label={t("receiptOcr.list.filters")}
         >
           {FILTER_TABS.map(({ key, label }) => {
@@ -441,37 +461,6 @@ export function ReceiptInboxScreen({ initialReceipts, onOpenReceipt }: ReceiptIn
             );
           })}
         </nav>
-      ),
-      actions: (
-        <Button
-          type="button"
-          variant="secondary"
-          aria-label={uploadLabel}
-          aria-expanded={uploadOpen}
-          aria-controls={uploadPanelId}
-          className="w-10 !border-[var(--color-primary-200)] !px-0 !text-[var(--color-primary-800)] hover:!bg-[var(--color-primary-50)] lg:w-auto lg:!px-4"
-          leftIcon={<Plus aria-hidden="true" className="size-4" />}
-          onClick={() => setUploadOpen((open) => !open)}
-        >
-          <span className="hidden lg:inline">{uploadLabel}</span>
-        </Button>
-      ),
-    },
-    [activeTab, selectTab, t, tabCounts, title, uploadLabel, uploadOpen, uploadPanelId],
-  );
-
-  return (
-    <ProtectedShell title={title} hideContentHeader>
-      <div className="mx-auto w-full max-w-7xl min-w-0 space-y-4">
-        <div className="hidden lg:block">
-          <Breadcrumb
-            items={receiptOcrBreadcrumb("list", {
-              tools: t("navGroups.tools"),
-              receiptOcr: title,
-              detail: t("receiptOcr.detail.title"),
-            })}
-          />
-        </div>
 
         <div id={uploadPanelId} hidden={!uploadOpen}>
           <UploadStagingQueue

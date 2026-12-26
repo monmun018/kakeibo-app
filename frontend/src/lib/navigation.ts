@@ -18,7 +18,8 @@ export type NavItem = {
     | "profile"
     | "importPdf"
     | "receiptOcr"
-    | "bank";
+    | "bank"
+    | "inbox";
   desktopGroup?: "primary" | "secondary" | "utility" | "hidden";
   mobileSlot?: "primary" | "more" | "hidden";
   children?: NavChildItem[];
@@ -83,7 +84,7 @@ export const navigationGroups: NavGroup[] = [
         href: "/transactions",
         labelKey: "nav.transactions",
         headerTitleKey: "nav.transactions",
-        matchPaths: ["/transactions"],
+        matchPaths: ["/transactions", "/tools/csv", "/tools/export"],
         icon: "transactions",
         desktopGroup: "primary",
         mobileSlot: "primary",
@@ -135,12 +136,12 @@ export const navigationGroups: NavGroup[] = [
     labelKey: "navGroups.tools",
     items: [
       {
-        id: "tools",
-        href: "/tools",
-        labelKey: "nav.importAndOcr",
-        headerTitleKey: "nav.importAndOcr",
-        matchPaths: ["/tools"],
-        icon: "tools",
+        id: "intake",
+        href: "/tools/receipt-ocr",
+        labelKey: "nav.intake",
+        headerTitleKey: "nav.intake",
+        matchPaths: ["/tools/receipt-ocr", "/tools/mail-import", "/tools/import-pdf", "/import"],
+        icon: "inbox",
         desktopGroup: "secondary",
         mobileSlot: "more",
       },
@@ -159,7 +160,7 @@ export const navigationGroups: NavGroup[] = [
         id: "import-pdf",
         href: "/tools/import-pdf",
         labelKey: "nav.importPdf",
-        headerTitleKey: "nav.importPdf",
+        headerTitleKey: "nav.intake",
         startsWith: "/tools/import-pdf",
         matchPaths: ["/import", "/tools/import-pdf"],
         icon: "importPdf",
@@ -167,10 +168,60 @@ export const navigationGroups: NavGroup[] = [
         mobileSlot: "hidden",
       },
       {
+        id: "import-pdf-start",
+        href: "/tools/import-pdf/start",
+        labelKey: "nav.importIcPdf",
+        headerTitleKey: "nav.importIcPdf",
+        matchPaths: ["/tools/import-pdf/start"],
+        icon: "importPdf",
+        desktopGroup: "hidden",
+        mobileSlot: "hidden",
+      },
+      {
+        id: "csv-import",
+        href: "/tools/csv",
+        labelKey: "csvImport.title",
+        headerTitleKey: "csvImport.title",
+        matchPaths: ["/tools/csv"],
+        icon: "importPdf",
+        desktopGroup: "hidden",
+        mobileSlot: "hidden",
+      },
+      {
+        id: "export-data",
+        href: "/tools/export",
+        labelKey: "exportPage.title",
+        headerTitleKey: "exportPage.title",
+        matchPaths: ["/tools/export"],
+        icon: "importPdf",
+        desktopGroup: "hidden",
+        mobileSlot: "hidden",
+      },
+      {
+        id: "backup-data",
+        href: "/tools/backup",
+        labelKey: "backupPage.title",
+        headerTitleKey: "backupPage.title",
+        matchPaths: ["/tools/backup"],
+        icon: "settings",
+        desktopGroup: "hidden",
+        mobileSlot: "hidden",
+      },
+      {
+        id: "mail-import",
+        href: "/tools/mail-import",
+        labelKey: "nav.intake",
+        headerTitleKey: "nav.intake",
+        matchPaths: ["/tools/mail-import"],
+        icon: "inbox",
+        desktopGroup: "hidden",
+        mobileSlot: "hidden",
+      },
+      {
         id: "receipt-ocr",
         href: "/tools/receipt-ocr",
         labelKey: "nav.receiptOcr",
-        headerTitleKey: "nav.receiptOcr",
+        headerTitleKey: "nav.intake",
         startsWith: "/tools/receipt-ocr",
         matchPaths: ["/tools/receipt-ocr"],
         icon: "receiptOcr",
@@ -188,7 +239,7 @@ export const navigationGroups: NavGroup[] = [
         href: "/settings",
         labelKey: "nav.settings",
         headerTitleKey: "nav.settings",
-        matchPaths: ["/settings"],
+        matchPaths: ["/settings", "/tools/backup"],
         icon: "settings",
         desktopGroup: "hidden",
         mobileSlot: "more",
@@ -226,7 +277,7 @@ export const primaryMobileNavItems = navigationGroups.flatMap((group) =>
 const allNavigationItems = navigationGroups.flatMap((group) => group.items);
 const navigationItemsById = new Map(allNavigationItems.map((item) => [item.id, item]));
 
-export const moreMobileNavItems = ["accounts", "budgets", "tools", "bank-integration", "settings"]
+export const moreMobileNavItems = ["accounts", "budgets", "intake", "bank-integration", "settings"]
   .map((id) => navigationItemsById.get(id))
   .filter((item): item is NavItem => Boolean(item));
 
@@ -244,9 +295,9 @@ export const mobileAddItems: ActionNavItem[] = [
     icon: "receiptOcr",
   },
   {
-    id: "import-statement",
-    href: "/transactions?import=1",
-    labelKey: "nav.importStatement",
+    id: "import-ic-pdf",
+    href: "/tools/import-pdf/start",
+    labelKey: "nav.importIcPdf",
     icon: "importPdf",
   },
 ];
@@ -272,10 +323,17 @@ export function isNavItemActive(pathname: string, item: NavItem) {
   return false;
 }
 
+function activeMatchScore(pathname: string, item: NavItem): number {
+  if (matchesPathname(pathname, item.href)) return 1000 + item.href.length;
+  const matchedPaths = (item.matchPaths ?? []).filter((path) => matchesPathname(pathname, path));
+  const longestMatch = matchedPaths.reduce((max, path) => Math.max(max, path.length), 0);
+  return longestMatch || item.href.length;
+}
+
 export function resolveActiveNavItem(pathname: string, items = allNavigationItems) {
   return items
     .filter((item) => isNavItemActive(pathname, item))
-    .sort((left, right) => right.href.length - left.href.length)[0];
+    .sort((left, right) => activeMatchScore(pathname, right) - activeMatchScore(pathname, left))[0];
 }
 
 function matchesNavChild(pathname: string, child: NavChildItem) {

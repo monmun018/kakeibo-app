@@ -12,7 +12,11 @@ vi.mock("../components/i18n-provider", () => ({
         "mailImport.title": "Import from email",
         "mailImport.review": "Review transactions",
         "mailImport.history.title": "Import history",
-        "navGroups.tools": "Tools",
+        "nav.intake": "Inbox",
+        "intake.sourcesNav": "Intake sources",
+        "intake.tabs.receipts": "Receipts",
+        "intake.tabs.email": "Email",
+        "intake.tabs.icPdf": "IC PDF",
       })[key] || key,
   }),
 }));
@@ -39,6 +43,7 @@ describe("MailImportPage", () => {
   it("renders review tab by default with MailCandidateQueue", () => {
     render(<MailImportPage />);
 
+    expect(screen.getByRole("link", { name: "Email" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("mail-import-onboarding")).toBeInTheDocument();
     expect(screen.getByTestId("mail-candidate-queue")).toBeInTheDocument();
     expect(screen.queryByTestId("mail-import-history-screen")).not.toBeInTheDocument();
