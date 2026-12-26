@@ -65,7 +65,7 @@ describe("PdfImportFlow", () => {
     );
     await screen.findByText("Could not load import options.");
     await user.upload(
-      screen.getByLabelText("Choose PDF statement"),
+      screen.getByLabelText("Choose IC PDF file"),
       new File(["pdf"], "statement.pdf", { type: "application/pdf" }),
     );
     expect(screen.getByText("Could not load import options.")).toBeInTheDocument();
@@ -94,7 +94,7 @@ describe("PdfImportFlow", () => {
       </QueryClientProvider>,
     );
     await screen.findByRole("option", { name: "Cash (JPY)" });
-    const picker = screen.getByLabelText("Choose PDF statement");
+    const picker = screen.getByLabelText("Choose IC PDF file");
     await user.upload(picker, new File(["pdf"], "first.pdf", { type: "application/pdf" }));
     await user.click(screen.getByRole("button", { name: "Create preview" }));
     expect(picker).toBeDisabled();
@@ -176,7 +176,7 @@ describe("PdfImportFlow", () => {
     await user.type(screen.getByLabelText("Note template"), "Imported statement");
 
     const file = new File(["pdf"], "history.pdf", { type: "application/pdf" });
-    await user.upload(screen.getByLabelText("Choose PDF statement"), file);
+    await user.upload(screen.getByLabelText("Choose IC PDF file"), file);
     await user.click(screen.getByRole("button", { name: "Create preview" }));
 
     await waitFor(() =>
@@ -265,7 +265,7 @@ describe("PdfImportFlow", () => {
     await screen.findByRole("option", { name: "Cash (JPY)" });
 
     const file = new File(["%PDF-1.4"], "statement.pdf", { type: "application/pdf" });
-    await user.upload(screen.getByLabelText("Choose PDF statement"), file);
+    await user.upload(screen.getByLabelText("Choose IC PDF file"), file);
     await user.click(screen.getByRole("button", { name: "Create preview" }));
 
     expect(await screen.findByText("Review transactions")).toBeInTheDocument();

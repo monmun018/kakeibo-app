@@ -23,10 +23,7 @@ describe("Mail Import page header", () => {
   it("uses the shared AppShell header slot like other standard pages", () => {
     render(<MailImportPage />);
 
-    expect(usePageHeaderMock).toHaveBeenCalledWith(
-      { title: "mailImport.title" },
-      expect.any(Array),
-    );
+    expect(usePageHeaderMock).toHaveBeenCalledWith({ title: "nav.intake" }, expect.any(Array));
     expect(screen.getByText("onboarding")).toBeInTheDocument();
     expect(screen.getByText("queue")).toBeInTheDocument();
   });

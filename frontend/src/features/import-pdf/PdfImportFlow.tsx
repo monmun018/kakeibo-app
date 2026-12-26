@@ -44,7 +44,7 @@ const EMPTY_CATEGORIES: Category[] = [];
 
 export function PdfImportFlow() {
   const { t } = useI18n();
-  usePageHeader({ title: t("toolsPage.startImport") }, [t]);
+  usePageHeader({ title: t("nav.importIcPdf") }, [t]);
   const isMobile = useDevice() === "mobile";
   const notification = useNotification();
   const queryClient = useSafeQueryClient();
@@ -152,17 +152,14 @@ export function PdfImportFlow() {
 
   return (
     <ProtectedShell
-      title="Import statement"
+      title={t("nav.importIcPdf")}
       description="Upload, review, resolve issues, and confirm before adding transactions."
       showRouteBreadcrumb={false}
     >
       <Breadcrumb
         items={importPdfBreadcrumb("start", {
-          tools: t("navGroups.tools"),
-          tool: t("nav.importStatement"),
-          overview: t("navGroups.overview"),
-          start: t("toolsPage.startImport"),
-          history: t("toolsPage.importHistory"),
+          tool: t("intake.tabs.icPdf"),
+          start: t("nav.importIcPdf"),
           detail: t("shell.detail"),
         })}
       />

@@ -1,21 +1,27 @@
 "use client";
 
-import { DatabaseBackup, Wrench } from "lucide-react";
+import { DatabaseBackup, Settings } from "lucide-react";
 import { Breadcrumb } from "../../../../components/breadcrumb";
+import { useI18n } from "../../../../components/i18n-provider";
 import { usePageHeader } from "../../../../hooks/use-page-header";
 import { BackupScreen } from "../../../../features/backup";
 
 export default function BackupPage() {
-  usePageHeader({
-    title: "Sao lưu & Phục hồi",
-  });
+  const { t } = useI18n();
+
+  usePageHeader(
+    {
+      title: t("backupPage.title"),
+    },
+    [t],
+  );
 
   return (
     <div className="space-y-4">
       <Breadcrumb
         items={[
-          { label: "Công cụ", href: "/tools", icon: Wrench },
-          { label: "Sao lưu & Phục hồi", icon: DatabaseBackup },
+          { label: t("nav.settings"), href: "/settings?section=data", icon: Settings },
+          { label: t("backupPage.title"), icon: DatabaseBackup },
         ]}
       />
       <BackupScreen />

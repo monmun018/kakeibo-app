@@ -40,7 +40,7 @@ const t = (key: string, params?: Record<string, number | string>) =>
     "common.loading": "Loading…",
     "common.refresh": "Refresh",
     "common.close": "Close",
-    "navGroups.tools": "Tools",
+    "intake.tabs.email": "Email",
   })[key] || key;
 
 vi.mock("../features/mail-import/api", () => api);

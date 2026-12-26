@@ -34,7 +34,9 @@ export function SidebarAccountMenu({
     (pathname === "/settings" ||
       pathname.startsWith("/settings/") ||
       pathname === "/profile" ||
-      pathname.startsWith("/profile/")),
+      pathname.startsWith("/profile/") ||
+      pathname === "/tools/backup" ||
+      pathname.startsWith("/tools/backup/")),
   );
 
   return (

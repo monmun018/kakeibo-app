@@ -9,6 +9,7 @@ import {
   Ellipsis,
   FileStack,
   House,
+  Inbox,
   Landmark,
   List,
   Plus,
@@ -47,6 +48,7 @@ function NavigationIcon({ icon, className = "h-5 w-5" }: { icon: NavItem["icon"]
   if (icon === "receiptOcr") return <ScanSearch className={className} aria-hidden="true" />;
   if (icon === "newTransaction") return <Plus className={className} aria-hidden="true" />;
   if (icon === "bank") return <Landmark className={className} aria-hidden="true" />;
+  if (icon === "inbox") return <Inbox className={className} aria-hidden="true" />;
   return <Wrench className={className} aria-hidden="true" />;
 }
 
@@ -66,11 +68,7 @@ function SheetLink({
   onNavigate: () => void;
 }) {
   return (
-    <Link
-      href={item.href}
-      onClick={onNavigate}
-      className={sheetRowClassName}
-    >
+    <Link href={item.href} onClick={onNavigate} className={sheetRowClassName}>
       <span className={sheetIconBadgeClassName}>
         <NavigationIcon icon={item.icon} className="h-[18px] w-[18px]" />
       </span>
@@ -156,8 +154,7 @@ export function MobileBottomNavigation({ pathname }: { pathname: string }) {
   const homeItem = primaryMobileNavItems.find((item) => item.id === "dashboard");
   const transactionsItem = primaryMobileNavItems.find((item) => item.id === "transactions");
   const calendarItem = primaryMobileNavItems.find((item) => item.id === "calendar");
-  const moreActive =
-    moreMobileNavItems.some((item) => isNavItemActive(pathname, item)) || pathname.startsWith("/tools/");
+  const moreActive = moreMobileNavItems.some((item) => isNavItemActive(pathname, item));
 
   const renderRouteItem = (item: NavItem | undefined, label: string) => {
     if (!item) return null;

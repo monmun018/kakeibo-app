@@ -1,6 +1,6 @@
 "use client";
 
-import { FileSpreadsheet, Wrench } from "lucide-react";
+import { FileSpreadsheet, List } from "lucide-react";
 import { Breadcrumb } from "../../../../components/breadcrumb";
 import { useOptionalI18n } from "../../../../components/i18n-provider";
 import { usePageHeader } from "../../../../hooks/use-page-header";
@@ -17,7 +17,7 @@ export default function CsvPage() {
     <div className="space-y-6">
       <Breadcrumb
         items={[
-          { label: t("nav.importAndOcr"), href: "/tools", icon: Wrench },
+          { label: t("nav.transactions"), href: "/transactions", icon: List },
           { label: t("csvImport.title"), icon: FileSpreadsheet },
         ]}
       />

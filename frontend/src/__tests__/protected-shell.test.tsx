@@ -138,13 +138,13 @@ describe("ProtectedShell", () => {
     expect(screen.queryByText("Workspace")).not.toBeInTheDocument();
   });
 
-  it("resolves import history under the import pdf section", async () => {
+  it("resolves import history under the intake section", async () => {
     mockPathname = "/tools/import-pdf/history";
 
     render(
       <I18nProvider>
         <AppShell>
-          <ProtectedShell title="Import History" hideContentHeader>
+          <ProtectedShell title="Inbox" hideContentHeader>
             <div>Body</div>
           </ProtectedShell>
         </AppShell>
@@ -152,7 +152,34 @@ describe("ProtectedShell", () => {
     );
 
     await waitFor(() => expect(screen.getByText("Body")).toBeInTheDocument());
-    expect(screen.getByRole("link", { name: /tools|công cụ/i })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /inbox|nhập liệu/i })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("marks transactions active for CSV import and export routes", async () => {
+    mockPathname = "/tools/csv";
+    const rendered = render(
+      <I18nProvider>
+        <AppShell>
+          <ProtectedShell title="CSV Import" hideContentHeader>
+            <div>Body</div>
+          </ProtectedShell>
+        </AppShell>
+      </I18nProvider>,
+    );
+    await waitFor(() => expect(screen.getByText("Body")).toBeInTheDocument());
+    expect(screen.getByRole("link", { name: /^transactions$/i })).toHaveAttribute("aria-current", "page");
+
+    mockPathname = "/tools/export";
+    rendered.rerender(
+      <I18nProvider>
+        <AppShell>
+          <ProtectedShell title="Export data" hideContentHeader>
+            <div>Body</div>
+          </ProtectedShell>
+        </AppShell>
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("link", { name: /^transactions$/i })).toHaveAttribute("aria-current", "page");
   });
 
   it("moves through account actions with the keyboard and dismisses on Escape or Tab", async () => {
@@ -421,9 +448,9 @@ describe("ProtectedShell", () => {
 
     await user.click(screen.getByRole("button", { name: /^add$/i }));
     const addDialog = screen.getByRole("dialog", { name: /add data/i });
-    expect(within(addDialog).getByRole("link", { name: /import statement/i })).toHaveAttribute(
+    expect(within(addDialog).getByRole("link", { name: /import ic pdf/i })).toHaveAttribute(
       "href",
-      "/transactions?import=1",
+      "/tools/import-pdf/start",
     );
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /add data/i })).not.toBeInTheDocument());

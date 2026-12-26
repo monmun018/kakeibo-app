@@ -6,6 +6,7 @@ import {
   ChevronDown,
   CreditCard,
   FileStack,
+  Inbox,
   Landmark,
   LayoutGrid,
   List,
@@ -147,6 +148,7 @@ function NavIcon({
   if (icon === "importPdf") return <FileStack className={cls} aria-hidden="true" strokeWidth={1.9} />;
   if (icon === "receiptOcr") return <ScanSearch className={cls} aria-hidden="true" strokeWidth={1.9} />;
   if (icon === "bank") return <Landmark className={cls} aria-hidden="true" strokeWidth={1.9} />;
+  if (icon === "inbox") return <Inbox className={cls} aria-hidden="true" strokeWidth={1.9} />;
   return <Wrench className={cls} aria-hidden="true" strokeWidth={1.9} />;
 }
 

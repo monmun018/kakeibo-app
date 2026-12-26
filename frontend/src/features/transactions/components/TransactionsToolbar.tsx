@@ -64,8 +64,8 @@ export function TransactionsToolbar({
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-3 shadow-xs">
-        <div className="flex flex-1 items-center gap-2.5 min-w-[260px] max-w-lg">
-          <div className="relative w-full">
+        <div className="flex flex-1 items-center gap-2.5 min-w-[260px] max-w-2xl">
+          <div className="relative min-w-[160px] flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
             <input
               value={historyInput}
@@ -111,21 +111,21 @@ export function TransactionsToolbar({
           </button>
           <Link
             href="/tools/csv"
-            aria-label="CSV"
+            aria-label={t("transactions.buttons.importCsv")}
             className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3.5 text-sm font-semibold text-[var(--color-text-base)] shadow-xs transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
-            title="CSV"
+            title={t("transactions.buttons.importCsv")}
           >
             <Upload className="h-4 w-4" aria-hidden="true" />
-            {isMobile ? null : <span>CSV</span>}
+            {isMobile ? null : <span>{t("transactions.buttons.importCsv")}</span>}
           </Link>
           <Link
             href="/tools/export"
-            aria-label="Export"
+            aria-label={t("transactions.buttons.exportData")}
             className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3.5 text-sm font-semibold text-[var(--color-text-base)] shadow-xs transition hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface-muted)]"
-            title="Xuất dữ liệu giao dịch"
+            title={t("transactions.buttons.exportData")}
           >
             <Download className="h-4 w-4" aria-hidden="true" />
-            {isMobile ? null : <span>Export</span>}
+            {isMobile ? null : <span>{t("transactions.buttons.exportData")}</span>}
           </Link>
         </div>
 
