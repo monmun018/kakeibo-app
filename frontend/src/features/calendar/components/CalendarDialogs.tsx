@@ -73,10 +73,16 @@ export function CalendarMobileReviewDialog({
   const { t } = useI18n();
 
   return (
-    <DialogShell open={open} onClose={onClose} layout="fullscreen" panelUi="calendar-mobile-review-surface">
+    <DialogShell
+      open={open}
+      onClose={onClose}
+      dismissible={!editingSaving}
+      layout="fullscreen"
+      panelUi="calendar-mobile-review-surface"
+    >
       <div
         data-ui="calendar-mobile-review-header"
-        className="calendar-mobile-review-header flex items-center justify-between border-b border-[var(--color-border-subtle)]"
+        className="calendar-mobile-review-header flex shrink-0 items-center justify-between border-b border-[var(--color-border-subtle)]"
       >
         <Dialog.Title className="text-[15px] font-bold text-[var(--color-text-strong)]">
           {editing
@@ -91,6 +97,7 @@ export function CalendarMobileReviewDialog({
         </Dialog.Title>
         <button
           type="button"
+          disabled={editingSaving}
           onClick={onClose}
           className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           aria-label={t("common.close") || "Close"}
@@ -168,13 +175,19 @@ export function CalendarCreateDialog({
   const { t } = useI18n();
 
   return (
-    <DialogShell open={open} onClose={onClose} panelClassName="max-w-lg overflow-hidden p-6">
+    <DialogShell
+      open={open}
+      dismissible={!submitting}
+      onClose={onClose}
+      panelClassName="max-w-lg overflow-hidden p-6"
+    >
       <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] pb-4">
         <Dialog.Title className="text-[17px] font-bold text-[var(--color-text-strong)]">
           {t("nav.addTransaction")} ({form.txnDate})
         </Dialog.Title>
         <button
           type="button"
+          disabled={submitting}
           onClick={onClose}
           className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]"
         >

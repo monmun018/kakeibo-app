@@ -48,9 +48,15 @@ export function TransactionsDeleteDialog({
   const { t } = useI18n();
 
   return (
-    <DialogShell open={!!pendingDeleteTxn} onClose={onClose} panelClassName="relative p-6">
+    <DialogShell
+      open={!!pendingDeleteTxn}
+      dismissible={!deleting}
+      onClose={onClose}
+      panelClassName="relative p-6"
+    >
       <button
         type="button"
+        disabled={deleting}
         onClick={onClose}
         className="absolute top-5 right-5 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] text-[var(--color-text-muted)] hover:bg-[var(--color-border-default)] hover:text-[var(--color-text-strong)] transition active:scale-95"
         title={t("common.close") || "Close"}
@@ -117,7 +123,7 @@ export function TransactionsDeleteDialog({
       ) : null}
 
       <div className="mt-5 flex justify-end gap-3">
-        <Button variant="secondary" type="button" onClick={onClose}>
+        <Button variant="secondary" type="button" disabled={deleting} onClick={onClose}>
           {t("common.cancel")}
         </Button>
         <Button variant="danger" type="button" onClick={onConfirm} disabled={deleting}>
@@ -229,7 +235,7 @@ export function TransactionsFormDialog({
   const typeOptions: TransactionType[] = ["expense", "income", "transfer"];
 
   return (
-    <DialogShell open={open} onClose={onClose} panelClassName="max-w-3xl p-6">
+    <DialogShell open={open} onClose={onClose} dismissible={!submitting} panelClassName="max-w-3xl p-6">
       <Dialog.Title className="text-xl font-bold text-[var(--color-text-strong)]">
         {editing ? t("transactions.editTitle") : t("transactions.new")}
       </Dialog.Title>
@@ -387,7 +393,7 @@ export function TransactionsFormDialog({
         )}
 
         <div className="md:col-span-2 flex justify-end gap-3">
-          <Button variant="secondary" type="button" onClick={onClose}>
+          <Button variant="secondary" type="button" disabled={submitting} onClick={onClose}>
             {t("common.cancel")}
           </Button>
           <Button variant="primary" type="submit" disabled={submitting}>

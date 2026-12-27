@@ -118,9 +118,9 @@ export function AccountDeletionModal({ account, onClose, onArchive, onDeleted }:
     setBackupAcknowledged(false);
     try {
       const job = await createBackupJob();
+      if (!mountedRef.current) return;
       notification.info(t("accountsPage.safeDelete.downloadingBackup"));
 
-      if (!mountedRef.current) return;
       // Poll until backup ZIP is ready
       pollIntervalRef.current = setInterval(async () => {
         if (pollBusyRef.current || !mountedRef.current) return;
@@ -176,6 +176,7 @@ export function AccountDeletionModal({ account, onClose, onArchive, onDeleted }:
         }
       }, 1500);
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       setIsDownloadingBackup(false);
       const msg = err instanceof Error ? err.message : t("accountsPage.errors.save");
       setBackupError(msg);
@@ -280,13 +281,15 @@ export function AccountDeletionModal({ account, onClose, onArchive, onDeleted }:
   return (
     <DialogShell
       open
-      onClose={() => {
-        if (!isSubmitting && !requestUncertain) onClose();
-      }}
+      onClose={onClose}
+      dismissible={!isSubmitting && !requestUncertain}
       panelClassName="max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
     >
       {/* Modal Header */}
-      <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-6 py-4">
+      <div
+        ref={attachLifecycleRef}
+        className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-6 py-4"
+      >
         <div className="flex items-center gap-3">
           <div
             className="flex h-10 w-10 items-center justify-center rounded-[12px] text-white shadow-xs"

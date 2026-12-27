@@ -137,7 +137,7 @@ export function DayDetailPanel({
     <Surface
       as="aside"
       padding="none"
-      className={cn("flex min-h-0 max-h-[calc(100dvh-2rem)] flex-col overflow-hidden ", className)}
+      className={cn("flex min-h-0 max-h-[calc(100dvh-2rem)] flex-col overflow-hidden", className)}
     >
       <header className="sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3 md:px-6">
         <div className="flex items-baseline gap-3">

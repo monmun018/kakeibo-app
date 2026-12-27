@@ -855,6 +855,7 @@ export function CalendarScreen() {
             transactions: dayTransactions,
             selectedTransaction: selectedReviewTxn,
             onSelectTransaction: (txn) => setSelectedReviewTxn(txn),
+            editingSaving,
             editingTransaction: editing ? mapCalendarDayItemToTransaction(editing) : null,
             editContent: editing ? (
               <TransactionEditorForm

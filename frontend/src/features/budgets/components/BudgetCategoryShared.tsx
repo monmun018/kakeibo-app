@@ -201,7 +201,7 @@ export function BudgetDraftEditor({
   const { t } = useI18n();
 
   return (
-    <Surface padding="none" variant="muted" className={` p-3 ${panelClassName ?? ""}`}>
+    <Surface padding="none" variant="muted" className={`p-3 ${panelClassName ?? ""}`}>
       <div className="flex items-center justify-between">
         <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
           {t("budgetsPage.editBudget")}

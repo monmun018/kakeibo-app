@@ -284,9 +284,8 @@ export function MufgRulesScreen() {
       {/* New Rule Modal */}
       <DialogShell
         open={showModal}
-        onClose={() => {
-          if (!creating) setShowModal(false);
-        }}
+        dismissible={!creating}
+        onClose={() => setShowModal(false)}
         panelClassName="p-6 space-y-4"
       >
         <DialogTitle className="headline-sm text-[var(--color-text-strong)]">

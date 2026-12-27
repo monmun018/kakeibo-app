@@ -5,7 +5,7 @@ import { Dialog } from "@headlessui/react";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
-import { SelectField } from "../../components/ui/field";
+import { SelectField, TextField } from "../../components/ui/field";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { MailCandidateDiscardDialog } from "./MailCandidateDiscardDialog";
@@ -46,7 +46,10 @@ export function MailCandidateReviewDialog({
   const notification = useNotification();
   const [formState, setFormState] = useState<MailCandidate>(candidate);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"save" | "confirm" | "defer" | "discard" | "reopen" | null>(null);
+  const busy = pending !== null;
+  // The queue handles late draft saves after navigation. Status changes must finish before dismissal.
+  const dismissible = !busy || pending === "save";
   const [discardPending, setDiscardPending] = useState(false);
 
   const [prevSync, setPrevSync] = useState({ candidate, open });
@@ -78,7 +81,7 @@ export function MailCandidateReviewDialog({
 
   const save = async () => {
     if (!valid()) return;
-    setBusy(true);
+    setPending("save");
     setError("");
     try {
       const action = await patchCandidate(formState.id, {
@@ -101,13 +104,13 @@ export function MailCandidateReviewDialog({
     } catch (reason) {
       setError(mailImportErrorMessage(reason, t, "mailImport.errors.candidate"));
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
 
   const act = async (action: "confirm" | "defer" | "discard" | "reopen") => {
     if (action === "confirm" && !valid()) return;
-    setBusy(true);
+    setPending(action);
     setError("");
     try {
       const result =
@@ -128,7 +131,7 @@ export function MailCandidateReviewDialog({
     } catch (reason) {
       setError(mailImportErrorMessage(reason, t, "mailImport.errors.candidate"));
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
 
@@ -139,6 +142,7 @@ export function MailCandidateReviewDialog({
       <DialogShell
         open={open}
         onClose={onClose}
+        dismissible={dismissible}
         panelClassName="max-w-lg max-h-[min(90dvh,640px)] flex flex-col overflow-hidden"
       >
         {/* Header */}
@@ -149,6 +153,7 @@ export function MailCandidateReviewDialog({
           <button
             type="button"
             onClick={onClose}
+            disabled={!dismissible}
             className="rounded-[8px] p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition-colors"
             aria-label={t("common.close")}
           >
@@ -170,35 +175,35 @@ export function MailCandidateReviewDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="body-sm text-[var(--color-text-muted)]">
               {t("mailImport.detail.amount")}
-              <input
+              <TextField
                 aria-label={t("mailImport.detail.amount")}
                 type="number"
                 min="0.01"
                 value={formState.amount}
                 onChange={(event) => update("amount", Number(event.target.value))}
-                className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+                className="mt-1.5 h-11 py-2"
               />
             </label>
 
             <label className="body-sm text-[var(--color-text-muted)]">
               {t("mailImport.detail.date")}
-              <input
+              <TextField
                 aria-label={t("mailImport.detail.date")}
                 type="date"
                 value={formState.transactionDate}
                 onChange={(event) => update("transactionDate", event.target.value)}
-                className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+                className="mt-1.5 h-11 py-2"
               />
             </label>
           </div>
 
           <label className="body-sm block text-[var(--color-text-muted)]">
             {t("mailImport.detail.merchant")}
-            <input
+            <TextField
               aria-label={t("mailImport.detail.merchant")}
               value={formState.merchant}
               onChange={(event) => update("merchant", event.target.value)}
-              className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+              className="mt-1.5 h-11 py-2"
             />
           </label>
 
@@ -238,11 +243,11 @@ export function MailCandidateReviewDialog({
 
           <label className="body-sm block text-[var(--color-text-muted)]">
             {t("mailImport.detail.note")}
-            <input
+            <TextField
               aria-label={t("mailImport.detail.note")}
               value={formState.note || ""}
               onChange={(event) => update("note", event.target.value || null)}
-              className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+              className="mt-1.5 h-11 py-2"
             />
           </label>
         </div>
@@ -253,23 +258,43 @@ export function MailCandidateReviewDialog({
             {t("common.cancel")}
           </Button>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" loading={busy} onClick={() => void save()}>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              loading={pending === "save"}
+              onClick={() => void save()}
+            >
               {t("common.saveChanges")}
             </Button>
             {formState.status === "PENDING_REVIEW" || formState.status === "DEFERRED" ? (
               <>
-                <Button loading={busy} onClick={() => void act("confirm")}>
+                <Button disabled={busy} loading={pending === "confirm"} onClick={() => void act("confirm")}>
                   {t("mailImport.detail.confirm")}
                 </Button>
-                <Button variant="secondary" loading={busy} onClick={() => void act("defer")}>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  loading={pending === "defer"}
+                  onClick={() => void act("defer")}
+                >
                   {t("mailImport.detail.defer")}
                 </Button>
-                <Button variant="secondary" loading={busy} onClick={() => setDiscardPending(true)}>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  loading={pending === "discard"}
+                  onClick={() => setDiscardPending(true)}
+                >
                   {t("mailImport.detail.discard")}
                 </Button>
               </>
             ) : formState.status === "DISCARDED" ? (
-              <Button variant="secondary" loading={busy} onClick={() => void act("reopen")}>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                loading={pending === "reopen"}
+                onClick={() => void act("reopen")}
+              >
                 {t("mailImport.detail.reopen")}
               </Button>
             ) : null}

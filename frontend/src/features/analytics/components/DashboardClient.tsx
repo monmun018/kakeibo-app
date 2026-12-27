@@ -820,6 +820,7 @@ export function DashboardClient() {
         transactions={reviewTransactions}
         selectedTransaction={selectedReviewTxn}
         onSelectTransaction={setSelectedReviewTxn}
+        editingSaving={updateMutation.isPending}
         editingTransaction={editingTxn}
         editContent={
           editingTxn ? (

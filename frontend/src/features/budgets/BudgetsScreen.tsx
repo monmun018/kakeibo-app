@@ -639,7 +639,12 @@ export function BudgetsScreen() {
       ) : null}
 
       {/* Category Create/Edit Modal */}
-      <DialogShell open={showCategoryModal} onClose={() => setShowCategoryModal(false)} panelClassName="p-6">
+      <DialogShell
+        open={showCategoryModal}
+        dismissible={!categorySubmitting}
+        onClose={() => setShowCategoryModal(false)}
+        panelClassName="p-6"
+      >
         <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
           {editingCategory ? t("categoriesPage.modal.editTitle") : t("categoriesPage.modal.newTitle")}
         </Dialog.Title>
@@ -710,7 +715,13 @@ export function BudgetsScreen() {
           </div>
 
           <div className="mt-6 flex justify-end gap-2 border-t border-[var(--color-border-subtle)] pt-4">
-            <Button type="button" variant="secondary" size="md" onClick={() => setShowCategoryModal(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              disabled={categorySubmitting}
+              onClick={() => setShowCategoryModal(false)}
+            >
               {t("common.cancel")}
             </Button>
             <Button

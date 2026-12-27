@@ -11,7 +11,7 @@ import { useNotification } from "../../components/notification-provider";
 import { copyTextToClipboard } from "../../lib/clipboard";
 import { useSafeQueryClient } from "../../lib/query-client";
 import { Badge } from "../../components/ui/badge";
-import { SelectField } from "../../components/ui/field";
+import { SelectField, TextField } from "../../components/ui/field";
 import {
   checkVerification,
   listAccounts,
@@ -152,6 +152,7 @@ export function MailImportSettingsDialog({
       <DialogShell
         open={open}
         onClose={onClose}
+        dismissible={!busy}
         panelClassName="max-w-2xl max-h-[min(90dvh,720px)] flex flex-col overflow-hidden"
       >
         {/* Header */}
@@ -175,6 +176,7 @@ export function MailImportSettingsDialog({
           <button
             type="button"
             onClick={onClose}
+            disabled={busy}
             className="rounded-[8px] p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition-colors shrink-0"
             aria-label={t("mailImport.onboarding.close")}
           >
@@ -252,12 +254,13 @@ export function MailImportSettingsDialog({
               {t("mailImport.onboarding.addressLabel")}
             </label>
             <div className="flex items-center gap-2">
-              <input
+              <TextField
                 type="text"
                 readOnly
                 aria-label={t("mailImport.onboarding.addressLabel")}
                 value={connection.forwardingAddress}
-                className="h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 font-mono text-[14px] text-[var(--color-text-strong)] select-all focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
+                wrapperClassName="min-w-0 flex-1"
+                className="h-11 bg-[var(--color-surface-muted)] py-2 font-mono select-all"
               />
               <Button
                 type="button"
@@ -369,7 +372,7 @@ export function MailImportSettingsDialog({
 
         {/* Footer */}
         <div className="border-t border-[var(--color-border-subtle)] px-6 py-3.5 bg-[var(--color-surface-muted)] flex justify-end shrink-0">
-          <Button type="button" variant="secondary" onClick={onClose}>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
             {t("mailImport.onboarding.close")}
           </Button>
         </div>
@@ -378,6 +381,7 @@ export function MailImportSettingsDialog({
       {/* Rotate Confirmation Dialog */}
       <DialogShell
         open={showRotateConfirm}
+        dismissible={!busy}
         onClose={() => {
           setShowRotateConfirm(false);
           setRotateError("");

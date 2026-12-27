@@ -548,7 +548,7 @@ describe("CalendarScreen with React Query & Top Header Slot", () => {
     const collectionDialog = await screen.findByRole("dialog");
     const mobileSurface = collectionDialog.querySelector('[data-ui="calendar-mobile-review-surface"]');
     expect(mobileSurface).toBeInTheDocument();
-    expect(mobileSurface).toHaveClass("min-h-dvh");
+    expect(mobileSurface).toHaveClass("h-dvh", "overflow-hidden");
 
     await user.click(within(collectionDialog).getByRole("button", { name: /Ăn trưa/i }));
     expect(screen.getAllByRole("dialog")).toHaveLength(1);

@@ -23,7 +23,7 @@ export function MailCandidateDiscardDialog({
   onConfirm: () => void;
 }) {
   return (
-    <DialogShell open onClose={onCancel} panelClassName="p-6">
+    <DialogShell open dismissible={!busy} onClose={onCancel} panelClassName="p-6">
       <Dialog.Title className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
         {title}
       </Dialog.Title>

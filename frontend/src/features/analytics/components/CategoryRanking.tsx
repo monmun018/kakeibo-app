@@ -83,7 +83,7 @@ export function CategoryRanking({
       as="section"
       padding="none"
       data-dashboard-section="category-ranking"
-      className={cn(" px-4 py-4 sm:px-5 ", className)}
+      className={cn("px-4 py-4 sm:px-5", className)}
     >
       <SectionHeader
         title={t("dashboardOverview.categoryRanking")}

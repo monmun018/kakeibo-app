@@ -135,7 +135,7 @@ export function AddBankAccountDialog({ open, onClose, onCreated }: AddBankAccoun
   };
 
   return (
-    <DialogShell open={open} onClose={submitting ? () => {} : onClose} panelClassName="max-w-lg p-6">
+    <DialogShell open={open} dismissible={!submitting} onClose={onClose} panelClassName="max-w-lg p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
           <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">

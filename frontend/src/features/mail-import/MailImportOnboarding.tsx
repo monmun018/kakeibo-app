@@ -301,6 +301,7 @@ export function MailImportOnboarding({
         {/* Rotate Confirmation Dialog */}
         <DialogShell
           open={showRotateConfirm}
+          dismissible={!busy}
           onClose={() => {
             setShowRotateConfirm(false);
             setRotateError("");

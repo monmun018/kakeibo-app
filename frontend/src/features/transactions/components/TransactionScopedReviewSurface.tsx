@@ -43,6 +43,7 @@ export type TransactionScopedReviewSurfaceProps = {
   onEdit?: (transaction: Transaction) => void;
   /** Transaction currently being edited inside this review surface. */
   editingTransaction?: Transaction | null;
+  editingSaving?: boolean;
   /** Form content rendered in place of detail content while editing. */
   editContent?: React.ReactNode;
   /** Callback triggered when the user explicitly requests deleting a transaction. */
@@ -98,6 +99,7 @@ export function TransactionScopedReviewSurface({
   backLabel,
   onEdit,
   editingTransaction,
+  editingSaving = false,
   editContent,
   onDelete,
   accountName,
@@ -176,6 +178,7 @@ export function TransactionScopedReviewSurface({
 
   const activeTransaction = isControlled ? selectedTransaction : internalSelectedTxn;
   const isEditing = Boolean(editingTransaction && editContent);
+  const saving = isEditing && editingSaving;
 
   // Step 2: Handle transaction selection and back navigation
   const handleSelect = (txn: Transaction) => {
@@ -226,7 +229,7 @@ export function TransactionScopedReviewSurface({
     : `${transactions.length} ${t("transactions.list.countSuffix") || "giao dịch"}`;
 
   return (
-    <DialogShell open={isOpen} onClose={onClose} layout="drawer">
+    <DialogShell open={isOpen} onClose={onClose} dismissible={!saving} layout="drawer">
       {/* Sticky Header with Close Button */}
       <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3.5 sm:px-6">
         <div className="min-w-0 flex-1">
@@ -244,6 +247,7 @@ export function TransactionScopedReviewSurface({
 
         <button
           type="button"
+          disabled={saving}
           onClick={onClose}
           className="ml-3 inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           aria-label={t("common.close") || "Close"}

@@ -394,7 +394,12 @@ export function AccountsScreen() {
         </div>
       ) : null}
 
-      <DialogShell open={showModal} onClose={closeModal} panelClassName="max-w-lg p-6">
+      <DialogShell
+        open={showModal}
+        dismissible={!submitting}
+        onClose={closeModal}
+        panelClassName="max-w-lg p-6"
+      >
         <Dialog.Title className="text-[18px] font-extrabold tracking-[var(--tracking-medium)] text-[var(--color-text-strong)]">
           {editing ? t("accountsPage.modal.editTitle") : t("accountsPage.modal.newTitle")}
         </Dialog.Title>
@@ -542,7 +547,7 @@ export function AccountsScreen() {
           )}
 
           <div className="flex justify-end gap-3">
-            <Button type="button" variant="secondary" onClick={closeModal}>
+            <Button type="button" variant="secondary" onClick={closeModal} disabled={submitting}>
               {t("common.cancel")}
             </Button>
             <Button

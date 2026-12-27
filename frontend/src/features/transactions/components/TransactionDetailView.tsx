@@ -187,7 +187,7 @@ export function TransactionDetailView({
       {/* Main Detail Content Area */}
       <div className="flex-1 overflow-y-auto py-6 space-y-6">
         {/* Amount and Title Hero */}
-        <Surface padding="none" variant="muted" className="/30 p-5 text-center">
+        <Surface padding="none" variant="muted" className="p-5 text-center">
           <div
             className={cn(
               "mx-auto inline-flex h-12 w-12 items-center justify-center rounded-[14px] mb-3",
