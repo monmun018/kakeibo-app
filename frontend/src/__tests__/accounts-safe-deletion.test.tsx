@@ -71,41 +71,93 @@ describe("Account Safe Deletion & Transfer Preservation", () => {
   });
 
   describe("AccountDeletionModal Wizard", () => {
+    it("stops polling the backup job when the deletion dialog unmounts", async () => {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const data = String(input).endsWith("/deletion-preview") ? samplePreview : { jobId: "test-job" };
+        return Response.json(data);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const { unmount } = renderWithProviders(
+        <AccountDeletionModal
+          account={sampleAccount}
+          onClose={vi.fn()}
+          onArchive={vi.fn()}
+          onDeleted={vi.fn()}
+        />,
+      );
+      const download = await screen.findByRole("button", { name: /Tải bản sao lưu/i });
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      try {
+        fireEvent.click(download);
+        await waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(0));
+        await vi.advanceTimersByTimeAsync(1500);
+        expect(fetchMock).toHaveBeenCalledWith("/api/bff/export/jobs/test-job", expect.anything());
+        unmount();
+        const requests = fetchMock.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(fetchMock).toHaveBeenCalledTimes(requests);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("cannot acknowledge a backup that has never been downloaded", async () => {
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(samplePreview))));
-      renderWithProviders(<AccountDeletionModal account={sampleAccount} onClose={vi.fn()}
-        onArchive={vi.fn()} onDeleted={vi.fn()} />);
+      renderWithProviders(
+        <AccountDeletionModal
+          account={sampleAccount}
+          onClose={vi.fn()}
+          onArchive={vi.fn()}
+          onDeleted={vi.fn()}
+        />,
+      );
       await screen.findByText("Sổ Tiết Kiệm");
       const checkboxes = screen.getAllByRole("checkbox");
       expect(checkboxes[0]).toBeDisabled();
-      fireEvent.change(screen.getByPlaceholderText(/Nhập chính xác tên ví/i),
-        { target: { value: sampleAccount.name } });
+      fireEvent.change(screen.getByPlaceholderText(/Nhập chính xác tên ví/i), {
+        target: { value: sampleAccount.name },
+      });
       expect(screen.getByRole("button", { name: /Xoá ví vĩnh viễn/i })).toBeDisabled();
     });
 
     it("recovers a committed deletion when the response is lost", async () => {
       let submitted: any;
       const onDeleted = vi.fn();
-      vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url.endsWith("/deletion-preview")) return new Response(JSON.stringify(samplePreview));
-        if (url.endsWith("/delete")) {
-          submitted = JSON.parse(String(init?.body));
-          throw new TypeError("Network response lost");
-        }
-        if (url.includes("/deletion-operations/")) {
-          expect(url).toContain(submitted.operationId);
-          return new Response(JSON.stringify({operationId: submitted.operationId,
-            accountId: sampleAccount.id, completedAt: new Date().toISOString()}));
-        }
-        return new Response("{}", {status: 404});
-      }));
-      renderWithProviders(<AccountDeletionModal account={sampleAccount} onClose={vi.fn()}
-        onArchive={vi.fn()} onDeleted={onDeleted} />);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url.endsWith("/deletion-preview")) return new Response(JSON.stringify(samplePreview));
+          if (url.endsWith("/delete")) {
+            submitted = JSON.parse(String(init?.body));
+            throw new TypeError("Network response lost");
+          }
+          if (url.includes("/deletion-operations/")) {
+            expect(url).toContain(submitted.operationId);
+            return new Response(
+              JSON.stringify({
+                operationId: submitted.operationId,
+                accountId: sampleAccount.id,
+                completedAt: new Date().toISOString(),
+              }),
+            );
+          }
+          return new Response("{}", { status: 404 });
+        }),
+      );
+      renderWithProviders(
+        <AccountDeletionModal
+          account={sampleAccount}
+          onClose={vi.fn()}
+          onArchive={vi.fn()}
+          onDeleted={onDeleted}
+        />,
+      );
       await screen.findByText("Sổ Tiết Kiệm");
       fireEvent.click(screen.getByLabelText(/Tiếp tục mà không sao lưu/i));
-      fireEvent.change(screen.getByPlaceholderText(/Nhập chính xác tên ví/i),
-        { target: { value: sampleAccount.name } });
+      fireEvent.change(screen.getByPlaceholderText(/Nhập chính xác tên ví/i), {
+        target: { value: sampleAccount.name },
+      });
       fireEvent.click(screen.getByRole("button", { name: /Xoá ví vĩnh viễn/i }));
       await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(sampleAccount));
     });

@@ -1,10 +1,11 @@
 "use client";
 
-import { Dialog, Transition } from "@headlessui/react";
+import { DialogShell } from "../../components/ui/dialog-shell";
+import { Dialog } from "@headlessui/react";
 import { X } from "lucide-react";
-import { Fragment, useState } from "react";
-import { Button } from "../../components/button";
-import { SelectField } from "../../components/ui/field";
+import { useState } from "react";
+import { Button } from "../../components/ui/button";
+import { SelectField, TextField } from "../../components/ui/field";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { MailCandidateDiscardDialog } from "./MailCandidateDiscardDialog";
@@ -45,7 +46,10 @@ export function MailCandidateReviewDialog({
   const notification = useNotification();
   const [formState, setFormState] = useState<MailCandidate>(candidate);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"save" | "confirm" | "defer" | "discard" | "reopen" | null>(null);
+  const busy = pending !== null;
+  // The queue handles late draft saves after navigation. Status changes must finish before dismissal.
+  const dismissible = !busy || pending === "save";
   const [discardPending, setDiscardPending] = useState(false);
 
   const [prevSync, setPrevSync] = useState({ candidate, open });
@@ -77,7 +81,7 @@ export function MailCandidateReviewDialog({
 
   const save = async () => {
     if (!valid()) return;
-    setBusy(true);
+    setPending("save");
     setError("");
     try {
       const action = await patchCandidate(formState.id, {
@@ -100,13 +104,13 @@ export function MailCandidateReviewDialog({
     } catch (reason) {
       setError(mailImportErrorMessage(reason, t, "mailImport.errors.candidate"));
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
 
   const act = async (action: "confirm" | "defer" | "discard" | "reopen") => {
     if (action === "confirm" && !valid()) return;
-    setBusy(true);
+    setPending(action);
     setError("");
     try {
       const result =
@@ -127,7 +131,7 @@ export function MailCandidateReviewDialog({
     } catch (reason) {
       setError(mailImportErrorMessage(reason, t, "mailImport.errors.candidate"));
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
 
@@ -135,175 +139,168 @@ export function MailCandidateReviewDialog({
 
   return (
     <>
-      <Transition show={open} as={Fragment}>
-        <Dialog onClose={onClose} className="relative z-50">
-          <Transition.Child
-            as={Fragment}
-            enter="transition-opacity ease-out duration-200"
-            enterFrom="opacity-0"
-            enterTo="opacity-100"
-            leave="transition-opacity ease-in duration-150"
-            leaveFrom="opacity-100"
-            leaveTo="opacity-0"
+      <DialogShell
+        open={open}
+        onClose={onClose}
+        dismissible={dismissible}
+        panelClassName="max-w-lg max-h-[min(90dvh,640px)] flex flex-col overflow-hidden"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-6 py-4 shrink-0">
+          <Dialog.Title className="headline-sm text-[var(--color-text-strong)] text-[16px]">
+            {t("mailImport.detail.title")}
+          </Dialog.Title>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={!dismissible}
+            className="rounded-[8px] p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition-colors"
+            aria-label={t("common.close")}
           >
-            <div
-              className="fixed inset-0 bg-[color-mix(in_oklab,var(--color-neutral-900)_40%,transparent)]"
-              aria-hidden="true"
-            />
-          </Transition.Child>
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
 
-          <div className="fixed inset-0 overflow-y-auto">
-            <div className="flex min-h-full items-center justify-center p-4">
-              <Transition.Child
-                as={Fragment}
-                enter="transition ease-out duration-200 transform"
-                enterFrom="opacity-0 scale-95"
-                enterTo="opacity-100 scale-100"
-                leave="transition ease-in duration-150 transform"
-                leaveFrom="opacity-100 scale-100"
-                leaveTo="opacity-0 scale-95"
-              >
-                <Dialog.Panel className="w-full max-w-lg max-h-[min(90dvh,640px)] flex flex-col rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-xl overflow-hidden">
-                  {/* Header */}
-                  <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-6 py-4 shrink-0">
-                    <Dialog.Title className="headline-sm text-[var(--color-text-strong)] text-[16px]">
-                      {t("mailImport.detail.title")}
-                    </Dialog.Title>
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="rounded-[8px] p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition-colors"
-                      aria-label={t("common.close")}
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
+        {/* Body Form */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {error ? (
+            <p
+              role="alert"
+              className="body-sm text-[var(--color-error-800)] bg-[var(--color-error-50)] p-3 rounded-[10px] border border-[var(--color-error-200)]"
+            >
+              {error}
+            </p>
+          ) : null}
 
-                  {/* Body Form */}
-                  <div className="flex-1 overflow-y-auto p-6 space-y-4">
-                    {error ? (
-                      <p
-                        role="alert"
-                        className="body-sm text-[var(--color-error-800)] bg-[var(--color-error-50)] p-3 rounded-[10px] border border-[var(--color-error-200)]"
-                      >
-                        {error}
-                      </p>
-                    ) : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="body-sm text-[var(--color-text-muted)]">
+              {t("mailImport.detail.amount")}
+              <TextField
+                aria-label={t("mailImport.detail.amount")}
+                type="number"
+                min="0.01"
+                value={formState.amount}
+                onChange={(event) => update("amount", Number(event.target.value))}
+                className="mt-1.5 h-11 py-2"
+              />
+            </label>
 
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <label className="body-sm text-[var(--color-text-muted)]">
-                        {t("mailImport.detail.amount")}
-                        <input
-                          aria-label={t("mailImport.detail.amount")}
-                          type="number"
-                          min="0.01"
-                          value={formState.amount}
-                          onChange={(event) => update("amount", Number(event.target.value))}
-                          className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
-                        />
-                      </label>
-
-                      <label className="body-sm text-[var(--color-text-muted)]">
-                        {t("mailImport.detail.date")}
-                        <input
-                          aria-label={t("mailImport.detail.date")}
-                          type="date"
-                          value={formState.transactionDate}
-                          onChange={(event) => update("transactionDate", event.target.value)}
-                          className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
-                        />
-                      </label>
-                    </div>
-
-                    <label className="body-sm block text-[var(--color-text-muted)]">
-                      {t("mailImport.detail.merchant")}
-                      <input
-                        aria-label={t("mailImport.detail.merchant")}
-                        value={formState.merchant}
-                        onChange={(event) => update("merchant", event.target.value)}
-                        className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
-                      />
-                    </label>
-
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <SelectField
-                        size="md"
-                        label={t("mailImport.detail.account")}
-                        labelClassName="body-sm font-medium text-[var(--color-text-muted)] normal-case tracking-normal"
-                        aria-label={t("mailImport.detail.account")}
-                        value={formState.accountId || ""}
-                        onChange={(event) => update("accountId", event.target.value)}
-                      >
-                        <option value="">{t("mailImport.detail.chooseAccount")}</option>
-                        {jpyAccounts.map((account) => (
-                          <option key={account.id} value={account.id}>
-                            {account.name}
-                          </option>
-                        ))}
-                      </SelectField>
-
-                      <SelectField
-                        size="md"
-                        label={t("mailImport.detail.category")}
-                        labelClassName="body-sm font-medium text-[var(--color-text-muted)] normal-case tracking-normal"
-                        aria-label={t("mailImport.detail.category")}
-                        value={formState.categoryId || ""}
-                        onChange={(event) => update("categoryId", event.target.value || null)}
-                      >
-                        <option value="">{t("common.none")}</option>
-                        {categories.map((category) => (
-                          <option key={category.id} value={category.id}>
-                            {category.name}
-                          </option>
-                        ))}
-                      </SelectField>
-                    </div>
-
-                    <label className="body-sm block text-[var(--color-text-muted)]">
-                      {t("mailImport.detail.note")}
-                      <input
-                        aria-label={t("mailImport.detail.note")}
-                        value={formState.note || ""}
-                        onChange={(event) => update("note", event.target.value || null)}
-                        className="mt-1.5 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary-500)]"
-                      />
-                    </label>
-                  </div>
-
-                  {/* Footer Actions */}
-                  <div className="border-t border-[var(--color-border-subtle)] px-6 py-3.5 bg-[var(--color-surface-muted)] flex flex-wrap items-center justify-between gap-2 shrink-0">
-                    <Button variant="secondary" onClick={onClose} disabled={busy}>
-                      {t("common.cancel")}
-                    </Button>
-                    <div className="flex flex-wrap gap-2">
-                      <Button variant="secondary" loading={busy} onClick={() => void save()}>
-                        {t("common.saveChanges")}
-                      </Button>
-                      {formState.status === "PENDING_REVIEW" || formState.status === "DEFERRED" ? (
-                        <>
-                          <Button loading={busy} onClick={() => void act("confirm")}>
-                            {t("mailImport.detail.confirm")}
-                          </Button>
-                          <Button variant="secondary" loading={busy} onClick={() => void act("defer")}>
-                            {t("mailImport.detail.defer")}
-                          </Button>
-                          <Button variant="secondary" loading={busy} onClick={() => setDiscardPending(true)}>
-                            {t("mailImport.detail.discard")}
-                          </Button>
-                        </>
-                      ) : formState.status === "DISCARDED" ? (
-                        <Button variant="secondary" loading={busy} onClick={() => void act("reopen")}>
-                          {t("mailImport.detail.reopen")}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                </Dialog.Panel>
-              </Transition.Child>
-            </div>
+            <label className="body-sm text-[var(--color-text-muted)]">
+              {t("mailImport.detail.date")}
+              <TextField
+                aria-label={t("mailImport.detail.date")}
+                type="date"
+                value={formState.transactionDate}
+                onChange={(event) => update("transactionDate", event.target.value)}
+                className="mt-1.5 h-11 py-2"
+              />
+            </label>
           </div>
-        </Dialog>
-      </Transition>
+
+          <label className="body-sm block text-[var(--color-text-muted)]">
+            {t("mailImport.detail.merchant")}
+            <TextField
+              aria-label={t("mailImport.detail.merchant")}
+              value={formState.merchant}
+              onChange={(event) => update("merchant", event.target.value)}
+              className="mt-1.5 h-11 py-2"
+            />
+          </label>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SelectField
+              size="md"
+              label={t("mailImport.detail.account")}
+              labelClassName="body-sm font-medium text-[var(--color-text-muted)] normal-case tracking-normal"
+              aria-label={t("mailImport.detail.account")}
+              value={formState.accountId || ""}
+              onChange={(event) => update("accountId", event.target.value)}
+            >
+              <option value="">{t("mailImport.detail.chooseAccount")}</option>
+              {jpyAccounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                </option>
+              ))}
+            </SelectField>
+
+            <SelectField
+              size="md"
+              label={t("mailImport.detail.category")}
+              labelClassName="body-sm font-medium text-[var(--color-text-muted)] normal-case tracking-normal"
+              aria-label={t("mailImport.detail.category")}
+              value={formState.categoryId || ""}
+              onChange={(event) => update("categoryId", event.target.value || null)}
+            >
+              <option value="">{t("common.none")}</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+
+          <label className="body-sm block text-[var(--color-text-muted)]">
+            {t("mailImport.detail.note")}
+            <TextField
+              aria-label={t("mailImport.detail.note")}
+              value={formState.note || ""}
+              onChange={(event) => update("note", event.target.value || null)}
+              className="mt-1.5 h-11 py-2"
+            />
+          </label>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="border-t border-[var(--color-border-subtle)] px-6 py-3.5 bg-[var(--color-surface-muted)] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            {t("common.cancel")}
+          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              disabled={busy}
+              loading={pending === "save"}
+              onClick={() => void save()}
+            >
+              {t("common.saveChanges")}
+            </Button>
+            {formState.status === "PENDING_REVIEW" || formState.status === "DEFERRED" ? (
+              <>
+                <Button disabled={busy} loading={pending === "confirm"} onClick={() => void act("confirm")}>
+                  {t("mailImport.detail.confirm")}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  loading={pending === "defer"}
+                  onClick={() => void act("defer")}
+                >
+                  {t("mailImport.detail.defer")}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  loading={pending === "discard"}
+                  onClick={() => setDiscardPending(true)}
+                >
+                  {t("mailImport.detail.discard")}
+                </Button>
+              </>
+            ) : formState.status === "DISCARDED" ? (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                loading={pending === "reopen"}
+                onClick={() => void act("reopen")}
+              >
+                {t("mailImport.detail.reopen")}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </DialogShell>
 
       {discardPending ? (
         <MailCandidateDiscardDialog

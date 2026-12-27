@@ -1,5 +1,7 @@
 "use client";
 
+import { Badge } from "../../../components/ui/badge";
+import { TextField } from "../../../components/ui/field";
 import React from "react";
 import { AlertTriangle } from "lucide-react";
 import { Surface } from "../../../components/ui/surface";
@@ -93,13 +95,9 @@ export function MufgPreviewGrid({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleSelectAll}
-            className="min-h-11 rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-sm font-semibold hover:bg-[var(--color-surface-muted)]"
-          >
+          <Button variant="secondary" size="lg" type="button" onClick={onToggleSelectAll}>
             {selectedRowIds.size === preview.items.length ? "すべて解除" : "全選択"}
-          </button>
+          </Button>
           <Button
             variant="primary"
             onClick={onCommit}
@@ -156,12 +154,13 @@ export function MufgPreviewGrid({
                       </td>
                       <td className="p-3 font-medium whitespace-nowrap">
                         {previewEditingEnabled ? (
-                          <input
+                          <TextField
+                            size="sm"
                             type="date"
                             aria-label={`取引日 ${item.rowId}`}
                             value={edit.txnDate ?? item.bankFields.txnDate}
                             onChange={(e) => onUpdateRowEdit(item.rowId, { txnDate: e.target.value })}
-                            className="w-32 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1 text-xs font-mono text-[var(--color-text-strong)]"
+                            className="w-32 font-mono"
                           />
                         ) : (
                           item.bankFields.txnDate
@@ -172,7 +171,8 @@ export function MufgPreviewGrid({
                           {item.bankFields.summary}
                         </div>
                         {previewEditingEnabled ? (
-                          <input
+                          <TextField
+                            size="sm"
                             type="text"
                             placeholder="取引相手先 (任意)"
                             aria-label={`取引先 ${item.rowId}`}
@@ -180,7 +180,7 @@ export function MufgPreviewGrid({
                             onChange={(e) =>
                               onUpdateRowEdit(item.rowId, { counterpartyName: e.target.value })
                             }
-                            className="mt-1 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-0.5 text-xs text-[var(--color-text-strong)]"
+                            className="mt-1"
                           />
                         ) : null}
                         {item.bankFields.details ? (
@@ -201,7 +201,8 @@ export function MufgPreviewGrid({
                             >
                               {item.bankFields.direction.includes("入金") ? "+" : "-"}
                             </span>
-                            <input
+                            <TextField
+                              size="sm"
                               type="number"
                               min="1"
                               step="1"
@@ -212,7 +213,7 @@ export function MufgPreviewGrid({
                                   amount: e.target.value === "" ? 0 : Number(e.target.value),
                                 })
                               }
-                              className="w-24 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1 text-right text-xs font-bold text-[var(--color-text-strong)]"
+                              className="w-24 text-right"
                             />
                           </div>
                         ) : (
@@ -280,13 +281,13 @@ export function MufgPreviewGrid({
                       </td>
                       <td className="p-3 text-center">
                         {isDup ? (
-                          <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          <Badge tone="warning" compact className="text-[10px]">
                             重複
-                          </span>
+                          </Badge>
                         ) : (
-                          <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                          <Badge tone="success" compact className="text-[10px]">
                             新規
-                          </span>
+                          </Badge>
                         )}
                       </td>
                     </tr>
@@ -332,13 +333,13 @@ export function MufgPreviewGrid({
                       </span>
                     </label>
                     {isDup ? (
-                      <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                      <Badge tone="warning" compact className="text-[10px]">
                         重複
-                      </span>
+                      </Badge>
                     ) : (
-                      <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                      <Badge tone="success" compact className="text-[10px]">
                         新規
-                      </span>
+                      </Badge>
                     )}
                   </div>
 
@@ -346,12 +347,12 @@ export function MufgPreviewGrid({
                     <div>
                       <div className="mb-1 font-semibold text-[var(--color-text-muted)]">日付</div>
                       {previewEditingEnabled ? (
-                        <input
+                        <TextField
                           type="date"
                           aria-label={`取引日 ${item.rowId}`}
                           value={edit.txnDate ?? item.bankFields.txnDate}
                           onChange={(e) => onUpdateRowEdit(item.rowId, { txnDate: e.target.value })}
-                          className="min-h-11 w-full rounded-lg text-base border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 font-mono text-[var(--color-text-strong)]"
+                          className="text-base font-mono h-11 py-2"
                         />
                       ) : (
                         <span className="font-medium text-[var(--color-text-strong)]">
@@ -362,7 +363,7 @@ export function MufgPreviewGrid({
                     <div className="text-right">
                       <div className="mb-1 font-semibold text-[var(--color-text-muted)]">金額</div>
                       {previewEditingEnabled ? (
-                        <input
+                        <TextField
                           type="number"
                           min="1"
                           step="1"
@@ -373,7 +374,7 @@ export function MufgPreviewGrid({
                               amount: e.target.value === "" ? 0 : Number(e.target.value),
                             })
                           }
-                          className="min-h-11 w-full rounded-lg text-base border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 text-right font-bold text-[var(--color-text-strong)]"
+                          className="text-base text-right h-11 py-2"
                         />
                       ) : (
                         <span
@@ -393,12 +394,12 @@ export function MufgPreviewGrid({
                   {previewEditingEnabled ? (
                     <label className="block text-xs">
                       <span className="mb-1 block font-semibold text-[var(--color-text-muted)]">取引先</span>
-                      <input
+                      <TextField
                         type="text"
                         aria-label={`取引先 ${item.rowId}`}
                         value={edit.counterpartyName ?? ""}
                         onChange={(e) => onUpdateRowEdit(item.rowId, { counterpartyName: e.target.value })}
-                        className="min-h-11 w-full rounded-lg text-base border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2 py-1.5 text-[var(--color-text-strong)]"
+                        className="text-base h-11 py-2"
                       />
                     </label>
                   ) : null}

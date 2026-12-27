@@ -2,10 +2,16 @@
 
 import { Dialog } from "@headlessui/react";
 import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Button } from "../../components/button";
+import { Button } from "../../components/ui/button";
 import { useI18n } from "../../components/i18n-provider";
 import { ApiRequestError, extractErrorMessage } from "../../lib/api-error";
-import { readActionChallenge, sendReauthCode, verifyReauth, type ActionChallenge, type EmailChallenge } from "./api";
+import {
+  readActionChallenge,
+  sendReauthCode,
+  verifyReauth,
+  type ActionChallenge,
+  type EmailChallenge,
+} from "./api";
 
 export class ReauthCancelledError extends Error {}
 
@@ -22,7 +28,11 @@ export function useActionReauth() {
       resolveChallenge.current = null;
     };
   }, []);
-  useSyncExternalStore(subscribe, () => null, () => null);
+  useSyncExternalStore(
+    subscribe,
+    () => null,
+    () => null,
+  );
 
   function finishChallenge(grantId?: string) {
     resolveChallenge.current?.(grantId);
@@ -55,11 +65,7 @@ export function useActionReauth() {
   }
 
   const reauthDialog = challenge ? (
-    <ReauthDialog
-      challenge={challenge}
-      onCancel={() => finishChallenge()}
-      onVerified={finishChallenge}
-    />
+    <ReauthDialog challenge={challenge} onCancel={() => finishChallenge()} onVerified={finishChallenge} />
   ) : null;
 
   return { run, reauthDialog };
@@ -84,12 +90,19 @@ function ReauthDialog({
   const passwordMethod = challenge.method === "PASSWORD";
   const scope = { action: challenge.action, target: challenge.target };
 
-  const subscribeToResendTime = useCallback((notify: () => void) => {
-    if (resendAt <= Date.now()) return () => {};
-    const timer = window.setTimeout(notify, resendAt - Date.now());
-    return () => window.clearTimeout(timer);
-  }, [resendAt]);
-  const resendBlocked = useSyncExternalStore(subscribeToResendTime, () => resendAt > Date.now(), () => false);
+  const subscribeToResendTime = useCallback(
+    (notify: () => void) => {
+      if (resendAt <= Date.now()) return () => {};
+      const timer = window.setTimeout(notify, resendAt - Date.now());
+      return () => window.clearTimeout(timer);
+    },
+    [resendAt],
+  );
+  const resendBlocked = useSyncExternalStore(
+    subscribeToResendTime,
+    () => resendAt > Date.now(),
+    () => false,
+  );
 
   async function sendCode() {
     if (lock.current || resendBlocked) return;
@@ -116,11 +129,17 @@ function ReauthDialog({
     setBusy(true);
     setErrorMessage("");
     try {
-      const grantId = await verifyReauth(t, scope, passwordMethod ? { currentPassword: credential } : { code: credential });
+      const grantId = await verifyReauth(
+        t,
+        scope,
+        passwordMethod ? { currentPassword: credential } : { code: credential },
+      );
       onVerified(grantId);
     } catch (error) {
-      if (error instanceof ApiRequestError &&
-          (error.code === "REAUTH_CHALLENGE_EXPIRED" || error.code === "REAUTH_CHALLENGE_EXHAUSTED")) {
+      if (
+        error instanceof ApiRequestError &&
+        (error.code === "REAUTH_CHALLENGE_EXPIRED" || error.code === "REAUTH_CHALLENGE_EXHAUSTED")
+      ) {
         setEmail(null);
         setCredential("");
       }
@@ -134,11 +153,19 @@ function ReauthDialog({
   const actionKey = `reauth.actions.${challenge.action}`;
   const actionDescription = t(actionKey);
   return (
-    <Dialog open onClose={() => { if (!lock.current) onCancel(); }} className="relative z-[60]">
+    <Dialog
+      open
+      onClose={() => {
+        if (!lock.current) onCancel();
+      }}
+      className="relative z-[60]"
+    >
       <div className="fixed inset-0 bg-black/40" aria-hidden="true" />
       <div className="fixed inset-0 flex items-end justify-center overflow-y-auto p-4 sm:items-center">
         <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] p-5 shadow-[var(--shadow-raised)]">
-          <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">{t("reauth.title")}</Dialog.Title>
+          <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">
+            {t("reauth.title")}
+          </Dialog.Title>
           <Dialog.Description className="body-md mt-2 text-[var(--color-text-muted)]">
             {actionDescription === actionKey ? t("reauth.description") : actionDescription}
           </Dialog.Description>
@@ -148,7 +175,13 @@ function ReauthDialog({
                 <p className="body-sm text-[var(--color-text-muted)]" aria-live="polite">
                   {email ? t("reauth.codeSent", { email: email.emailHint }) : t("reauth.emailDescription")}
                 </p>
-                <Button type="button" variant="secondary" size="sm" disabled={busy || resendBlocked} onClick={sendCode}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy || resendBlocked}
+                  onClick={sendCode}
+                >
                   {email ? t("reauth.resendCode") : t("reauth.sendCode")}
                 </Button>
               </div>
@@ -170,11 +203,21 @@ function ReauthDialog({
                 />
               </label>
             )}
-            {errorMessage && <p role="alert" className="body-sm text-[var(--color-error-800)]">{errorMessage}</p>}
+            {errorMessage && (
+              <p role="alert" className="body-sm text-[var(--color-error-800)]">
+                {errorMessage}
+              </p>
+            )}
             <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>{t("common.cancel")}</Button>
+              <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+                {t("common.cancel")}
+              </Button>
               {(passwordMethod || email) && (
-                <Button type="submit" loading={busy} disabled={passwordMethod ? !credential : !/^\d{6}$/.test(credential)}>
+                <Button
+                  type="submit"
+                  loading={busy}
+                  disabled={passwordMethod ? !credential : !/^\d{6}$/.test(credential)}
+                >
                   {t("reauth.verify")}
                 </Button>
               )}

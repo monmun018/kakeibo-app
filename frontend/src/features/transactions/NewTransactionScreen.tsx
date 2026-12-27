@@ -1,10 +1,11 @@
 "use client";
 
+import { Badge } from "../../components/ui/badge";
 import { extractErrorMessage } from "../../lib/api-error";
 
 import { Dispatch, FormEvent, SetStateAction, useCallback, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
-import { Button } from "../../components/button";
+import { Button } from "../../components/ui/button";
 import { ProtectedShell } from "../../components/protected-shell";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -387,25 +388,25 @@ export function NewTransactionScreen() {
   const rapidStateBadge = (item: RapidCaptureItem) => {
     if (item.saveState === "processing") {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-info-50)] px-2 py-1 text-[11px] font-semibold text-[var(--color-info-700)]">
+        <Badge tone="info" compact>
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
           {t("transactions.rapid.state.processing")}
-        </span>
+        </Badge>
       );
     }
     if (item.saveState === "saved") {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-success-50)] px-2 py-1 text-[11px] font-semibold text-[var(--color-success-700)]">
+        <Badge tone="success" compact>
           <CheckCircle2 className="h-3.5 w-3.5" />
           {t("transactions.rapid.state.saved")}
-        </span>
+        </Badge>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-error-50)] px-2 py-1 text-[11px] font-semibold text-[var(--color-error-700)]">
+      <Badge tone="error" compact>
         <AlertTriangle className="h-3.5 w-3.5" />
         {t("transactions.rapid.state.error")}
-      </span>
+      </Badge>
     );
   };
 
@@ -496,13 +497,15 @@ export function NewTransactionScreen() {
                 >
                   {t("transactions.rapid.saveNext")}
                 </Button>
-                <button
+                <Button
+                  variant="secondary"
+                  size="lg"
                   type="button"
                   onClick={clearRapidDraft}
-                  className="inline-flex h-12 items-center justify-center rounded-xl border border-[var(--color-border-default)] px-5 text-sm font-semibold text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+                  className="h-12"
                 >
                   {t("transactions.rapid.clearDraft")}
-                </button>
+                </Button>
               </div>
             </section>
           </form>
@@ -517,9 +520,9 @@ export function NewTransactionScreen() {
                   {t("transactions.rapid.recentTitle")}
                 </span>
               </div>
-              <span className="rounded-full border border-[var(--color-primary-100)] bg-[var(--color-primary-50)] px-2 py-0.5 text-[11px] font-bold text-[var(--color-primary-900)]">
+              <Badge tone="primary" compact>
                 {recentCaptures.length}
-              </span>
+              </Badge>
             </div>
             <p className="mt-2 text-xs leading-5 text-[var(--color-text-muted)]">
               {t("transactions.rapid.reviewHint")}
@@ -622,9 +625,9 @@ export function NewTransactionScreen() {
                   {t("transactions.rapid.sessionDescription")}
                 </p>
               </div>
-              <span className="rounded-full bg-[var(--color-bg-subtle)] px-2 py-1 text-[11px] font-bold text-[var(--color-text-muted)]">
+              <Badge tone="neutral" compact>
                 {savedCount}/{recentCaptures.length}
-              </span>
+              </Badge>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3">
               <div>

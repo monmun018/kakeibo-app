@@ -2,7 +2,7 @@
 
 import { Pencil, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
-import { Button } from "../../../components/button";
+import { Button } from "../../../components/ui/button";
 import { useI18n } from "../../../components/i18n-provider";
 import { useNotification } from "../../../components/notification-provider";
 import { EmptyState } from "../../../components/ui/empty-state";

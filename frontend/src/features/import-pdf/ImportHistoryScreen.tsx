@@ -5,7 +5,7 @@ import { FileStack, ShieldAlert, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { IntakeSourceTabs } from "../../components/intake-source-tabs";
-import { Button } from "../../components/button";
+import { Button } from "../../components/ui/button";
 import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { Badge } from "../../components/ui/badge";

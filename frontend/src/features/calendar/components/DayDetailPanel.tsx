@@ -1,8 +1,9 @@
 "use client";
 
+import { Surface } from "../../../components/ui/surface";
 import { ArrowLeftRight, Plus, Trash2 } from "lucide-react";
 import { useMemo } from "react";
-import { Button } from "../../../components/button";
+import { Button } from "../../../components/ui/button";
 import { formatMoney, formatNumberAmount } from "../../../lib/money-format";
 import { getTransactionTypeIcon } from "../../../lib/transaction-type-icon";
 import { EmptyState, LoadingState } from "../../../components/ui/empty-state";
@@ -133,11 +134,10 @@ export function DayDetailPanel({
     fallbackSummary.length === 1 && (fallbackSummary[0].income > 0 || fallbackSummary[0].expense > 0);
 
   return (
-    <aside
-      className={cn(
-        "flex min-h-0 max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]",
-        className,
-      )}
+    <Surface
+      as="aside"
+      padding="none"
+      className={cn("flex min-h-0 max-h-[calc(100dvh-2rem)] flex-col overflow-hidden", className)}
     >
       <header className="sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3 md:px-6">
         <div className="flex items-baseline gap-3">
@@ -195,11 +195,7 @@ export function DayDetailPanel({
       {loading ? (
         <LoadingState variant="compact" label={labels.loading} />
       ) : items.length === 0 ? (
-        <EmptyState
-          variant="compact"
-          title={labels.noTransactions}
-          description={labels.hint}
-        />
+        <EmptyState variant="compact" title={labels.noTransactions} description={labels.hint} />
       ) : (
         <div data-ui="day-detail-feed" className="min-h-0 flex-1 overflow-y-auto">
           {orderedItems.map((item, itemIdx) => {
@@ -267,6 +263,6 @@ export function DayDetailPanel({
           {labels.addLabel}
         </Button>
       </div>
-    </aside>
+    </Surface>
   );
 }

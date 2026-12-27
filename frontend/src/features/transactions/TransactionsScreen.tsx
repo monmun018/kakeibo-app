@@ -639,6 +639,7 @@ export function TransactionsScreen() {
         selectedTransaction={reviewTxn}
         transactions={transactions}
         onSelectTransaction={(txn) => setReviewTxn(txn)}
+        editingSaving={updateMutation.isPending}
         editingTransaction={editing}
         editContent={
           editing ? (

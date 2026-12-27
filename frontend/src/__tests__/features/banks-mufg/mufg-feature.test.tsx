@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: any) => (
@@ -10,12 +10,16 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-vi.mock("../../../components/i18n-provider", () => ({
-  useI18n: () => ({
-    t: (k: string) => k,
-    lang: "ja",
-  }),
-}));
+vi.mock("../../../components/i18n-provider", async (importOriginal) => {
+  const { translate } = await importOriginal<typeof import("../../../components/i18n-provider")>();
+  const t = (key: string) => (key.startsWith("mufgRules.") ? translate("ja", key) : key);
+  return {
+    useI18n: () => ({
+      t,
+      lang: "ja",
+    }),
+  };
+});
 
 const { bffRequest } = vi.hoisted(() => ({ bffRequest: vi.fn() }));
 vi.mock("../../../lib/bff-request", () => ({ bffRequest }));
@@ -530,6 +534,26 @@ describe("MUFG Bank Import Feature", () => {
   });
 
   describe("MufgRulesScreen", () => {
+    it("keeps the draft and shows a failed save inside the rule dialog", async () => {
+      bffRequest
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: "cat", name: "食費", type: "expense" }])
+        .mockResolvedValueOnce([])
+        .mockRejectedValueOnce(new Error("Save failed"));
+      render(<MufgRulesScreen />);
+      const open = screen.getByRole("button", { name: "ルールを追加" });
+      await waitFor(() => expect(open).toBeEnabled());
+      fireEvent.click(open);
+      const dialog = within(screen.getByRole("dialog"));
+      const name = dialog.getByLabelText("ルール名");
+      fireEvent.change(name, { target: { value: "Lunch" } });
+      fireEvent.change(dialog.getByLabelText("マッチ文字列"), { target: { value: "Cafe" } });
+      await dialog.findByRole("option", { name: /食費/ });
+      fireEvent.click(dialog.getByText("作成する"));
+      expect(await dialog.findByRole("alert")).toHaveTextContent("Save failed");
+      expect(name).toHaveValue("Lunch");
+    });
+
     it("lists rules and handles rule creation with required category and transfer target selectors", async () => {
       bffRequest
         .mockResolvedValueOnce([
@@ -575,6 +599,10 @@ describe("MUFG Bank Import Feature", () => {
       });
 
       const addBtn = screen.getByText("ルールを追加");
+      fireEvent.click(addBtn);
+      const dialog = screen.getByRole("dialog", { name: "新規インポートルール" });
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       fireEvent.click(addBtn);
 
       const nameInput = screen.getByPlaceholderText("例: Suicaチャージ");

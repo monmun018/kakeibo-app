@@ -1,5 +1,7 @@
 "use client";
 
+import { TextField } from "../../components/ui/field";
+import { Button } from "../../components/ui/button";
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNotification } from "../../components/notification-provider";
@@ -13,12 +15,7 @@ import {
   commitRestore,
   listRestoreHistory,
 } from "./api";
-import type {
-  BackupJobDto,
-  RestoreCommitResponse,
-  RestorePreviewResponse,
-  RestoreStrategy,
-} from "./model";
+import type { BackupJobDto, RestoreCommitResponse, RestorePreviewResponse, RestoreStrategy } from "./model";
 
 export function BackupScreen() {
   const notification = useNotification();
@@ -41,9 +38,7 @@ export function BackupScreen() {
   const [restoreError, setRestoreError] = useState<string | null>(null);
 
   const isBackupRunning = Boolean(
-    currentBackupJob &&
-      currentBackupJob.status !== "COMPLETED" &&
-      currentBackupJob.status !== "FAILED",
+    currentBackupJob && currentBackupJob.status !== "COMPLETED" && currentBackupJob.status !== "FAILED",
   );
 
   useQuery(
@@ -165,7 +160,9 @@ export function BackupScreen() {
     setRestoreError(null);
 
     try {
-      const result = await run((grantId) => commitRestore(restorePreview.sessionId, selectedStrategy, grantId));
+      const result = await run((grantId) =>
+        commitRestore(restorePreview.sessionId, selectedStrategy, grantId),
+      );
       setCommitResult(result);
       notification.success(
         `Đã phục hồi ${result.transactionsRestored} giao dịch, ${result.accountsRestored} tài khoản.`,
@@ -233,14 +230,13 @@ export function BackupScreen() {
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-6">
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">
-                Bản sao lưu toàn bộ (Full Backup ZIP)
-              </h2>
+              <h2 className="text-lg font-semibold text-gray-900">Bản sao lưu toàn bộ (Full Backup ZIP)</h2>
               <p className="text-sm text-gray-500 mt-1">
                 Gói sao lưu chứa toàn bộ dữ liệu tài chính cốt lõi:
               </p>
             </div>
-            <button
+            <Button
+              variant="primary"
               type="button"
               onClick={handleStartBackup}
               disabled={
@@ -248,10 +244,9 @@ export function BackupScreen() {
                 currentBackupJob?.status === "PROCESSING" ||
                 currentBackupJob?.status === "QUEUED"
               }
-              className="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-sm disabled:opacity-50 transition-colors"
             >
               {isStartingBackup ? "Đang khởi tạo..." : "Tạo bản sao lưu mới"}
-            </button>
+            </Button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -283,9 +278,7 @@ export function BackupScreen() {
               <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">
                 Ngân sách (budgets.json)
               </div>
-              <div className="text-sm text-gray-800 mt-1">
-                Kế hoạch ngân sách tháng theo từng danh mục.
-              </div>
+              <div className="text-sm text-gray-800 mt-1">Kế hoạch ngân sách tháng theo từng danh mục.</div>
             </div>
           </div>
 
@@ -310,21 +303,19 @@ export function BackupScreen() {
                         {currentBackupJob.status}
                       </span>
                     </div>
-                    <div className="text-xs text-gray-500">
-                      Mã phiên: {currentBackupJob.jobId}
-                    </div>
+                    <div className="text-xs text-gray-500">Mã phiên: {currentBackupJob.jobId}</div>
                   </div>
                 </div>
 
                 {currentBackupJob.status === "COMPLETED" && (
-                  <button
+                  <Button
+                    variant="success"
                     type="button"
                     onClick={handleDownloadBackup}
                     disabled={isDownloading}
-                    className="inline-flex items-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors"
                   >
                     {isDownloading ? "Đang tải xuống..." : "Tải xuống file .ZIP"}
-                  </button>
+                  </Button>
                 )}
               </div>
 
@@ -344,9 +335,7 @@ export function BackupScreen() {
       {activeTab === "restore" && (
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-6">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">
-              Phục hồi dữ liệu từ file sao lưu (ZIP)
-            </h2>
+            <h2 className="text-lg font-semibold text-gray-900">Phục hồi dữ liệu từ file sao lưu (ZIP)</h2>
             <p className="text-sm text-gray-500 mt-1">
               Chọn file `.zip` đã được sao lưu từ Kakeibo để kiểm tra và khôi phục vào hệ thống.
             </p>
@@ -380,9 +369,7 @@ export function BackupScreen() {
               <div className="text-sm font-medium text-indigo-600">
                 {isUploading ? "Đang kiểm tra file..." : "Nhấp để chọn file .ZIP sao lưu"}
               </div>
-              <p className="text-xs text-gray-500">
-                Chỉ chấp nhận định dạng file ZIP hợp lệ
-              </p>
+              <p className="text-xs text-gray-500">Chỉ chấp nhận định dạng file ZIP hợp lệ</p>
             </label>
           </div>
 
@@ -402,27 +389,19 @@ export function BackupScreen() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-3">
                   <div className="p-3 bg-gray-50 rounded-lg">
                     <span className="text-xs text-gray-500">Tài khoản</span>
-                    <div className="text-lg font-bold text-gray-900">
-                      {restorePreview.accountCount}
-                    </div>
+                    <div className="text-lg font-bold text-gray-900">{restorePreview.accountCount}</div>
                   </div>
                   <div className="p-3 bg-gray-50 rounded-lg">
                     <span className="text-xs text-gray-500">Danh mục</span>
-                    <div className="text-lg font-bold text-gray-900">
-                      {restorePreview.categoryCount}
-                    </div>
+                    <div className="text-lg font-bold text-gray-900">{restorePreview.categoryCount}</div>
                   </div>
                   <div className="p-3 bg-gray-50 rounded-lg">
                     <span className="text-xs text-gray-500">Giao dịch</span>
-                    <div className="text-lg font-bold text-gray-900">
-                      {restorePreview.transactionCount}
-                    </div>
+                    <div className="text-lg font-bold text-gray-900">{restorePreview.transactionCount}</div>
                   </div>
                   <div className="p-3 bg-gray-50 rounded-lg">
                     <span className="text-xs text-gray-500">Ngân sách</span>
-                    <div className="text-lg font-bold text-gray-900">
-                      {restorePreview.budgetCount}
-                    </div>
+                    <div className="text-lg font-bold text-gray-900">{restorePreview.budgetCount}</div>
                   </div>
                 </div>
                 <div className="text-xs text-gray-500 mt-2">
@@ -435,9 +414,7 @@ export function BackupScreen() {
 
               {/* Strategy selection */}
               <div className="space-y-4">
-                <h3 className="text-md font-semibold text-gray-900">
-                  Chọn chiến lược phục hồi
-                </h3>
+                <h3 className="text-md font-semibold text-gray-900">Chọn chiến lược phục hồi</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <label
                     className={`p-4 rounded-xl border-2 cursor-pointer transition-all ${
@@ -456,9 +433,7 @@ export function BackupScreen() {
                         className="text-indigo-600 focus:ring-indigo-500"
                       />
                       <div>
-                        <div className="text-sm font-semibold text-gray-900">
-                          Hợp nhất dữ liệu (Merge)
-                        </div>
+                        <div className="text-sm font-semibold text-gray-900">Hợp nhất dữ liệu (Merge)</div>
                         <div className="text-xs text-gray-500 mt-0.5">
                           Giữ lại dữ liệu hiện có, gộp tài khoản/danh mục theo tên và bổ sung các giao dịch
                           mới.
@@ -505,15 +480,19 @@ export function BackupScreen() {
                       khi nạp dữ liệu từ bản sao lưu.
                     </p>
                     <div>
-                      <label className="block text-xs font-medium text-red-800 mb-1">
+                      <label
+                        htmlFor="clean-restore-confirm"
+                        className="block text-xs font-medium text-red-800 mb-1"
+                      >
                         Gõ chữ <strong className="uppercase">XAC NHAN</strong> để đồng ý:
                       </label>
-                      <input
+                      <TextField
+                        size="sm"
                         type="text"
+                        id="clean-restore-confirm"
                         value={cleanConfirmText}
                         onChange={(e) => setCleanConfirmText(e.target.value)}
                         placeholder="XAC NHAN"
-                        className="px-3 py-1.5 text-sm border border-red-300 rounded-lg focus:ring-red-500 focus:border-red-500 text-gray-900"
                       />
                     </div>
                   </div>
@@ -522,15 +501,17 @@ export function BackupScreen() {
 
               {/* Commit Button */}
               <div className="flex justify-end space-x-4 pt-4 border-t border-gray-100">
-                <button
+                <Button
+                  variant="secondary"
                   type="button"
                   onClick={() => setRestorePreview(null)}
                   disabled={isCommitting}
-                  className="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50 transition-colors"
                 >
                   Hủy bỏ
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant={selectedStrategy === "CLEAN_RESTORE" ? "danger" : "primary"}
+                  loading={isCommitting}
                   type="button"
                   onClick={handleCommitRestore}
                   disabled={
@@ -538,14 +519,9 @@ export function BackupScreen() {
                     (selectedStrategy === "CLEAN_RESTORE" &&
                       cleanConfirmText.trim().toUpperCase() !== "XAC NHAN")
                   }
-                  className={`px-5 py-2 rounded-lg text-sm font-semibold text-white shadow-sm transition-colors ${
-                    selectedStrategy === "CLEAN_RESTORE"
-                      ? "bg-red-600 hover:bg-red-700 disabled:opacity-50"
-                      : "bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
-                  }`}
                 >
                   {isCommitting ? "Đang phục hồi dữ liệu..." : "Tiến hành khôi phục"}
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -558,12 +534,8 @@ export function BackupScreen() {
                   ✓
                 </div>
                 <div>
-                  <h3 className="text-md font-semibold text-emerald-900">
-                    Khôi phục dữ liệu thành công!
-                  </h3>
-                  <p className="text-xs text-emerald-700">
-                    Dữ liệu đã được nạp và đồng bộ vào hệ thống.
-                  </p>
+                  <h3 className="text-md font-semibold text-emerald-900">Khôi phục dữ liệu thành công!</h3>
+                  <p className="text-xs text-emerald-700">Dữ liệu đã được nạp và đồng bộ vào hệ thống.</p>
                 </div>
               </div>
 
@@ -583,16 +555,17 @@ export function BackupScreen() {
               </div>
 
               <div className="pt-2 flex justify-end">
-                <button
+                <Button
+                  variant="success"
+                  size="sm"
                   type="button"
                   onClick={() => {
                     setCommitResult(null);
                     setRestorePreview(null);
                   }}
-                  className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium rounded-lg shadow-sm"
                 >
                   Xong
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -603,9 +576,7 @@ export function BackupScreen() {
       {activeTab === "history" && (
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-gray-900">
-              Lịch sử các phiên phục hồi
-            </h2>
+            <h2 className="text-lg font-semibold text-gray-900">Lịch sử các phiên phục hồi</h2>
             <button
               type="button"
               onClick={fetchHistory}

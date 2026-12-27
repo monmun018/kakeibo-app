@@ -1,5 +1,8 @@
 "use client";
 
+import { Button } from "../../../components/ui/button";
+import { Surface } from "../../../components/ui/surface";
+import { Badge } from "../../../components/ui/badge";
 import React from "react";
 import { ArrowLeft, Edit3, Trash2 } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
@@ -46,23 +49,23 @@ const toneStyles: Record<
   {
     iconWrapper: string;
     amount: string;
-    badge: string;
+    badge: "success" | "error" | "info";
   }
 > = {
   income: {
     iconWrapper: "bg-[var(--color-success-50)] text-[var(--color-success-700)]",
     amount: "text-[var(--color-success-700)]",
-    badge: "bg-[var(--color-success-50)] text-[var(--color-success-700)] border-[var(--color-success-200)]",
+    badge: "success",
   },
   expense: {
     iconWrapper: "bg-[var(--color-error-50)] text-[var(--color-error-700)]",
     amount: "text-[var(--color-error-700)]",
-    badge: "bg-[var(--color-error-50)] text-[var(--color-error-700)] border-[var(--color-error-200)]",
+    badge: "error",
   },
   transfer: {
     iconWrapper: "bg-[var(--color-info-50)] text-[var(--color-info-700)]",
     amount: "text-[var(--color-info-700)]",
-    badge: "bg-[var(--color-info-50)] text-[var(--color-info-700)] border-[var(--color-info-200)]",
+    badge: "info",
   },
 };
 
@@ -175,21 +178,16 @@ export function TransactionDetailView({
             </h3>
           )}
         </div>
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold border",
-            tone.badge,
-          )}
-        >
+        <Badge tone={tone.badge} compact>
           <TypeIcon className="h-3.5 w-3.5" />
           {t(`transactions.types.${transaction.type}`)}
-        </span>
+        </Badge>
       </div>
 
       {/* Main Detail Content Area */}
       <div className="flex-1 overflow-y-auto py-6 space-y-6">
         {/* Amount and Title Hero */}
-        <div className="rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/30 p-5 text-center">
+        <Surface padding="none" variant="muted" className="p-5 text-center">
           <div
             className={cn(
               "mx-auto inline-flex h-12 w-12 items-center justify-center rounded-[14px] mb-3",
@@ -198,14 +196,17 @@ export function TransactionDetailView({
           >
             <TypeIcon className="h-6 w-6" strokeWidth={2.25} />
           </div>
-          <p className="text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums" style={{ color: "inherit" }}>
+          <p
+            className="text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums"
+            style={{ color: "inherit" }}
+          >
             <span className={tone.amount}>{formattedAmount}</span>
           </p>
           <p className="mt-1 text-base font-semibold text-[var(--color-text-strong)]">{title}</p>
-        </div>
+        </Surface>
 
         {/* Structured Field List */}
-        <div className="rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] divide-y divide-[var(--color-border-subtle)] text-sm shadow-xs">
+        <Surface padding="none" className="divide-y divide-[var(--color-border-subtle)] text-sm shadow-xs">
           {/* Date */}
           <div className="flex items-center justify-between px-4 py-3.5">
             <span className="font-medium text-[var(--color-text-muted)]">
@@ -321,30 +322,27 @@ export function TransactionDetailView({
               </span>
             </div>
           ) : null}
-        </div>
+        </Surface>
       </div>
 
       {/* Explicit Actions Footer */}
-      <div className="pt-4 border-t border-[var(--color-border-subtle)] flex items-center justify-end gap-3">
+      <div className="pt-4 border-t border-[var(--color-border-subtle)] flex flex-wrap items-center justify-end gap-3">
         {transaction.source?.resetAvailable && onResetFromSource ? (
-          <button
-            type="button"
-            onClick={() => onResetFromSource(transaction)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-[12px] border border-[var(--color-warning-300)] bg-[var(--color-warning-50)] px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-[var(--color-warning-800)] shadow-xs transition hover:bg-[var(--color-warning-100)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-          >
+          <Button variant="secondary" type="button" onClick={() => onResetFromSource(transaction)}>
             {t("transactions.buttons.resetFromSource") || "銀行明細から復元"}
-          </button>
+          </Button>
         ) : null}
 
         {onDelete ? (
-          <button
+          <Button
+            variant="secondary"
             type="button"
             onClick={() => onDelete(transaction)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-[12px] border border-[var(--color-error-300)] bg-[var(--color-surface-default)] px-4 py-2.5 text-sm font-semibold text-[var(--color-error-700)] shadow-xs transition hover:bg-[var(--color-error-50)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            className="text-[var(--color-error-700)] hover:bg-[var(--color-error-50)]"
           >
             <Trash2 className="h-4 w-4" />
             {t("transactions.buttons.delete") || "Xóa"}
-          </button>
+          </Button>
         ) : null}
 
         {transaction.originKind === "account_deletion_transfer" ? (
@@ -352,14 +350,10 @@ export function TransactionDetailView({
             {t("transactions.convertedTransfer.readOnlyNotice")}
           </span>
         ) : onEdit ? (
-          <button
-            type="button"
-            onClick={() => onEdit(transaction)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-[12px] bg-[var(--color-primary-800)] px-4 py-2.5 text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-          >
+          <Button variant="primary" type="button" onClick={() => onEdit(transaction)}>
             <Edit3 className="h-4 w-4" />
             {t("transactions.buttons.edit") || "Sửa"}
-          </button>
+          </Button>
         ) : null}
       </div>
     </div>

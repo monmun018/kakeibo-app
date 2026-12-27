@@ -1,5 +1,6 @@
 "use client";
 
+import { Surface } from "../../components/ui/surface";
 import { useState, useTransition, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Button, buttonClassName } from "../../components/ui/button";
@@ -453,7 +454,7 @@ export function CsvImportFlow() {
 
       {/* STEP 1: UPLOAD */}
       {step === "upload" && (
-        <div className="card space-y-5 p-6">
+        <Surface padding="none" className="space-y-5 p-6">
           {/* Supported formats & preset selector */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
@@ -589,14 +590,14 @@ export function CsvImportFlow() {
               />
             </label>
           </div>
-        </div>
+        </Surface>
       )}
 
       {/* STEP 2: CONFIGURE & PREVIEW */}
       {step === "configure" && uploadResult && (
         <div className="space-y-6">
           {/* Detected preset summary */}
-          <div className="card flex flex-wrap items-center justify-between gap-4 p-4">
+          <Surface padding="none" className="flex flex-wrap items-center justify-between gap-4 p-4">
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
                 {t("csvImport.configure.presetBadge", {
@@ -626,10 +627,10 @@ export function CsvImportFlow() {
             >
               {t("csvImport.configure.chooseOtherFile")}
             </button>
-          </div>
+          </Surface>
 
           {/* Read columns summary */}
-          <div className="card p-4">
+          <Surface padding="none" className="p-4">
             <p className="text-xs font-semibold text-[var(--color-text-base)]">
               {t("csvImport.configure.readColumnsTitle")}
             </p>
@@ -643,7 +644,7 @@ export function CsvImportFlow() {
                 </span>
               ))}
             </div>
-          </div>
+          </Surface>
 
           {configError && (
             <div
@@ -662,7 +663,7 @@ export function CsvImportFlow() {
 
           {/* PAYPAY PRESET CONFIGURATION */}
           {uploadResult.presetId === "PAYPAY" && (
-            <div className="card space-y-5 p-6">
+            <Surface padding="none" className="space-y-5 p-6">
               <div>
                 <h2 className="text-base font-semibold text-[var(--color-text-base)]">
                   {t("csvImport.configure.paypayTitle")}
@@ -852,12 +853,12 @@ export function CsvImportFlow() {
                   {t("csvImport.configure.confirmImportButton")}
                 </Button>
               </div>
-            </div>
+            </Surface>
           )}
 
           {/* KAKEIBO EXPORT PRESET CONFIGURATION */}
           {uploadResult.presetId === "KAKEIBO_EXPORT" && (
-            <div className="card space-y-5 p-6">
+            <Surface padding="none" className="space-y-5 p-6">
               <div>
                 <h2 className="text-base font-semibold text-[var(--color-text-base)]">
                   {t("csvImport.configure.kakeiboTitle")}
@@ -989,11 +990,11 @@ export function CsvImportFlow() {
                   {t("csvImport.configure.confirmImportButton")}
                 </Button>
               </div>
-            </div>
+            </Surface>
           )}
 
           {/* Preview rows table */}
-          <div className="card overflow-hidden">
+          <Surface padding="none" className="overflow-hidden">
             <div className="border-b border-[var(--color-border-subtle)] px-6 py-4">
               <h3 className="text-sm font-semibold text-[var(--color-text-base)]">
                 {t("csvImport.configure.previewRowsTitle")}
@@ -1026,13 +1027,13 @@ export function CsvImportFlow() {
                 </tbody>
               </table>
             </div>
-          </div>
+          </Surface>
         </div>
       )}
 
       {/* STEP 3: COMPLETED */}
       {step === "completed" && commitResult && (
-        <div className="card space-y-6 p-6 text-center">
+        <Surface padding="none" className="space-y-6 p-6 text-center">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-3xl dark:bg-emerald-950/60">
             ✅
           </div>
@@ -1097,12 +1098,12 @@ export function CsvImportFlow() {
               {t("csvImport.completed.viewTransactionsButton")}
             </Link>
           </div>
-        </div>
+        </Surface>
       )}
 
       {/* HISTORY SECTION */}
       {history.length > 0 && (
-        <div className="card overflow-hidden">
+        <Surface padding="none" className="overflow-hidden">
           <div className="border-b border-[var(--color-border-subtle)] px-6 py-4">
             <h3 className="text-sm font-semibold text-[var(--color-text-base)]">
               {t("csvImport.history.title")}
@@ -1162,7 +1163,7 @@ export function CsvImportFlow() {
               </tbody>
             </table>
           </div>
-        </div>
+        </Surface>
       )}
     </div>
   );

@@ -15,7 +15,7 @@ Xem cùng [Ngôn ngữ thiết kế UI/UX](ui-ux-language-policy.md) và [Kiến
 ### Danh mục primitive chuẩn hiện hành
 - **Action & Control**: `Button`, `buttonClassName` (`button.tsx`), `ActionMenu` (`action-menu.tsx`), `ToggleSwitch` (`toggle-switch.tsx`), `SegmentedTabs` (`segmented-tabs.tsx`).
 - **Form Field**: `TextField`, `SelectField`, `TextareaField`, `fieldControlClassName` (`field.tsx`).
-- **Layout & Framing**: `Surface` (`surface.tsx`), `PageHeader` (`page-header.tsx`), `CompactHeader` (`compact-header.tsx`), `MonthNavigator` (`month-navigator.tsx`).
+- **Layout & Framing**: `DialogShell` (`dialog-shell.tsx`), `Surface` (`surface.tsx`), `PageHeader` (`page-header.tsx`), `CompactHeader` (`compact-header.tsx`), `MonthNavigator` (`month-navigator.tsx`).
 - **Finance & State**: `TransactionRow` (`transaction-row.tsx`), `BudgetProgress` (`budget-progress.tsx`), `MoneyText` (`money-text.tsx`), `Badge` (`badge.tsx`), `EmptyState`, `LoadingState` (`empty-state.tsx`), `Skeleton` (`skeleton.tsx`).
 
 ### Quy tắc bắt buộc

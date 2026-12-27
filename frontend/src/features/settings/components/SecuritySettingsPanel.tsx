@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Button } from "../../../components/button";
+import { Button } from "../../../components/ui/button";
 import { useI18n } from "../../../components/i18n-provider";
 import { TextField } from "../../../components/ui/field";
 import { extractErrorMessage } from "../../../lib/api-error";

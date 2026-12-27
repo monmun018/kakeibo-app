@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "../../../components/ui/badge";
 import React from "react";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
@@ -33,13 +34,9 @@ export function ConvertedTransferBadge({
     : t("transactions.convertedTransfer.badge");
 
   return (
-    <span
-      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-[11px] font-medium leading-4 text-[var(--color-text-muted)]"
-      title={tooltip}
-      data-testid="converted-transfer-badge"
-    >
+    <Badge tone="neutral" compact title={tooltip} data-testid="converted-transfer-badge">
       <DirectionIcon className="h-3 w-3" />
       <span>{t("transactions.convertedTransfer.badge")}</span>
-    </span>
+    </Badge>
   );
 }

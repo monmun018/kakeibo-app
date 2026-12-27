@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const { navigateToSessionExpired, translate, notification, routerReplace } = vi.hoisted(() => ({
@@ -263,6 +263,10 @@ describe("transaction BFF request contracts", () => {
       currency: "JPY",
     });
     expect(requestHeaders(patchCall).has("Authorization")).toBe(false);
+
+    // A successful edit returns to the filtered list in the same drawer.
+    const drawer = screen.getByRole("dialog");
+    await user.click(await within(drawer).findByRole("button", { name: "transactions.review.openItem" }));
 
     await user.click(screen.getByRole("button", { name: "transactions.buttons.delete" }));
     await user.click(screen.getByRole("button", { name: "transactions.confirm.deleteAction" }));

@@ -5,7 +5,7 @@ import { startOfMonth } from "date-fns";
 import { X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AddTransactionButton } from "../../components/add-transaction-button";
-import { Button } from "../../components/button";
+import { Button } from "../../components/ui/button";
 import { useDevice } from "../../components/device-provider";
 import { MonthNavigator } from "../../components/ui/month-navigator";
 import { usePageHeader } from "../../hooks/use-page-header";
@@ -855,6 +855,7 @@ export function CalendarScreen() {
             transactions: dayTransactions,
             selectedTransaction: selectedReviewTxn,
             onSelectTransaction: (txn) => setSelectedReviewTxn(txn),
+            editingSaving,
             editingTransaction: editing ? mapCalendarDayItemToTransaction(editing) : null,
             editContent: editing ? (
               <TransactionEditorForm

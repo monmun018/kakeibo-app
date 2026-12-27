@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "../../../components/ui/badge";
 import { Archive, ArchiveRestore, Pencil, Trash2 } from "lucide-react";
 import { getCategoryIcon } from "../../../lib/category-icons";
 import { MoneyText } from "../../../components/ui/money-text";
@@ -85,9 +86,9 @@ export function AccountCard({ account, onEdit, onDelete, onArchive, onUnarchive 
                   {account.name}
                 </h3>
                 {isArchived ? (
-                  <span className="inline-flex items-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-text-muted)]">
+                  <Badge tone="neutral" compact>
                     {t("accountsPage.badges.archived")}
-                  </span>
+                  </Badge>
                 ) : null}
               </div>
               <span className="inline-flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
@@ -97,9 +98,9 @@ export function AccountCard({ account, onEdit, onDelete, onArchive, onUnarchive 
                 {account.providerCode === 101 ? (
                   <>
                     <span>·</span>
-                    <span className="inline-flex items-center rounded bg-red-100 px-1.5 py-0.2 text-[10px] font-bold text-red-700">
+                    <Badge tone="error" compact className="text-[10px]">
                       MUFG
-                    </span>
+                    </Badge>
                   </>
                 ) : null}
               </span>

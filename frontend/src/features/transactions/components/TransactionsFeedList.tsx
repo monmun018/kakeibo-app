@@ -1,5 +1,6 @@
 "use client";
 
+import { Surface } from "../../../components/ui/surface";
 import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { useI18n } from "../../../components/i18n-provider";
 import { TransactionRow } from "../../../components/ui/transaction-row";
@@ -50,7 +51,7 @@ export function TransactionsFeedList({
 
   return (
     <>
-      <div className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+      <Surface padding="none" className="overflow-hidden">
         {groupedTransactions.map(([dateKey, items], groupIndex) => (
           <section key={dateKey}>
             <div
@@ -174,10 +175,10 @@ export function TransactionsFeedList({
             </div>
           </section>
         ))}
-      </div>
+      </Surface>
 
       {total > 0 ? (
-        <div className="flex items-center justify-center gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3">
+        <Surface padding="none" className="flex items-center justify-center gap-3 px-4 py-3">
           <button
             type="button"
             onClick={onPreviousPage}
@@ -199,7 +200,7 @@ export function TransactionsFeedList({
           >
             <ChevronRight className="h-4 w-4" />
           </button>
-        </div>
+        </Surface>
       ) : null}
     </>
   );
