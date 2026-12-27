@@ -74,7 +74,7 @@ services:
       AUTH_TOKEN_ENCRYPTION_KEY: c29tZS1kZXYtZW5jcnlwdGlvbi1rZXktMzItYnl0ZXM=
       AUTH_TOKEN_ENCRYPTION_KEY_VERSION: v1
       BFF_SHARED_SECRET: bench-only-shared-secret
-      CORS_ALLOWED_ORIGINS: ${BENCH_APP_ORIGIN:-http://192.168.0.245:13000}
+      CORS_ALLOWED_ORIGINS: ${BENCH_APP_ORIGIN:-http://127.0.0.1:13000}
       DOMAIN_EVENTS_OUTBOX_POLL_MS: ${BENCH_OUTBOX_POLL_MS:-2000}
     ports:
       - "18088:8080"
@@ -89,7 +89,7 @@ services:
         condition: service_healthy
     environment:
       INTERNAL_API_BASE_URL: http://bench-backend:8080
-      APP_ORIGIN: ${BENCH_APP_ORIGIN:-http://192.168.0.245:13000}
+      APP_ORIGIN: ${BENCH_APP_ORIGIN:-http://127.0.0.1:13000}
       BFF_SHARED_SECRET: bench-only-shared-secret
       SESSION_STORE_DRIVER: redis
       REDIS_URL: redis://bench-redis:6379

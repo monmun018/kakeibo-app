@@ -20,7 +20,7 @@
 - Preserve row keyboard activation, focus return, Escape dismissal, and accessible names containing the transaction label and amount.
 - Keep desktop review presentation as a right-side panel and mobile/narrow presentation as a fullscreen dialog with an independently scrollable body.
 - Keep all user-facing text localized in `en`, `ja`, and `vi`; do not hardcode currency symbols or suffixes.
-- Do not include `/Users/quymao/Documents/merpay_transactions_kakeibo.csv` or any unrelated user changes.
+- Do not include local personal CSV files or any unrelated user changes.
 
 ## Task 1: Define the read-only transaction detail contract
 

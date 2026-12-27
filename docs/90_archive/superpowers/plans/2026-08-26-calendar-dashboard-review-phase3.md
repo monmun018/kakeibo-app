@@ -24,7 +24,7 @@ The result must let users move from a day/category summary to the exact matching
 - Preserve keyboard accessibility, focus behavior, localized labels, and the existing i18n conventions.
 - Use local date-key parsing for date-only values. Do not create date-only JavaScript values with `new Date("YYYY-MM-DD")`.
 - Do not sum or compare mixed currencies as though they were one currency. Existing grouped-currency display behavior remains authoritative.
-- Do not modify `/Users/quymao/Documents/merpay_transactions_kakeibo.csv`.
+- Do not modify local personal CSV files outside the repository.
 
 ## Implementation tasks
 

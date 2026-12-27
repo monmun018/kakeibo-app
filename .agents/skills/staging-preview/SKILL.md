@@ -49,7 +49,7 @@ Chọn thêm tùy chọn ở lệnh `init` nếu cần.
 | Mặc định | HTTP, bind `127.0.0.1`, truy cập qua SSH tunnel |
 | `--https` | Gateway Nginx, bật HTTPS guard và cookie Secure. Cần OpenSSL hỗ trợ `req -addext` |
 | `--mail-port 8294` | Bật Mailpit và SMTP nội bộ, UI chỉ mở trên loopback của server9 |
-| `--bind 192.168.0.245` | Cho phép truy cập trực tiếp từ LAN nội bộ. Ưu tiên HTTPS. Chỉ dùng khi được yêu cầu |
+| `--bind <LAN_IP>` | Cho phép truy cập trực tiếp từ LAN nội bộ. Ưu tiên HTTPS. Chỉ dùng khi được yêu cầu |
 
 Giữ đường dẫn `RUN` để kiểm tra và dọn đúng lần chạy. Dùng terminal riêng hoặc biến riêng cho từng preview. Lặp lại `up` với cùng `RUN` sẽ cập nhật stack đó. Muốn đổi worktree, giao thức hoặc cổng thì tạo lần chạy mới.
 

@@ -169,12 +169,12 @@ def main():
     parser = argparse.ArgumentParser(description="Export Mercari & Merpay expense notifications to CSV.")
     parser.add_argument(
         "--input", "-i",
-        default="/Users/quymao/Downloads/mail/takeout-20260815T141146Z-1-001.zip",
+        required=True,
         help="Path to Google Takeout .zip, .mbox file, or directory with .eml files"
     )
     parser.add_argument(
         "--output", "-o",
-        default="/Users/quymao/Downloads/mercari_expenses_takeout.csv",
+        default="./mercari_expenses_takeout.csv",
         help="Path for exported CSV file"
     )
     args = parser.parse_args()

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = process.env.BENCH_BASE_URL || "http://192.168.0.245:13000";
+const baseURL = process.env.BENCH_BASE_URL || "http://127.0.0.1:13000";
 const variant = process.env.BENCH_VARIANT || "baseline-poll-60s";
 
 export default defineConfig({

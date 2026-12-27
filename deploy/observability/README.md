@@ -45,7 +45,7 @@ the first time.
 
 ```dotenv
 # /opt/kakeibo/observability/.env
-GRAFANA_ROOT_URL=http://192.168.1.9:3001/
+GRAFANA_ROOT_URL=http://192.0.2.10:3001/
 KAKEIBO_APP_NETWORK=kakeibo_default
 ```
 
@@ -64,7 +64,7 @@ Grafana has no public Nginx route and binds to localhost on the production host:
 ```
 
 In Portainer, start `kakeibo-grafana-tunnel`, wait until it is healthy, open
-`http://192.168.1.9:3001/`, and stop the container when finished.
+`http://192.0.2.10:3001/`, and stop the container when finished.
 
 ## Useful commands
 

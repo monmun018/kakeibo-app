@@ -15,7 +15,7 @@
 ### Mục tiêu thiết kế
 1. **Server state chuẩn hóa**: Áp dụng `@tanstack/react-query` v5 để quản lý fetch dữ liệu, caching, background refetching, và trạng thái loading/error.
 2. **Global client state tinh gọn**: Áp dụng `zustand` v5 để quản lý global UI state (bắt đầu với Header Slot Store).
-3. **Persistent Top Header (Zero Flicker)**: Đưa khung Header cố định (`h-[72px]`, `border-b`, `sticky`) lên [`AppShell`](file:///Users/quymao/dev/kakeibo-app/frontend/src/components/app-shell.tsx). Các page con truyền `title`, `controls`, `actions` lên thông qua Zustand Header Store.
+3. **Persistent Top Header (Zero Flicker)**: Đưa khung Header cố định (`h-[72px]`, `border-b`, `sticky`) lên [`AppShell`](frontend/src/components/app-shell.tsx). Các page con truyền `title`, `controls`, `actions` lên thông qua Zustand Header Store.
 4. **Thí điểm Dashboard**: Chuyển đổi màn hình Dashboard / Analytics sang kiến trúc mới làm chuẩn mực (pilot) cho các feature tiếp theo.
 
 ---
@@ -44,21 +44,21 @@
 * `@tanstack/react-query`
 * `zustand`
 
-#### QueryClient Configuration ([`src/lib/query-client.ts`](file:///Users/quymao/dev/kakeibo-app/frontend/src/lib/query-client.ts))
+#### QueryClient Configuration ([`src/lib/query-client.ts`](frontend/src/lib/query-client.ts))
 * Cấu hình singleton an toàn cho SSR / Hydration:
   - `staleTime`: 60.000 ms (1 phút)
   - `gcTime`: 300.000 ms (5 phút)
   - `refetchOnWindowFocus`: `false`
   - `retry`: 1
 
-#### QueryProvider ([`src/components/query-provider.tsx`](file:///Users/quymao/dev/kakeibo-app/frontend/src/components/query-provider.tsx))
-* Client component bọc `QueryClientProvider` tích hợp tại [`src/app/layout.tsx`](file:///Users/quymao/dev/kakeibo-app/frontend/src/app/layout.tsx).
+#### QueryProvider ([`src/components/query-provider.tsx`](frontend/src/components/query-provider.tsx))
+* Client component bọc `QueryClientProvider` tích hợp tại [`src/app/layout.tsx`](frontend/src/app/layout.tsx).
 
 ---
 
 ### 2.2. Tầng Persistent Top Header (Zustand)
 
-#### Header Store ([`src/stores/header-store.ts`](file:///Users/quymao/dev/kakeibo-app/frontend/src/stores/header-store.ts))
+#### Header Store ([`src/stores/header-store.ts`](frontend/src/stores/header-store.ts))
 * Quản lý trạng thái slot:
   ```ts
   export type HeaderSlotConfig = {
@@ -70,10 +70,10 @@
   ```
 * Actions: `setHeader(config)`, `clearHeader()`.
 
-#### Hook `usePageHeader` ([`src/hooks/use-page-header.ts`](file:///Users/quymao/dev/kakeibo-app/frontend/src/hooks/use-page-header.ts))
+#### Hook `usePageHeader` ([`src/hooks/use-page-header.ts`](frontend/src/hooks/use-page-header.ts))
 * Đăng ký cấu hình slot khi mount và tự động gọi `clearHeader()` khi unmount.
 
-#### Tích hợp `AppShell` ([`src/components/app-shell.tsx`](file:///Users/quymao/dev/kakeibo-app/frontend/src/components/app-shell.tsx))
+#### Tích hợp `AppShell` ([`src/components/app-shell.tsx`](frontend/src/components/app-shell.tsx))
 * Render khung Top Header cố định `sticky top-0 z-20 h-[72px]` phía trên khu vực `<main>`.
 * **Backward Compatibility**: Chỉ render header nếu `hasHeaderContent` là `true` và `!hidden`. Các trang chưa migrate vẫn hiển thị bình thường.
 
@@ -81,11 +81,11 @@
 
 ### 2.3. Chuyển đổi màn hình Dashboard / Analytics
 
-#### Query Key Factory & Custom Hook ([`src/features/analytics/queries.ts`](file:///Users/quymao/dev/kakeibo-app/frontend/src/features/analytics/queries.ts))
+#### Query Key Factory & Custom Hook ([`src/features/analytics/queries.ts`](frontend/src/features/analytics/queries.ts))
 * `analyticsKeys.dashboard(month)`
 * `useDashboardData(month, range)`: Bọc `useQuery`, lấy dữ liệu từ `fetchDashboardData`.
 
-#### Refactor [`DashboardClient.tsx`](file:///Users/quymao/dev/kakeibo-app/frontend/src/features/analytics/components/DashboardClient.tsx)
+#### Refactor [`DashboardClient.tsx`](frontend/src/features/analytics/components/DashboardClient.tsx)
 * Xóa bỏ các state cục bộ `loading`, `error`, `data` và `useEffect` fetch.
 * Gọi `usePageHeader(...)` để gắn Tiêu đề, `MonthNavigator`, và nút "+ Thêm giao dịch".
 * `DashboardCardsSkeleton` chỉ render phần thẻ số liệu bên dưới, không can thiệp vào Header 72px.

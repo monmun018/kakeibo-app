@@ -2,7 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 
 const PSQL_BIN = process.env.PSQL_BIN || "/opt/homebrew/opt/postgresql@16/bin/psql";
 export const BENCH_PG_URL =
-  process.env.BENCH_PG_URL || "postgresql://kakeibo:kakeibo@192.168.0.245:15432/kakeibo";
+  process.env.BENCH_PG_URL || "postgresql://kakeibo:kakeibo@127.0.0.1:15432/kakeibo";
 
 export function runSql(sql) {
   return execFileSync(PSQL_BIN, [BENCH_PG_URL, "-X", "-q", "-t", "-A", "-c", sql], {

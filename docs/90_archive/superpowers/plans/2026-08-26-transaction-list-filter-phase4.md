@@ -239,7 +239,7 @@
 
   Run: `git diff --check && git status --short && git diff --stat origin/feat/frontend-transaction-review-redesign...HEAD`
 
-  Expected: chỉ có Phase 4 files/commits, không có secret, generated `next-env.d.ts`, dependency lock churn, hoặc `/Users/quymao/Documents/merpay_transactions_kakeibo.csv`.
+  Expected: chỉ có Phase 4 files/commits, không có secret, generated `next-env.d.ts`, dependency lock churn, hoặc các file CSV cá nhân bên ngoài repo.
 
 - [ ] **Step 5: Bàn giao cho Codex review và tạo PR**
 

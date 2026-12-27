@@ -12,7 +12,7 @@ import {
 } from "./db-helper.mjs";
 
 const VARIANT = process.env.BENCH_VARIANT || "baseline-poll-60s";
-const BASE_URL = process.env.BENCH_BASE_URL || "http://192.168.0.245:13000";
+const BASE_URL = process.env.BENCH_BASE_URL || "http://127.0.0.1:13000";
 const W1_SAMPLES = Number(process.env.BENCH_W1_SAMPLES || 6);
 const IS_BASELINE = VARIANT.startsWith("baseline");
 
@@ -232,7 +232,7 @@ test.describe.serial("Notifications & SSE Benchmark (#251)", () => {
       frontendPollMs: IS_BASELINE ? 60_000 : Number(process.env.BENCH_FALLBACK_POLL_MS || 300_000),
       coalesceMs: Number(process.env.BENCH_COALESCE_MS || 0),
       proxy: "Direct Next.js standalone BFF -> Spring Boot HTTP (no nginx)",
-      replicas: "1 backend, 1 frontend (Docker context server9 / 192.168.0.245)",
+      replicas: "1 backend, 1 frontend (Docker context server9)",
       timestampUtc: new Date().toISOString(),
     },
     workloads: {},

@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - GitHub Issue #110 and its Kakeibo Project item are the workflow source of truth; each task ends with an Issue progress comment containing `Status`, `Changes`, `Verification`, and `Risks/Blockers`.
-- Work only in `/home/mun/wp/kakeibo-notifications-110` on `feat/api-notification-inbox`; do not touch the user's dirty checkout at `/home/mun/wp/kakeibo-app`.
+- Work only in an isolated worktree on `feat/api-notification-inbox`; do not touch unrelated local checkouts.
 - Notifications is an event projection. Producer contexts never write `notifications` rows directly.
 - Budget owns `spent / amount` and the 80/100 threshold decision. Notifications must not contain budget arithmetic.
 - Deduplication keys are deterministic and exactly formatted; no consumer-generated random UUID may be used as a business key.
