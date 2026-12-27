@@ -1,7 +1,7 @@
 "use client";
 
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from "react";
-import { Button } from "../../../components/button";
+import { Button } from "../../../components/ui/button";
 import {
   TransactionFormFields,
   type TransactionAccountsState,

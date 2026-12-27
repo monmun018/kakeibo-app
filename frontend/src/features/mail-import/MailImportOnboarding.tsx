@@ -1,9 +1,10 @@
 "use client";
 
-import { Dialog, Transition } from "@headlessui/react";
+import { DialogShell } from "../../components/ui/dialog-shell";
+import { Dialog } from "@headlessui/react";
 import { Check, Copy, Mail, RotateCw, Settings, ShieldCheck } from "lucide-react";
-import { Fragment, useCallback, useState, useSyncExternalStore } from "react";
-import { Button } from "../../components/button";
+import { useCallback, useState, useSyncExternalStore } from "react";
+import { Button } from "../../components/ui/button";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { copyTextToClipboard } from "../../lib/clipboard";
@@ -298,84 +299,47 @@ export function MailImportOnboarding({
         </Surface>
 
         {/* Rotate Confirmation Dialog */}
-        <Transition show={showRotateConfirm} as={Fragment}>
-          <Dialog
-            onClose={() => {
-              setShowRotateConfirm(false);
-              setRotateError("");
-            }}
-            className="relative z-50"
-          >
-            <Transition.Child
-              as={Fragment}
-              enter="transition-opacity ease-out duration-200"
-              enterFrom="opacity-0"
-              enterTo="opacity-100"
-              leave="transition-opacity ease-in duration-150"
-              leaveFrom="opacity-100"
-              leaveTo="opacity-0"
+        <DialogShell
+          open={showRotateConfirm}
+          onClose={() => {
+            setShowRotateConfirm(false);
+            setRotateError("");
+          }}
+          panelClassName="p-6 space-y-4"
+        >
+          <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">
+            {t("mailImport.onboarding.rotateConfirmTitle")}
+          </Dialog.Title>
+          <Dialog.Description className="body-sm text-[var(--color-text-muted)] leading-relaxed">
+            {t("mailImport.onboarding.rotateConfirmDescription")}
+          </Dialog.Description>
+
+          {rotateError ? (
+            <p
+              role="alert"
+              className="body-sm text-[var(--color-error-800)] bg-[var(--color-error-50)] p-3 rounded-[10px] border border-[var(--color-error-200)]"
             >
-              <div
-                className="fixed inset-0 bg-[color-mix(in_oklab,var(--color-neutral-900)_40%,transparent)]"
-                aria-hidden="true"
-              />
-            </Transition.Child>
+              {rotateError}
+            </p>
+          ) : null}
 
-            <div className="fixed inset-0 overflow-y-auto">
-              <div className="flex min-h-full items-center justify-center p-4">
-                <Transition.Child
-                  as={Fragment}
-                  enter="transition ease-out duration-200 transform"
-                  enterFrom="opacity-0 scale-95"
-                  enterTo="opacity-100 scale-100"
-                  leave="transition ease-in duration-150 transform"
-                  leaveFrom="opacity-100 scale-100"
-                  leaveTo="opacity-0 scale-95"
-                >
-                  <Dialog.Panel className="w-full max-w-md rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl space-y-4">
-                    <Dialog.Title className="headline-sm text-[var(--color-text-strong)]">
-                      {t("mailImport.onboarding.rotateConfirmTitle")}
-                    </Dialog.Title>
-                    <Dialog.Description className="body-sm text-[var(--color-text-muted)] leading-relaxed">
-                      {t("mailImport.onboarding.rotateConfirmDescription")}
-                    </Dialog.Description>
-
-                    {rotateError ? (
-                      <p
-                        role="alert"
-                        className="body-sm text-[var(--color-error-800)] bg-[var(--color-error-50)] p-3 rounded-[10px] border border-[var(--color-error-200)]"
-                      >
-                        {rotateError}
-                      </p>
-                    ) : null}
-
-                    <div className="flex justify-end gap-3 pt-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => {
-                          setShowRotateConfirm(false);
-                          setRotateError("");
-                        }}
-                      >
-                        {t("common.cancel")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="danger"
-                        loading={busy}
-                        onClick={() => void handleRotate()}
-                      >
-                        {t("mailImport.onboarding.rotateConfirmAction")}
-                      </Button>
-                    </div>
-                  </Dialog.Panel>
-                </Transition.Child>
-              </div>
-            </div>
-          </Dialog>
-        </Transition>
+          <div className="flex justify-end gap-3 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                setShowRotateConfirm(false);
+                setRotateError("");
+              }}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button type="button" variant="danger" loading={busy} onClick={() => void handleRotate()}>
+              {t("mailImport.onboarding.rotateConfirmAction")}
+            </Button>
+          </div>
+        </DialogShell>
       </div>
     );
   }

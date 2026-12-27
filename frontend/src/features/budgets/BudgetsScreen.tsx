@@ -1,9 +1,11 @@
 "use client";
 
-import { Dialog, Transition } from "@headlessui/react";
-import React, { Fragment, useCallback, useMemo, useRef, useState, FormEvent } from "react";
+import { DialogShell } from "../../components/ui/dialog-shell";
+import { TextField } from "../../components/ui/field";
+import { Dialog } from "@headlessui/react";
+import React, { useCallback, useMemo, useRef, useState, FormEvent } from "react";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
-import { Button } from "../../components/button";
+import { Button } from "../../components/ui/button";
 import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
@@ -422,17 +424,16 @@ export function BudgetsScreen() {
       title: t("nav.budgets"),
       controls: <MonthNavigator value={month} onChange={setMonth} />,
       actions: (
-        <button
+        <Button
+          variant="primary"
           type="button"
           onClick={openCreateCategory}
           aria-label={t("categoriesPage.newCategory")}
-          className={`inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-[var(--color-primary-800)] text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] ${
-            isMobile ? "w-10" : "w-auto px-4"
-          }`}
+          className={isMobile ? "w-10 px-0" : undefined}
         >
           <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
           {isMobile ? null : <span>{t("categoriesPage.newCategory")}</span>}
-        </button>
+        </Button>
       ),
     },
     [isMobile, month, t],
@@ -586,7 +587,8 @@ export function BudgetsScreen() {
 
                   <div className="flex items-center gap-2">
                     <div className="flex items-center gap-1.5">
-                      <input
+                      <TextField
+                        size="sm"
                         type="text"
                         data-testid={`budget-input-${row.categoryId}`}
                         inputMode={fractionDigits === 0 ? "numeric" : "decimal"}
@@ -598,16 +600,17 @@ export function BudgetsScreen() {
                           }))
                         }
                         placeholder={inputPlaceholder}
-                        className="h-8 w-24 rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-2.5 text-xs text-[var(--color-text-strong)] outline-none focus:border-[var(--color-primary-400)]"
+                        className="w-24"
                       />
-                      <button
+                      <Button
+                        variant="primary"
+                        size="sm"
                         type="button"
                         data-testid={`budget-set-btn-${row.categoryId}`}
                         onClick={() => handleSaveCategory(row.categoryId)}
-                        className="inline-flex h-8 items-center justify-center rounded-[8px] bg-[var(--color-primary-50)] px-3 text-xs font-semibold text-[var(--color-primary-800)] transition hover:bg-[var(--color-primary-100)]"
                       >
                         {t("budgetsPage.setBudget")}
-                      </button>
+                      </Button>
                     </div>
 
                     <div data-testid={`unbudgeted-actions-${row.categoryId}`}>
@@ -636,129 +639,92 @@ export function BudgetsScreen() {
       ) : null}
 
       {/* Category Create/Edit Modal */}
-      <Transition show={showCategoryModal} as={Fragment}>
-        <Dialog onClose={() => setShowCategoryModal(false)} className="relative z-50">
-          <Transition.Child
-            as={Fragment}
-            enter="transition-opacity ease-out duration-200"
-            enterFrom="opacity-0"
-            enterTo="opacity-100"
-            leave="transition-opacity ease-in duration-150"
-            leaveFrom="opacity-100"
-            leaveTo="opacity-0"
-          >
-            <div className="fixed inset-0 bg-black/40 backdrop-blur-xs" aria-hidden="true" />
-          </Transition.Child>
+      <DialogShell open={showCategoryModal} onClose={() => setShowCategoryModal(false)} panelClassName="p-6">
+        <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
+          {editingCategory ? t("categoriesPage.modal.editTitle") : t("categoriesPage.modal.newTitle")}
+        </Dialog.Title>
 
-          <div className="fixed inset-0 overflow-y-auto">
-            <div className="flex min-h-full items-center justify-center p-4">
-              <Transition.Child
-                as={Fragment}
-                enter="transition ease-out duration-200 transform"
-                enterFrom="opacity-0 scale-95"
-                enterTo="opacity-100 scale-100"
-                leave="transition ease-in duration-150 transform"
-                leaveFrom="opacity-100 scale-100"
-                leaveTo="opacity-0 scale-95"
-              >
-                <Dialog.Panel className="w-full max-w-md rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-6 shadow-xl">
-                  <Dialog.Title className="text-lg font-bold text-[var(--color-text-strong)]">
-                    {editingCategory
-                      ? t("categoriesPage.modal.editTitle")
-                      : t("categoriesPage.modal.newTitle")}
-                  </Dialog.Title>
+        <form onSubmit={handleCategorySubmit} className="mt-4 space-y-4">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+              {t("categoriesPage.form.name")}
+            </label>
+            <TextField
+              id="category-name"
+              data-testid="category-name-input"
+              type="text"
+              required
+              value={categoryForm.name}
+              onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
+              placeholder={t("categoriesPage.form.namePlaceholder")}
+              className="mt-1 h-11 py-2"
+            />
+          </div>
 
-                  <form onSubmit={handleCategorySubmit} className="mt-4 space-y-4">
-                    <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                        {t("categoriesPage.form.name")}
-                      </label>
-                      <input
-                        id="category-name"
-                        data-testid="category-name-input"
-                        type="text"
-                        required
-                        value={categoryForm.name}
-                        onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
-                        placeholder={t("categoriesPage.form.namePlaceholder")}
-                        className="mt-1 h-10 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-sm text-[var(--color-text-strong)] outline-none focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
-                      />
-                    </div>
-
-                    {/* Color selection */}
-                    <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                        {t("categoriesPage.form.color")}
-                      </label>
-                      <div className="mt-1.5 flex flex-wrap gap-2">
-                        {CATEGORY_COLORS.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            onClick={() => setCategoryForm({ ...categoryForm, color: c })}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full transition hover:scale-110"
-                            style={{ backgroundColor: c }}
-                          >
-                            {categoryForm.color === c ? <Check className="h-4 w-4 text-white" /> : null}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Icon Selection */}
-                    <div>
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                        {t("categoriesPage.form.icon")}
-                      </label>
-                      <div className="mt-1.5 flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-[10px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-2">
-                        {ICON_OPTIONS.map((opt) => {
-                          const IconComp = getCategoryIcon(opt);
-                          const isSelected = categoryForm.icon === opt;
-                          return (
-                            <button
-                              key={opt}
-                              type="button"
-                              onClick={() => setCategoryForm({ ...categoryForm, icon: opt })}
-                              className={`inline-flex h-9 w-9 items-center justify-center rounded-[8px] border transition ${
-                                isSelected
-                                  ? "border-[var(--color-primary-500)] bg-[var(--color-primary-50)] text-[var(--color-primary-700)] shadow-xs"
-                                  : "border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)]"
-                              }`}
-                              title={opt}
-                            >
-                              <IconComp className="h-4 w-4" />
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="mt-6 flex justify-end gap-2 border-t border-[var(--color-border-subtle)] pt-4">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="md"
-                        onClick={() => setShowCategoryModal(false)}
-                      >
-                        {t("common.cancel")}
-                      </Button>
-                      <Button
-                        type="submit"
-                        data-testid="category-submit-btn"
-                        variant="primary"
-                        size="md"
-                        loading={categorySubmitting}
-                      >
-                        {editingCategory ? t("common.save") : t("categoriesPage.actions.create")}
-                      </Button>
-                    </div>
-                  </form>
-                </Dialog.Panel>
-              </Transition.Child>
+          {/* Color selection */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+              {t("categoriesPage.form.color")}
+            </label>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {CATEGORY_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCategoryForm({ ...categoryForm, color: c })}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full transition hover:scale-110"
+                  style={{ backgroundColor: c }}
+                >
+                  {categoryForm.color === c ? <Check className="h-4 w-4 text-white" /> : null}
+                </button>
+              ))}
             </div>
           </div>
-        </Dialog>
-      </Transition>
+
+          {/* Icon Selection */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+              {t("categoriesPage.form.icon")}
+            </label>
+            <div className="mt-1.5 flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-[10px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-2">
+              {ICON_OPTIONS.map((opt) => {
+                const IconComp = getCategoryIcon(opt);
+                const isSelected = categoryForm.icon === opt;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setCategoryForm({ ...categoryForm, icon: opt })}
+                    className={`inline-flex h-9 w-9 items-center justify-center rounded-[8px] border transition ${
+                      isSelected
+                        ? "border-[var(--color-primary-500)] bg-[var(--color-primary-50)] text-[var(--color-primary-700)] shadow-xs"
+                        : "border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)]"
+                    }`}
+                    title={opt}
+                  >
+                    <IconComp className="h-4 w-4" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-6 flex justify-end gap-2 border-t border-[var(--color-border-subtle)] pt-4">
+            <Button type="button" variant="secondary" size="md" onClick={() => setShowCategoryModal(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              data-testid="category-submit-btn"
+              variant="primary"
+              size="md"
+              loading={categorySubmitting}
+            >
+              {editingCategory ? t("common.save") : t("categoriesPage.actions.create")}
+            </Button>
+          </div>
+        </form>
+      </DialogShell>
     </div>
   );
 }

@@ -5,13 +5,13 @@ import { AlertTriangle, Check, FileUp } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { Breadcrumb } from "../../components/breadcrumb";
-import { Button } from "../../components/button";
+import { Button, buttonClassName } from "../../components/ui/button";
 import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/empty-state";
-import { SelectField } from "../../components/ui/field";
+import { SelectField, TextField } from "../../components/ui/field";
 import { Surface } from "../../components/ui/surface";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { extractErrorMessage } from "../../lib/api-error";
@@ -176,15 +176,12 @@ export function PdfImportFlow() {
             <span>{t("pdfImport.warnings", { count: result.warnings })}</span>
           </div>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
-            <Link
-              href="/transactions"
-              className="label-lg rounded-[14px] bg-[var(--color-primary-700)] px-4 py-2.5 text-white"
-            >
+            <Link href="/transactions" className={buttonClassName({ variant: "primary", size: "md" })}>
               {t("pdfImport.viewTransactions")}
             </Link>
             <Link
               href="/tools/import-pdf/history"
-              className="label-lg rounded-[14px] border border-[var(--color-border-default)] px-4 py-2.5 text-[var(--color-text-strong)]"
+              className={buttonClassName({ variant: "secondary", size: "md" })}
             >
               {t("pdfImport.history")}
             </Link>
@@ -356,10 +353,10 @@ export function PdfImportFlow() {
                     </SelectField>
                     <label className="body-sm md:col-span-2 text-[var(--color-text-muted)]">
                       {t("pdfImport.noteTemplate")}
-                      <input
+                      <TextField
                         value={noteTemplate}
                         onChange={(event) => setNoteTemplate(event.target.value)}
-                        className="mt-2 h-11 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 text-[var(--color-text-strong)]"
+                        className="mt-2 h-11 py-2"
                       />
                     </label>
                   </div>

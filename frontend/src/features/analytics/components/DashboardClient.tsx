@@ -1,20 +1,14 @@
 "use client";
 
+import { Badge } from "../../../components/ui/badge";
+import { Surface } from "../../../components/ui/surface";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Tags,
-  TrendingUp,
-  TrendingDown,
-  Wallet,
-  ShieldAlert,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, Tags, TrendingUp, TrendingDown, Wallet, ShieldAlert } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AddTransactionButton } from "../../../components/add-transaction-button";
-import { Skeleton } from "../../../components/skeleton";
+import { Skeleton } from "../../../components/ui/skeleton";
 import { useI18n } from "../../../components/i18n-provider";
 import { useNotification } from "../../../components/notification-provider";
 import { formatCompactMoney, formatMoney } from "../../../lib/money-format";
@@ -104,12 +98,9 @@ function generateCommandKey(prefix: string) {
 
 function Card({ children, className = "", ...props }: React.HTMLAttributes<HTMLElement>) {
   return (
-    <section
-      className={`rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)] ${className}`}
-      {...props}
-    >
+    <Surface as="section" padding="none" className={className} {...props}>
       {children}
-    </section>
+    </Surface>
   );
 }
 
@@ -308,14 +299,14 @@ function SpendingPace({
         description={t("dashboardOverview.spendingPaceDescription")}
       />
       <div className="mt-3 flex flex-wrap gap-2">
-        <span className="label-md rounded-full bg-[var(--color-primary-50)] px-3 py-1 text-[var(--color-primary-800)]">
+        <Badge tone="primary" compact>
           {t("dashboardOverview.monthElapsed", { percentage: elapsed })}
-        </span>
-        <span className="label-md rounded-full bg-[var(--color-surface-muted)] px-3 py-1 text-[var(--color-text-muted)]">
+        </Badge>
+        <Badge tone="neutral" compact>
           {budgetUsed === null
             ? t("dashboardOverview.noBudgetRatio")
             : t("dashboardOverview.budgetUsed", { percentage: budgetUsed })}
-        </span>
+        </Badge>
       </div>
       {points.length === 0 ? (
         <Empty label={t("dashboardOverview.noSpendingData")} />
@@ -415,7 +406,9 @@ function BudgetOverview({
                         data-testid="budget-category-icon"
                         className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-[var(--color-border-subtle)]"
                         style={{
-                          backgroundColor: categoryColor ? `${categoryColor}18` : "var(--color-surface-muted)",
+                          backgroundColor: categoryColor
+                            ? `${categoryColor}18`
+                            : "var(--color-surface-muted)",
                         }}
                       >
                         <CategoryIcon
@@ -642,7 +635,7 @@ export function DashboardClient() {
   }, [data, recentReviewTxn]);
 
   const reviewTransactions = selectedCategory
-    ? categoryTxnsQuery.data?.items ?? []
+    ? (categoryTxnsQuery.data?.items ?? [])
     : recentReviewCollection;
 
   const clearEditState = () => {
@@ -690,7 +683,12 @@ export function DashboardClient() {
       const nextErrors: TransactionFormErrors = {};
       for (const issue of validation.error.issues) {
         const field = issue.path[0];
-        if (field === "amount" || field === "accountId" || field === "toAccountId" || field === "categoryId") {
+        if (
+          field === "amount" ||
+          field === "accountId" ||
+          field === "toAccountId" ||
+          field === "categoryId"
+        ) {
           nextErrors[field] = issue.message;
         }
       }
@@ -794,7 +792,9 @@ export function DashboardClient() {
                     data-testid="scoped-category-icon"
                     className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-[var(--color-border-subtle)]"
                     style={{
-                      backgroundColor: selectedCategory.color ? `${selectedCategory.color}18` : "var(--color-surface-muted)",
+                      backgroundColor: selectedCategory.color
+                        ? `${selectedCategory.color}18`
+                        : "var(--color-surface-muted)",
                     }}
                   >
                     <CategoryIcon
@@ -842,16 +842,14 @@ export function DashboardClient() {
         isLoading={Boolean(selectedCategory) && categoryTxnsQuery.isLoading}
         isError={Boolean(selectedCategory) && categoryTxnsQuery.isError}
         errorMessage={
-          selectedCategory && categoryTxnsQuery.error
-            ? extractErrorMessage(categoryTxnsQuery.error, t)
-            : null
+          selectedCategory && categoryTxnsQuery.error ? extractErrorMessage(categoryTxnsQuery.error, t) : null
         }
         onRetry={() => categoryTxnsQuery.refetch()}
         totalCount={selectedCategory ? categoryTxnsQuery.data?.total : recentReviewCollection.length}
         isPartialResult={Boolean(
           selectedCategory &&
-            categoryTxnsQuery.data &&
-            categoryTxnsQuery.data.total > (categoryTxnsQuery.data.items?.length ?? 0),
+          categoryTxnsQuery.data &&
+          categoryTxnsQuery.data.total > (categoryTxnsQuery.data.items?.length ?? 0),
         )}
         currency={currency}
         locale={locale}
@@ -862,9 +860,7 @@ export function DashboardClient() {
         }
         accountName={(id) => {
           if (!id) return "—";
-          const match = data.netWorth?.accounts?.find(
-            (acc) => acc.accountId === id || acc.id === id,
-          );
+          const match = data.netWorth?.accounts?.find((acc) => acc.accountId === id || acc.id === id);
           return match?.name || id;
         }}
         viewAllHref={categoryViewAllHref}

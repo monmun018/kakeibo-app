@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Button } from "../../components/button";
+import { Button } from "../../components/ui/button";
 import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";

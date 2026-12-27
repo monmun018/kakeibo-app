@@ -630,7 +630,8 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                         : "text-[var(--color-text-muted)]"
                     }`}
                   />
-                  <input
+                  <TextField
+                    wrapperClassName="h-full min-w-0 flex-1"
                     ref={merchantInputRef}
                     id="field-merchantName"
                     type="text"
@@ -691,7 +692,7 @@ export const ReceiptReviewForm = forwardRef<ReceiptReviewFormHandle, ReceiptRevi
                         onPreviewEvidence?.(null);
                       }
                     }}
-                    className="h-full min-w-0 flex-1 bg-transparent text-base text-[var(--color-text-strong)] outline-none placeholder:text-[var(--color-text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="h-full rounded-none border-none bg-transparent p-0 shadow-none focus:ring-0 text-base text-[var(--color-text-strong)] outline-none placeholder:text-[var(--color-text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
                   />
                   {merchantName && !isSubmitting && (showMerchantDropdown || merchantOpen) && (
                     <button

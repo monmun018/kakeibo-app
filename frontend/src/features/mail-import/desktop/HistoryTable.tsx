@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "../../../components/button";
+import { Button } from "../../../components/ui/button";
 import { useI18n } from "../../../components/i18n-provider";
 import { Badge } from "../../../components/ui/badge";
 import { formatMailDateTime, getMailRunStatusTone } from "../mail-import-format";

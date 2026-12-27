@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "../../components/ui/badge";
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -14,7 +15,7 @@ import {
   Upload,
 } from "lucide-react";
 import { Surface } from "../../components/ui/surface";
-import { Button } from "../../components/ui/button";
+import { Button, buttonClassName } from "../../components/ui/button";
 import { useI18n } from "../../components/i18n-provider";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { useSafeQueryClient } from "../../lib/query-client";
@@ -23,11 +24,9 @@ import { getMufgSetup } from "./api";
 import type { MufgSetupResponse } from "./model";
 import { AddBankAccountDialog } from "./AddBankAccountDialog";
 
-const actionClass =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm sm:px-4 font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]";
-const secondaryClass = `${actionClass} border border-[var(--color-border-default)] bg-[var(--color-surface-default)] text-[var(--color-text-strong)] hover:bg-[var(--color-surface-muted)]`;
-const primaryClass = `${actionClass} bg-[var(--color-primary-800)] text-[var(--color-text-inverse)] hover:bg-[var(--color-primary-900)]`;
-
+const actionClass = buttonClassName({ variant: "ghost", size: "lg" });
+const secondaryClass = buttonClassName({ variant: "secondary", size: "lg" });
+const primaryClass = buttonClassName({ size: "lg" });
 export function BanksHubScreen() {
   const { t } = useI18n();
   const queryClient = useSafeQueryClient();
@@ -96,18 +95,14 @@ export function BanksHubScreen() {
                 <h2 id="accounts-heading" className="text-base font-semibold text-[var(--color-text-strong)]">
                   登録済みのMUFG口座
                 </h2>
-                <span className="rounded-full bg-[var(--color-surface-soft)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-muted)]">
+                <Badge tone="neutral" compact>
                   {setup.eligibleAccounts.length} 口座
-                </span>
+                </Badge>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsAddModalOpen(true)}
-                className={secondaryClass}
-              >
+              <Button variant="secondary" size="lg" type="button" onClick={() => setIsAddModalOpen(true)}>
                 <Plus aria-hidden="true" className="h-4 w-4" />
                 口座を追加
-              </button>
+              </Button>
             </div>
             <Surface
               padding="none"
@@ -186,14 +181,16 @@ export function BanksHubScreen() {
           <p className="mt-2 max-w-md text-sm leading-relaxed text-[var(--color-text-muted)]">
             まず三菱UFJ銀行の円口座を登録してください。登録後にCSV明細の取り込みと自動分類を利用できます。
           </p>
-          <button
+          <Button
+            variant="primary"
+            size="lg"
             type="button"
             onClick={() => setIsAddModalOpen(true)}
-            className={`${primaryClass} mt-6`}
+            className="mt-6"
           >
             <Plus aria-hidden="true" className="h-4 w-4" />
             MUFG口座を作成
-          </button>
+          </Button>
         </Surface>
       ) : null}
 

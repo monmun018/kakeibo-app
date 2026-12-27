@@ -1,8 +1,10 @@
 "use client";
 
+import { TextField } from "../../../components/ui/field";
+import { Surface } from "../../../components/ui/surface";
 import type { ReactNode } from "react";
 import { Check, Pencil, Trash2 } from "lucide-react";
-import { Button } from "../../../components/button";
+import { Button } from "../../../components/ui/button";
 import { useI18n } from "../../../components/i18n-provider";
 import { ActionMenu } from "../../../components/ui/action-menu";
 import { BudgetProgress, type BudgetProgressStatus } from "../../../components/ui/budget-progress";
@@ -44,10 +46,7 @@ function fmt(value: number) {
 }
 
 export function buildBudgetRowActionItems(
-  rowActionHandlers: Pick<
-    BudgetCardSharedProps,
-    "onEditCategory" | "onClearBudget" | "onDeleteCategory"
-  >,
+  rowActionHandlers: Pick<BudgetCardSharedProps, "onEditCategory" | "onClearBudget" | "onDeleteCategory">,
   t: (key: string) => string,
 ) {
   return [
@@ -111,9 +110,7 @@ export function BudgetCategoryOverview({
           <span
             className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--color-border-subtle)]"
             style={{
-              backgroundColor: row.categoryColor
-                ? `${row.categoryColor}18`
-                : "var(--color-surface-muted)",
+              backgroundColor: row.categoryColor ? `${row.categoryColor}18` : "var(--color-surface-muted)",
             }}
           >
             <CategoryIcon
@@ -121,45 +118,37 @@ export function BudgetCategoryOverview({
               style={{ color: row.categoryColor || "var(--color-primary-600)" }}
             />
           </span>
-          <span className="text-base font-bold text-[var(--color-text-strong)]">
-            {row.categoryName}
-          </span>
+          <span className="text-base font-bold text-[var(--color-text-strong)]">{row.categoryName}</span>
         </div>
 
         {headerAction}
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
+        <Surface padding="none" variant="muted" className="px-3 py-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
             {t("budgetsPage.budgetLabel")}
           </p>
-          <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">
-            {fmt(row.amount)}
-          </p>
-        </div>
-        <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
+          <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">{fmt(row.amount)}</p>
+        </Surface>
+        <Surface padding="none" variant="muted" className="px-3 py-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
             {t("budgetsPage.spent")}
           </p>
-          <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">
-            {fmt(row.spent)}
-          </p>
-        </div>
-        <div className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2">
+          <p className="mt-0.5 text-sm font-bold text-[var(--color-text-strong)]">{fmt(row.spent)}</p>
+        </Surface>
+        <Surface padding="none" variant="muted" className="px-3 py-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
             {t("budgetsPage.remaining")}
           </p>
           <p
             className={`mt-0.5 text-sm font-bold ${
-              row.remaining < 0
-                ? "text-[var(--color-error-700)]"
-                : "text-[var(--color-text-strong)]"
+              row.remaining < 0 ? "text-[var(--color-error-700)]" : "text-[var(--color-text-strong)]"
             }`}
           >
             {fmt(row.remaining)}
           </p>
-        </div>
+        </Surface>
       </div>
 
       <BudgetProgress
@@ -212,9 +201,7 @@ export function BudgetDraftEditor({
   const { t } = useI18n();
 
   return (
-    <div
-      className={`rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3 ${panelClassName ?? ""}`}
-    >
+    <Surface padding="none" variant="muted" className={` p-3 ${panelClassName ?? ""}`}>
       <div className="flex items-center justify-between">
         <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
           {t("budgetsPage.editBudget")}
@@ -223,7 +210,9 @@ export function BudgetDraftEditor({
       </div>
 
       <div className="mt-2 flex gap-2">
-        <input
+        <TextField
+          size="sm"
+          wrapperClassName="min-w-0 flex-1"
           type="text"
           data-testid={`budget-input-${row.categoryId}`}
           inputMode={fractionDigits === 0 ? "numeric" : "decimal"}
@@ -231,7 +220,6 @@ export function BudgetDraftEditor({
           onChange={(event) => onDraftChange(event.target.value)}
           placeholder={inputPlaceholder}
           disabled={isSaving}
-          className="w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-sm text-[var(--color-text-strong)] outline-none transition focus:border-[var(--color-primary-400)] focus:ring-4 focus:ring-[var(--focus-ring)]"
         />
         <Button type="submit" size="sm" disabled={isSaving}>
           {isSuccessSaved ? <Check className="h-4 w-4" aria-hidden="true" /> : t("budgetsPage.update")}
@@ -259,6 +247,6 @@ export function BudgetDraftEditor({
           {t("budgetsPage.useSpent")}
         </button>
       </div>
-    </div>
+    </Surface>
   );
 }

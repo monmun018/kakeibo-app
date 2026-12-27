@@ -1,7 +1,10 @@
 "use client";
 
-import React, { Fragment, useMemo, useState } from "react";
-import { Dialog, Transition } from "@headlessui/react";
+import { DialogShell } from "../../../components/ui/dialog-shell";
+import { Surface } from "../../../components/ui/surface";
+import { Button, buttonClassName } from "../../../components/ui/button";
+import React, { useMemo, useState } from "react";
+import { Dialog } from "@headlessui/react";
 import { ArrowLeftRight, ArrowRight, X } from "lucide-react";
 import Link from "next/link";
 import { useI18n } from "../../../components/i18n-provider";
@@ -223,281 +226,240 @@ export function TransactionScopedReviewSurface({
     : `${transactions.length} ${t("transactions.list.countSuffix") || "giao dịch"}`;
 
   return (
-    <Transition show={isOpen} as={Fragment}>
-      <Dialog onClose={onClose} className="relative z-50">
-        {/* Backdrop Overlay */}
-        <Transition.Child
-          as={Fragment}
-          enter="transition-opacity ease-out duration-300"
-          enterFrom="opacity-0"
-          enterTo="opacity-100"
-          leave="transition-opacity ease-in duration-200"
-          leaveFrom="opacity-100"
-          leaveTo="opacity-0"
-        >
-          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs" aria-hidden="true" />
-        </Transition.Child>
-
-        <div className="fixed inset-0 overflow-hidden">
-          <div className="absolute inset-0 overflow-hidden">
-            <div className="pointer-events-none fixed inset-y-0 right-0 flex max-w-full pl-0 md:pl-10">
-              <Transition.Child
-                as={Fragment}
-                enter="transform transition ease-out duration-300"
-                enterFrom="translate-x-full"
-                enterTo="translate-x-0"
-                leave="transform transition ease-in duration-200"
-                leaveFrom="translate-x-0"
-                leaveTo="translate-x-full"
-              >
-                <Dialog.Panel className="pointer-events-auto flex h-full w-screen max-w-full md:max-w-md lg:max-w-lg flex-col bg-[var(--color-surface-default)] shadow-2xl border-l border-[var(--color-border-subtle)]">
-                  {/* Sticky Header with Close Button */}
-                  <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3.5 sm:px-6">
-                    <div className="min-w-0 flex-1">
-                      <Dialog.Title className="truncate text-base sm:text-lg font-bold text-[var(--color-text-strong)]">
-                        {isEditing
-                          ? t("transactions.review.edit") || "Edit transaction"
-                          : activeTransaction
-                          ? t("transactions.review.title") || "Chi tiết giao dịch"
-                          : title || t("nav.transactions")}
-                      </Dialog.Title>
-                      {description && !activeTransaction ? (
-                        <p className="truncate text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">
-                          {description}
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="ml-3 inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                      aria-label={t("common.close") || "Close"}
-                    >
-                      <X className="h-5 w-5" />
-                    </button>
-                  </div>
-
-                  {/* Independently Scrollable Body Area */}
-                  <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-                    {isEditing ? (
-                      editContent
-                    ) : activeTransaction ? (
-                      /* Detail View */
-                      <TransactionDetailView
-                        transaction={activeTransaction}
-                        accountName={accountName}
-                        categoryName={categoryName}
-                        accountCurrency={accountCurrency}
-                        currency={currency}
-                        locale={locale}
-                        backLabel={backLabel}
-                        onBack={transactions.length > 0 ? handleBackToCollection : undefined}
-                        onEdit={onEdit}
-                        onDelete={onDelete}
-                      />
-                    ) : isLoading ? (
-                      /* Loading State */
-                      <div className="py-12">
-                        <LoadingState label={t("common.loading") || "Đang tải…"} />
-                      </div>
-                    ) : isError || Boolean(errorMessage) ? (
-                      /* Recoverable Error State */
-                      <div className="py-12">
-                        <ErrorState
-                          title={
-                            errorMessage ||
-                            t("transactions.errors.loadTransactions") ||
-                            "Không thể tải danh sách giao dịch"
-                          }
-                          action={
-                            onRetry ? (
-                              <button
-                                type="button"
-                                onClick={onRetry}
-                                className="label-md inline-flex items-center gap-1.5 rounded-[10px] bg-[var(--color-primary-800)] px-4 py-2 text-[var(--color-text-inverse)] hover:bg-[var(--color-primary-900)] transition shadow-[var(--shadow-button-primary)] cursor-pointer"
-                              >
-                                {t("common.retry") || "Thử lại"}
-                              </button>
-                            ) : null
-                          }
-                        />
-                      </div>
-                    ) : transactions.length === 0 ? (
-                      /* Empty State */
-                      <div className="py-12">
-                        <EmptyState
-                          title={t("transactions.noData") || "Chưa có giao dịch"}
-                          description={t("transactions.description") || ""}
-                        />
-                      </div>
-                    ) : (
-                      /* Collection View */
-                      <div className="space-y-4">
-                        {/* Collection Summary Totals */}
-                        <div
-                          data-ui="review-summary"
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-[var(--color-surface-muted)]/50 p-3 text-xs sm:text-sm"
-                        >
-                          <span className="font-semibold text-[var(--color-text-muted)]">{countText}</span>
-                          {summaryByCurrency.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-3 font-bold">
-                              {summaryByCurrency.map((entry) => (
-                                <div key={entry.currency} className="flex items-center gap-2">
-                                  <span className="rounded-full bg-[var(--color-surface-default)] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[var(--color-text-muted)]">
-                                    {entry.currency}
-                                  </span>
-                                  {entry.income > 0 && (
-                                    <span className="text-[var(--color-success-600)]">
-                                      +{formatMoney(entry.income, entry.currency, { locale })}
-                                    </span>
-                                  )}
-                                  {entry.expense > 0 && (
-                                    <span className="text-[var(--color-error-700)]">
-                                      -{formatMoney(entry.expense, entry.currency, { locale })}
-                                    </span>
-                                  )}
-                                  {summaryByCurrency.length === 1 && (
-                                    <span className="text-[var(--color-text-muted)]">
-                                      · {t("calendar.labels.net") || "Net"}{" "}
-                                      <span
-                                        className={
-                                          entry.net >= 0
-                                            ? "text-[var(--color-success-600)]"
-                                            : "text-[var(--color-error-700)]"
-                                        }
-                                      >
-                                        {entry.net >= 0 ? "+" : "-"}
-                                        {formatMoney(Math.abs(entry.net), entry.currency, { locale })}
-                                      </span>
-                                    </span>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Transaction Feed */}
-                        <div className="overflow-hidden rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] divide-y divide-[var(--color-border-subtle)] shadow-xs">
-                          {transactions.map((txn) => {
-                            const itemTitle =
-                              txn.note?.trim() ||
-                              txn.counterpartyName?.trim() ||
-                              (txn.type === "transfer"
-                                ? `${accountName ? accountName(txn.accountId) : "—"} → ${
-                                    accountName ? accountName(txn.toAccountId) : "—"
-                                  }`
-                                : categoryName
-                                  ? categoryName(txn.categoryId)
-                                  : "—");
-                            const isConvertedTransfer = txn.originKind === "account_deletion_transfer";
-                            const originDirectionText = isConvertedTransfer
-                              ? txn.originTransferDirection === "in"
-                                ? t("transactions.convertedTransfer.fromDeletedWallet", {
-                                    name: txn.originAccountName || "—",
-                                  })
-                                : t("transactions.convertedTransfer.toDeletedWallet", {
-                                    name: txn.originAccountName || "—",
-                                  })
-                              : null;
-
-                            const itemSubtitle =
-                              txn.type === "transfer"
-                                ? `${t("transactions.types.transfer")} · ${
-                                    accountName ? accountName(txn.accountId) : "—"
-                                  }`
-                                : isConvertedTransfer
-                                  ? `${originDirectionText} · ${accountName ? accountName(txn.accountId) : "—"}`
-                                  : `${categoryName ? categoryName(txn.categoryId) : "—"} · ${
-                                      accountName ? accountName(txn.accountId) : "—"
-                                    }`;
-                            const amountPrefix =
-                              txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
-                            const TypeIcon = getTransactionTypeIcon(txn.type);
-                            const itemCurrency =
-                              txn.currency ||
-                              (accountCurrency ? accountCurrency(txn.accountId) : undefined) ||
-                              currency ||
-                              "VND";
-                            const formattedSignedAmount = `${amountPrefix}${formatMoney(
-                              Math.abs(txn.amount ?? 0),
-                              itemCurrency,
-                              { locale },
-                            )}`;
-
-                            return (
-                              <TransactionRow
-                                key={txn.transactionId}
-                                tone={txn.type}
-                                leading={<TypeIcon className="h-4 w-4" strokeWidth={2.25} />}
-                                title={itemTitle}
-                                badge={
-                                  <div className="inline-flex items-center gap-1.5">
-                                    <TransactionSourceBadge source={txn.source} />
-                                    <ConvertedTransferBadge
-                                      originKind={txn.originKind}
-                                      originTransferDirection={txn.originTransferDirection}
-                                      originAccountName={txn.originAccountName}
-                                    />
-                                  </div>
-                                }
-                                subtitle={itemSubtitle}
-                                amount={formattedSignedAmount}
-                                amountMeta={txn.txnDate || "—"}
-                                ariaLabel={t("transactions.review.openItem", {
-                                  title: itemTitle,
-                                  amount: formattedSignedAmount,
-                                })}
-                                onActivate={() => handleSelect(txn)}
-                                density="compact"
-                              />
-                            );
-                          })}
-                        </div>
-
-                        {/* View All Action */}
-                        {(viewAllHref || onViewAll) && (
-                          <div className="pt-1">
-                            {viewAllHref ? (
-                              <Link
-                                href={viewAllHref}
-                                className="flex items-center justify-center gap-2 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 py-2.5 text-sm font-semibold text-[var(--color-primary-800)] hover:bg-[var(--color-surface-muted)] transition shadow-xs"
-                              >
-                                <span>
-                                  {viewAllLabel ||
-                                    t("transactions.review.viewAll") ||
-                                    t("common.viewAll") ||
-                                    "Xem tất cả"}
-                                </span>
-                                <ArrowRight className="h-4 w-4" />
-                              </Link>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={onViewAll}
-                                className="flex items-center justify-center gap-2 w-full rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-4 py-2.5 text-sm font-semibold text-[var(--color-primary-800)] hover:bg-[var(--color-surface-muted)] transition shadow-xs cursor-pointer"
-                              >
-                                <span>
-                                  {viewAllLabel ||
-                                    t("transactions.review.viewAll") ||
-                                    t("common.viewAll") ||
-                                    "Xem tất cả"}
-                                </span>
-                                <ArrowRight className="h-4 w-4" />
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </Dialog.Panel>
-              </Transition.Child>
-            </div>
-          </div>
+    <DialogShell open={isOpen} onClose={onClose} layout="drawer">
+      {/* Sticky Header with Close Button */}
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-3.5 sm:px-6">
+        <div className="min-w-0 flex-1">
+          <Dialog.Title className="truncate text-base sm:text-lg font-bold text-[var(--color-text-strong)]">
+            {isEditing
+              ? t("transactions.review.edit") || "Edit transaction"
+              : activeTransaction
+                ? t("transactions.review.title") || "Chi tiết giao dịch"
+                : title || t("nav.transactions")}
+          </Dialog.Title>
+          {description && !activeTransaction ? (
+            <p className="truncate text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">{description}</p>
+          ) : null}
         </div>
-      </Dialog>
-    </Transition>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="ml-3 inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          aria-label={t("common.close") || "Close"}
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+
+      {/* Independently Scrollable Body Area */}
+      <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+        {isEditing ? (
+          editContent
+        ) : activeTransaction ? (
+          /* Detail View */
+          <TransactionDetailView
+            transaction={activeTransaction}
+            accountName={accountName}
+            categoryName={categoryName}
+            accountCurrency={accountCurrency}
+            currency={currency}
+            locale={locale}
+            backLabel={backLabel}
+            onBack={transactions.length > 0 ? handleBackToCollection : undefined}
+            onEdit={onEdit}
+            onDelete={onDelete}
+          />
+        ) : isLoading ? (
+          /* Loading State */
+          <div className="py-12">
+            <LoadingState label={t("common.loading") || "Đang tải…"} />
+          </div>
+        ) : isError || Boolean(errorMessage) ? (
+          /* Recoverable Error State */
+          <div className="py-12">
+            <ErrorState
+              title={
+                errorMessage ||
+                t("transactions.errors.loadTransactions") ||
+                "Không thể tải danh sách giao dịch"
+              }
+              action={
+                onRetry ? (
+                  <Button variant="primary" type="button" onClick={onRetry}>
+                    {t("common.retry") || "Thử lại"}
+                  </Button>
+                ) : null
+              }
+            />
+          </div>
+        ) : transactions.length === 0 ? (
+          /* Empty State */
+          <div className="py-12">
+            <EmptyState
+              title={t("transactions.noData") || "Chưa có giao dịch"}
+              description={t("transactions.description") || ""}
+            />
+          </div>
+        ) : (
+          /* Collection View */
+          <div className="space-y-4">
+            {/* Collection Summary Totals */}
+            <div
+              data-ui="review-summary"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-[var(--color-surface-muted)]/50 p-3 text-xs sm:text-sm"
+            >
+              <span className="font-semibold text-[var(--color-text-muted)]">{countText}</span>
+              {summaryByCurrency.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3 font-bold">
+                  {summaryByCurrency.map((entry) => (
+                    <div key={entry.currency} className="flex items-center gap-2">
+                      <span className="rounded-full bg-[var(--color-surface-default)] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[var(--color-text-muted)]">
+                        {entry.currency}
+                      </span>
+                      {entry.income > 0 && (
+                        <span className="text-[var(--color-success-600)]">
+                          +{formatMoney(entry.income, entry.currency, { locale })}
+                        </span>
+                      )}
+                      {entry.expense > 0 && (
+                        <span className="text-[var(--color-error-700)]">
+                          -{formatMoney(entry.expense, entry.currency, { locale })}
+                        </span>
+                      )}
+                      {summaryByCurrency.length === 1 && (
+                        <span className="text-[var(--color-text-muted)]">
+                          · {t("calendar.labels.net") || "Net"}{" "}
+                          <span
+                            className={
+                              entry.net >= 0
+                                ? "text-[var(--color-success-600)]"
+                                : "text-[var(--color-error-700)]"
+                            }
+                          >
+                            {entry.net >= 0 ? "+" : "-"}
+                            {formatMoney(Math.abs(entry.net), entry.currency, { locale })}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Transaction Feed */}
+            <Surface
+              padding="none"
+              className="overflow-hidden divide-y divide-[var(--color-border-subtle)] shadow-xs"
+            >
+              {transactions.map((txn) => {
+                const itemTitle =
+                  txn.note?.trim() ||
+                  txn.counterpartyName?.trim() ||
+                  (txn.type === "transfer"
+                    ? `${accountName ? accountName(txn.accountId) : "—"} → ${
+                        accountName ? accountName(txn.toAccountId) : "—"
+                      }`
+                    : categoryName
+                      ? categoryName(txn.categoryId)
+                      : "—");
+                const isConvertedTransfer = txn.originKind === "account_deletion_transfer";
+                const originDirectionText = isConvertedTransfer
+                  ? txn.originTransferDirection === "in"
+                    ? t("transactions.convertedTransfer.fromDeletedWallet", {
+                        name: txn.originAccountName || "—",
+                      })
+                    : t("transactions.convertedTransfer.toDeletedWallet", {
+                        name: txn.originAccountName || "—",
+                      })
+                  : null;
+
+                const itemSubtitle =
+                  txn.type === "transfer"
+                    ? `${t("transactions.types.transfer")} · ${
+                        accountName ? accountName(txn.accountId) : "—"
+                      }`
+                    : isConvertedTransfer
+                      ? `${originDirectionText} · ${accountName ? accountName(txn.accountId) : "—"}`
+                      : `${categoryName ? categoryName(txn.categoryId) : "—"} · ${
+                          accountName ? accountName(txn.accountId) : "—"
+                        }`;
+                const amountPrefix = txn.type === "income" ? "+" : txn.type === "transfer" ? "" : "-";
+                const TypeIcon = getTransactionTypeIcon(txn.type);
+                const itemCurrency =
+                  txn.currency ||
+                  (accountCurrency ? accountCurrency(txn.accountId) : undefined) ||
+                  currency ||
+                  "VND";
+                const formattedSignedAmount = `${amountPrefix}${formatMoney(
+                  Math.abs(txn.amount ?? 0),
+                  itemCurrency,
+                  { locale },
+                )}`;
+
+                return (
+                  <TransactionRow
+                    key={txn.transactionId}
+                    tone={txn.type}
+                    leading={<TypeIcon className="h-4 w-4" strokeWidth={2.25} />}
+                    title={itemTitle}
+                    badge={
+                      <div className="inline-flex items-center gap-1.5">
+                        <TransactionSourceBadge source={txn.source} />
+                        <ConvertedTransferBadge
+                          originKind={txn.originKind}
+                          originTransferDirection={txn.originTransferDirection}
+                          originAccountName={txn.originAccountName}
+                        />
+                      </div>
+                    }
+                    subtitle={itemSubtitle}
+                    amount={formattedSignedAmount}
+                    amountMeta={txn.txnDate || "—"}
+                    ariaLabel={t("transactions.review.openItem", {
+                      title: itemTitle,
+                      amount: formattedSignedAmount,
+                    })}
+                    onActivate={() => handleSelect(txn)}
+                    density="compact"
+                  />
+                );
+              })}
+            </Surface>
+
+            {/* View All Action */}
+            {(viewAllHref || onViewAll) && (
+              <div className="pt-1">
+                {viewAllHref ? (
+                  <Link
+                    href={viewAllHref}
+                    className={buttonClassName({ variant: "secondary", size: "md", fullWidth: true })}
+                  >
+                    <span>
+                      {viewAllLabel ||
+                        t("transactions.review.viewAll") ||
+                        t("common.viewAll") ||
+                        "Xem tất cả"}
+                    </span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                ) : (
+                  <Button variant="secondary" type="button" onClick={onViewAll} className="w-full">
+                    <span>
+                      {viewAllLabel ||
+                        t("transactions.review.viewAll") ||
+                        t("common.viewAll") ||
+                        "Xem tất cả"}
+                    </span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </DialogShell>
   );
 }

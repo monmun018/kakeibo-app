@@ -4,9 +4,9 @@ import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { Button } from "../components/button";
+import { Button } from "../components/ui/button";
 import { NotificationProvider, useNotification } from "../components/notification-provider";
-import { Skeleton } from "../components/skeleton";
+import { Skeleton } from "../components/ui/skeleton";
 import { SelectField, TextField, TextareaField } from "../components/ui/field";
 import { I18nProvider } from "../components/i18n-provider";
 import { PageHeader } from "../components/ui/page-header";
@@ -54,6 +54,19 @@ describe("ui foundation primitives", () => {
     );
 
     expect(screen.getByRole("button", { name: "Saved" })).toBeEnabled();
+  });
+
+  it.each([TextField, TextareaField])("preserves external validation and hints on text controls", (Field) => {
+    render(
+      <>
+        <span id="label">Note</span>
+        <span id="notice">Check spelling</span>
+        <Field aria-labelledby="label" aria-invalid="true" aria-describedby="notice" helperText="Required" />
+      </>,
+    );
+    const field = screen.getByRole("textbox", { name: "Note" });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription("Check spelling Required");
   });
 
   it("preserves external select labels, validation and descriptions alongside local hints", () => {

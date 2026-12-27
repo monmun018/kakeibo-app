@@ -1,5 +1,6 @@
 "use client";
 
+import { Surface } from "../../../components/ui/surface";
 import Link from "next/link";
 import React from "react";
 import { formatMoney } from "../../../lib/money-format";
@@ -7,10 +8,7 @@ import type { Translate } from "../../../lib/api-error";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { cn } from "../../../lib/cn";
 import { getCategoryIcon } from "../../../lib/category-icons";
-import {
-  buildCategoryRanking,
-  type CategoryRankingItem,
-} from "../dashboard-overview-model";
+import { buildCategoryRanking, type CategoryRankingItem } from "../dashboard-overview-model";
 import type { DashboardData } from "../model";
 
 /**
@@ -81,12 +79,11 @@ export function CategoryRanking({
   const items = buildCategoryRanking(data.monthly.categoryRankingInBase, data.categories);
 
   return (
-    <section
+    <Surface
+      as="section"
+      padding="none"
       data-dashboard-section="category-ranking"
-      className={cn(
-        "rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] px-4 py-4 sm:px-5 shadow-[var(--shadow-soft)]",
-        className,
-      )}
+      className={cn(" px-4 py-4 sm:px-5 ", className)}
     >
       <SectionHeader
         title={t("dashboardOverview.categoryRanking")}
@@ -159,7 +156,9 @@ export function CategoryRanking({
                     aria-label={accessibleLabel}
                     className={cn(
                       "group w-full rounded-[14px] p-2 text-left transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer",
-                      isSelected ? "bg-[var(--color-surface-muted)] ring-1 ring-[var(--color-primary-300)]" : "",
+                      isSelected
+                        ? "bg-[var(--color-surface-muted)] ring-1 ring-[var(--color-primary-300)]"
+                        : "",
                     )}
                   >
                     {content}
@@ -172,6 +171,6 @@ export function CategoryRanking({
           })}
         </ol>
       )}
-    </section>
+    </Surface>
   );
 }

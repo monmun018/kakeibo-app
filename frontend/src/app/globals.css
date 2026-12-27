@@ -210,17 +210,19 @@ body {
   font-family: inherit;
 }
 
-.public-page-shell {
-  padding-top: max(3rem, var(--safe-area-top));
-  padding-right: max(1rem, calc(1rem + var(--safe-area-right)));
-  padding-bottom: max(3rem, var(--safe-area-bottom));
-  padding-left: max(1rem, calc(1rem + var(--safe-area-left)));
-}
-
-@media (min-width: 640px) {
+@layer components {
   .public-page-shell {
-    padding-right: max(1.5rem, calc(1.5rem + var(--safe-area-right)));
-    padding-left: max(1.5rem, calc(1.5rem + var(--safe-area-left)));
+    padding-top: max(3rem, var(--safe-area-top));
+    padding-right: max(1rem, calc(1rem + var(--safe-area-right)));
+    padding-bottom: max(3rem, var(--safe-area-bottom));
+    padding-left: max(1rem, calc(1rem + var(--safe-area-left)));
+  }
+
+  @media (min-width: 640px) {
+    .public-page-shell {
+      padding-right: max(1.5rem, calc(1.5rem + var(--safe-area-right)));
+      padding-left: max(1.5rem, calc(1.5rem + var(--safe-area-left)));
+    }
   }
 }
 
@@ -240,17 +242,17 @@ body {
   a:hover {
     color: var(--color-primary-900);
   }
-}
 
-code {
-  border: 1px solid var(--color-border-subtle);
-  background: var(--color-surface-muted);
-  color: var(--color-text-strong);
-  @apply rounded-md px-1.5 py-0.5 text-sm;
-}
+  code {
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-muted);
+    color: var(--color-text-strong);
+    @apply rounded-md px-1.5 py-0.5 text-sm;
+  }
 
-::selection {
-  background: rgba(87, 200, 169, 0.25);
+  ::selection {
+    background: rgba(87, 200, 169, 0.25);
+  }
 }
 
 @layer components {
@@ -555,39 +557,18 @@ code {
   }
 }
 
-/* Dev console legacy styles */
-.container {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 24px;
-  color: var(--color-text-strong);
-}
-
-.card {
-  background: var(--color-surface-default);
-  border-radius: 12px;
-  padding: 16px;
-  box-shadow: var(--shadow-card);
-  border: 1px solid var(--color-border-default);
-  margin-bottom: 16px;
-}
-
-.row {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-pre {
-  white-space: pre-wrap;
-  word-break: break-word;
-  background: var(--color-neutral-950);
-  color: #e8e8e8;
-  padding: 12px;
-  border-radius: 8px;
-  max-height: 320px;
-  overflow: auto;
-  border: 1px solid var(--color-border-default);
+@layer base {
+  pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: var(--color-neutral-950);
+    color: #e8e8e8;
+    padding: 12px;
+    border-radius: 8px;
+    max-height: 320px;
+    overflow: auto;
+    border: 1px solid var(--color-border-default);
+  }
 }
 
 @keyframes notification-progress {

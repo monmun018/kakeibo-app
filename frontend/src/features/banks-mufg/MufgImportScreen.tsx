@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { Surface } from "../../components/ui/surface";
 import { SelectField } from "../../components/ui/field";
-import { Button } from "../../components/ui/button";
+import { Button, buttonClassName } from "../../components/ui/button";
 import { useIsPhone } from "../../hooks/use-is-phone";
 import { usePageHeader } from "../../hooks/use-page-header";
 import { useSafeQueryClient } from "../../lib/query-client";
@@ -301,14 +301,11 @@ export function MufgImportScreen() {
           <div className="flex justify-center gap-3 pt-2">
             <Link
               href="/accounts?create=1&providerCode=101&type=bank&currency=JPY&name=三菱UFJ銀行"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--color-primary-800)] px-5 text-sm font-semibold text-[var(--color-text-inverse)] transition hover:bg-[var(--color-primary-900)]"
+              className={buttonClassName({ variant: "primary", size: "lg" })}
             >
               MUFG口座を作成
             </Link>
-            <Link
-              href="/banks"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-5 text-sm font-semibold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)]"
-            >
+            <Link href="/banks" className={buttonClassName({ variant: "secondary", size: "lg" })}>
               戻る
             </Link>
           </div>
@@ -343,14 +340,11 @@ export function MufgImportScreen() {
           <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
             <Link
               href={`/transactions?accountId=${encodeURIComponent(selectedAccountId)}`}
-              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--color-primary-800)] px-5 text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)]"
+              className={buttonClassName({ variant: "primary", size: "lg" })}
             >
               取引一覧を見る
             </Link>
-            <Link
-              href="/banks"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-5 text-sm font-semibold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)]"
-            >
+            <Link href="/banks" className={buttonClassName({ variant: "secondary", size: "lg" })}>
               銀行連携へ戻る
             </Link>
           </div>
@@ -430,14 +424,15 @@ export function MufgImportScreen() {
                     aria-label="MUFG CSVファイル"
                     className="hidden"
                   />
-                  <button
+                  <Button
+                    variant="secondary"
+                    size="lg"
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-5 text-sm font-semibold text-[var(--color-text-strong)] transition hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                   >
                     <FileSpreadsheet className="h-4 w-4" />
                     <span>{file ? "ファイルを変更" : "ファイルを選択"}</span>
-                  </button>
+                  </Button>
                   <span className="text-xs text-[var(--color-text-muted)]">
                     またはファイルをここにドラッグ＆ドロップ
                   </span>

@@ -1506,6 +1506,9 @@ describe("TransactionsScreen with React Query & Top Header Slot", () => {
     expect(within(chipsContainer).getByText("Ví tiền mặt")).toBeInTheDocument();
     expect(within(chipsContainer).getByText("Ăn uống")).toBeInTheDocument();
 
+    await user.click(within(chipsContainer).getByText(/coffee/i));
+    expect(screen.getByDisplayValue("coffee")).toHaveFocus();
+
     // Remove category chip
     const removeCategoryBtn = within(chipsContainer).getByRole("button", {
       name: /remove.*ăn uống|xóa.*ăn uống/i,

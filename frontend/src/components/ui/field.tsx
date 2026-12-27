@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import {
+  AriaAttributes,
   ComponentPropsWithoutRef,
   ReactNode,
   SelectHTMLAttributes,
@@ -47,10 +48,21 @@ const toneClasses: Record<FieldTone, string> = {
 export const fieldControlClassName =
   "body-md w-full rounded-[14px] border px-3.5 py-3 outline-none shadow-[var(--shadow-soft)] transition-[border-color,box-shadow,background-color] duration-150 disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]";
 
-function describedBy(id: string, helperText?: ReactNode, error?: ReactNode) {
-  return (
-    [helperText ? helperId(id) : null, error ? errorId(id) : null].filter(Boolean).join(" ") || undefined
-  );
+function fieldAccessibility(
+  props: AriaAttributes,
+  id: string,
+  label?: ReactNode,
+  helperText?: ReactNode,
+  error?: ReactNode,
+) {
+  return {
+    "aria-labelledby": props["aria-labelledby"] ?? (label ? labelId(id) : undefined),
+    "aria-invalid": error ? true : props["aria-invalid"],
+    "aria-describedby":
+      [props["aria-describedby"], helperText ? helperId(id) : null, error ? errorId(id) : null]
+        .filter(Boolean)
+        .join(" ") || undefined,
+  };
 }
 
 function FieldFrame({
@@ -143,9 +155,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         {...props}
         ref={ref}
         id={controlId}
-        aria-labelledby={label ? labelId(controlId) : undefined}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(controlId, helperText, error)}
+        {...fieldAccessibility(props, controlId, label, helperText, error)}
         className={cn(
           fieldControlClassName,
           size === "sm" && "h-9 rounded-[12px] px-3 py-1.5 text-[13px] shadow-none",
@@ -201,13 +211,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
           {...props}
           ref={ref}
           id={controlId}
-          aria-labelledby={props["aria-labelledby"] ?? (label ? labelId(controlId) : undefined)}
-          aria-invalid={error ? true : props["aria-invalid"]}
-          aria-describedby={
-            [props["aria-describedby"], describedBy(controlId, helperText, error)]
-              .filter(Boolean)
-              .join(" ") || undefined
-          }
+          {...fieldAccessibility(props, controlId, label, helperText, error)}
           className={cn(
             fieldControlClassName,
             "kakeibo-select appearance-none font-medium",
@@ -271,9 +275,7 @@ export const TextareaField = forwardRef<HTMLTextAreaElement, TextareaFieldProps>
         {...props}
         ref={ref}
         id={controlId}
-        aria-labelledby={label ? labelId(controlId) : undefined}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(controlId, helperText, error)}
+        {...fieldAccessibility(props, controlId, label, helperText, error)}
         className={cn(
           fieldControlClassName,
           toneClasses[tone],

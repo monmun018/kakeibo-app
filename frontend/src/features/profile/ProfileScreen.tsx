@@ -1,5 +1,7 @@
 "use client";
 
+import { TextField } from "../../components/ui/field";
+import { Button } from "../../components/ui/button";
 import React, { useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronRight, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
@@ -7,7 +9,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useI18n } from "../../components/i18n-provider";
 import { useNotification } from "../../components/notification-provider";
-import { Skeleton } from "../../components/skeleton";
+import { Skeleton } from "../../components/ui/skeleton";
 import { extractErrorMessage } from "../../lib/api-error";
 import { navigateToLogin } from "../../lib/bff-navigation";
 import { clearQueryCache } from "../../lib/query-client";
@@ -104,7 +106,8 @@ export function ProfileScreen() {
       clearQueryCache();
       navigateToLogin();
     } catch (err: unknown) {
-      if (!(err instanceof ReauthCancelledError)) setPasswordError(extractErrorMessage(err, t) || t("profile.errors.updatePassword"));
+      if (!(err instanceof ReauthCancelledError))
+        setPasswordError(extractErrorMessage(err, t) || t("profile.errors.updatePassword"));
     } finally {
       setSavingPassword(false);
     }
@@ -139,17 +142,18 @@ export function ProfileScreen() {
               {profileBadge}
             </span>
           </div>
-          <button
+          <Button
+            variant="ghost"
             type="button"
             onClick={() =>
               document
                 .getElementById("profile-display-name")
                 ?.scrollIntoView({ behavior: "smooth", block: "center" })
             }
-            className="label-lg inline-flex rounded-[10px] border border-white/30 px-3 py-2 text-[var(--color-text-inverse)] transition hover:bg-white/10"
+            className="border-white/30 text-[var(--color-text-inverse)] hover:text-[var(--color-text-inverse)] hover:bg-white/10"
           >
             {t("profile.saveProfile")}
-          </button>
+          </Button>
         </div>
       </section>
 
@@ -181,12 +185,12 @@ export function ProfileScreen() {
                   >
                     {t("profile.displayName")}
                   </label>
-                  <input
+                  <TextField
                     id="profile-display-name"
                     {...profileForm.register("name")}
                     placeholder={t("profile.displayNamePlaceholder")}
                     aria-invalid={profileForm.formState.errors.name ? "true" : undefined}
-                    className="body-md mt-2 w-full rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2.5 text-slate-900 outline-none transition focus:border-[var(--color-primary-500)] focus:ring-4 focus:ring-[var(--focus-ring)]"
+                    className="mt-2 h-11 py-2"
                   />
                   {profileForm.formState.errors.name ? (
                     <p className="body-sm mt-2 text-rose-700" role="alert">
@@ -222,13 +226,9 @@ export function ProfileScreen() {
             ) : null}
 
             <div className="flex justify-end px-4 pb-4">
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="label-lg rounded-[10px] bg-[var(--color-primary-800)] px-4 py-2.5 text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] disabled:cursor-not-allowed disabled:opacity-70"
-              >
+              <Button variant="primary" type="submit" disabled={savingProfile}>
                 {savingProfile ? t("common.loading") : t("profile.saveProfile")}
-              </button>
+              </Button>
             </div>
           </form>
         </div>
@@ -264,12 +264,13 @@ export function ProfileScreen() {
                 <span className="title-sm text-slate-700">{t("profile.currentPassword")}</span>
                 <div className="mt-2 flex items-center gap-3 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2.5">
                   <KeyRound className="h-4 w-4 text-[var(--color-text-muted)]" />
-                  <input
+                  <TextField
+                    wrapperClassName="min-w-0 flex-1"
                     type="password"
                     {...passwordForm.register("currentPassword")}
                     aria-invalid={passwordForm.formState.errors.currentPassword ? "true" : undefined}
                     autoComplete="current-password"
-                    className="body-md min-w-0 flex-1 bg-transparent text-slate-900 outline-none"
+                    className="border-none bg-transparent p-0 shadow-none"
                   />
                 </div>
                 {passwordForm.formState.errors.currentPassword ? (
@@ -284,12 +285,13 @@ export function ProfileScreen() {
               <span className="title-sm text-slate-700">{t("profile.newPassword")}</span>
               <div className="mt-2 flex items-center gap-3 rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2.5">
                 <KeyRound className="h-4 w-4 text-[var(--color-text-muted)]" />
-                <input
+                <TextField
+                  wrapperClassName="min-w-0 flex-1"
                   type="password"
                   {...passwordForm.register("newPassword")}
                   aria-invalid={passwordForm.formState.errors.newPassword ? "true" : undefined}
                   autoComplete="new-password"
-                  className="body-md min-w-0 flex-1 bg-transparent text-slate-900 outline-none"
+                  className="border-none bg-transparent p-0 shadow-none"
                 />
               </div>
               <p className="body-sm mt-2 text-slate-500">{t("profile.passwordHint")}</p>
@@ -307,18 +309,16 @@ export function ProfileScreen() {
             ) : null}
 
             <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
-              <p className="body-sm mr-auto text-[var(--color-text-muted)]">{t("profile.passwordChangeSignsOut")}</p>
-              <button
-                type="submit"
-                disabled={savingPassword}
-                className="label-lg rounded-[10px] border border-[var(--color-border-default)] bg-[var(--color-text-strong)] px-4 py-2.5 text-white shadow-[var(--shadow-soft)] transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-70"
-              >
+              <p className="body-sm mr-auto text-[var(--color-text-muted)]">
+                {t("profile.passwordChangeSignsOut")}
+              </p>
+              <Button variant="secondary" type="submit" disabled={savingPassword}>
                 {savingPassword
                   ? t("common.loading")
                   : isSettingPassword
                     ? t("profile.setPasswordAction")
                     : t("profile.updatePassword")}
-              </button>
+              </Button>
             </div>
           </form>
         </div>

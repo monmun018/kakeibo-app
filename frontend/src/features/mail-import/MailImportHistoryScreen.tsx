@@ -1,10 +1,11 @@
 "use client";
 
-import { Dialog, Transition } from "@headlessui/react";
+import { DialogShell } from "../../components/ui/dialog-shell";
+import { Dialog } from "@headlessui/react";
 import { History, Mail, X } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useCallback, useState, useSyncExternalStore } from "react";
-import { Button } from "../../components/button";
+import { useCallback, useState, useSyncExternalStore } from "react";
+import { Button } from "../../components/ui/button";
 import { Breadcrumb } from "../../components/breadcrumb";
 import { useDevice } from "../../components/device-provider";
 import { useI18n } from "../../components/i18n-provider";
@@ -152,133 +153,104 @@ export function MailImportHistoryScreen({ embedded = false }: MailImportHistoryS
       </div>
 
       {/* Run Detail Modal */}
-      <Transition show={Boolean(selectedRun)} as={Fragment}>
-        <Dialog onClose={() => setSelectedRun(null)} className="relative z-50">
-          <Transition.Child
-            as={Fragment}
-            enter="transition-opacity ease-out duration-200"
-            enterFrom="opacity-0"
-            enterTo="opacity-100"
-            leave="transition-opacity ease-in duration-150"
-            leaveFrom="opacity-100"
-            leaveTo="opacity-0"
+      <DialogShell
+        open={Boolean(selectedRun)}
+        onClose={() => setSelectedRun(null)}
+        panelClassName="max-w-lg overflow-hidden"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--color-primary-50)] text-[var(--color-primary-600)]">
+              <Mail className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <Dialog.Title className="headline-sm text-[var(--color-text-strong)] text-[16px]">
+              {t("mailImport.history.detailTitle")}
+            </Dialog.Title>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedRun(null)}
+            className="rounded-[8px] p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition-colors"
+            aria-label={t("common.close")}
           >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Body Content */}
+        {selectedRun ? (
+          <div className="p-6 space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
+                  {t("mailImport.history.runId")}
+                </label>
+                <span className="font-mono text-[13px] text-[var(--color-text-strong)] block mt-0.5">
+                  {selectedRun.id}
+                </span>
+              </div>
+              <div>
+                <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
+                  {t("mailImport.history.range")}
+                </label>
+                <span className="text-[13px] font-semibold text-[var(--color-text-strong)] block mt-0.5">
+                  {t(`mailImport.ranges.${selectedRun.range}`)}
+                </span>
+              </div>
+              <div>
+                <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
+                  {t("mailImport.history.status")}
+                </label>
+                <div className="mt-1">
+                  <Badge tone={getMailRunStatusTone(selectedRun.status)}>
+                    {t(`mailImport.run.status.${selectedRun.status}`)}
+                  </Badge>
+                </div>
+              </div>
+              <div>
+                <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
+                  {t("mailImport.history.attempts")}
+                </label>
+                <span className="font-mono text-[13px] text-[var(--color-text-strong)] block mt-0.5">
+                  {selectedRun.attemptCount}
+                </span>
+              </div>
+              <div>
+                <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
+                  {t("mailImport.history.startedAt")}
+                </label>
+                <span className="text-[13px] text-[var(--color-text-strong)] block mt-0.5">
+                  {formatMailDateTime(selectedRun.createdAt, locale)}
+                </span>
+              </div>
+              <div>
+                <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
+                  {t("mailImport.history.updatedAt")}
+                </label>
+                <span className="text-[13px] text-[var(--color-text-strong)] block mt-0.5">
+                  {formatMailDateTime(selectedRun.updatedAt, locale)}
+                </span>
+              </div>
+            </div>
+
+            {/* Truthful message: Summary Unavailable */}
             <div
-              className="fixed inset-0 bg-[color-mix(in_oklab,var(--color-neutral-900)_40%,transparent)]"
-              aria-hidden="true"
-            />
-          </Transition.Child>
-
-          <div className="fixed inset-0 overflow-y-auto">
-            <div className="flex min-h-full items-center justify-center p-4">
-              <Transition.Child
-                as={Fragment}
-                enter="transition ease-out duration-200 transform"
-                enterFrom="opacity-0 scale-95"
-                enterTo="opacity-100 scale-100"
-                leave="transition ease-in duration-150 transform"
-                leaveFrom="opacity-100 scale-100"
-                leaveTo="opacity-0 scale-95"
-              >
-                <Dialog.Panel className="w-full max-w-lg rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-xl overflow-hidden">
-                  {/* Header */}
-                  <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-6 py-4">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--color-primary-50)] text-[var(--color-primary-600)]">
-                        <Mail className="h-4 w-4" aria-hidden="true" />
-                      </div>
-                      <Dialog.Title className="headline-sm text-[var(--color-text-strong)] text-[16px]">
-                        {t("mailImport.history.detailTitle")}
-                      </Dialog.Title>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedRun(null)}
-                      className="rounded-[8px] p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-strong)] transition-colors"
-                      aria-label={t("common.close")}
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  {/* Body Content */}
-                  {selectedRun ? (
-                    <div className="p-6 space-y-4">
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
-                            {t("mailImport.history.runId")}
-                          </label>
-                          <span className="font-mono text-[13px] text-[var(--color-text-strong)] block mt-0.5">
-                            {selectedRun.id}
-                          </span>
-                        </div>
-                        <div>
-                          <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
-                            {t("mailImport.history.range")}
-                          </label>
-                          <span className="text-[13px] font-semibold text-[var(--color-text-strong)] block mt-0.5">
-                            {t(`mailImport.ranges.${selectedRun.range}`)}
-                          </span>
-                        </div>
-                        <div>
-                          <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
-                            {t("mailImport.history.status")}
-                          </label>
-                          <div className="mt-1">
-                            <Badge tone={getMailRunStatusTone(selectedRun.status)}>
-                              {t(`mailImport.run.status.${selectedRun.status}`)}
-                            </Badge>
-                          </div>
-                        </div>
-                        <div>
-                          <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
-                            {t("mailImport.history.attempts")}
-                          </label>
-                          <span className="font-mono text-[13px] text-[var(--color-text-strong)] block mt-0.5">
-                            {selectedRun.attemptCount}
-                          </span>
-                        </div>
-                        <div>
-                          <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
-                            {t("mailImport.history.startedAt")}
-                          </label>
-                          <span className="text-[13px] text-[var(--color-text-strong)] block mt-0.5">
-                            {formatMailDateTime(selectedRun.createdAt, locale)}
-                          </span>
-                        </div>
-                        <div>
-                          <label className="text-[12px] font-medium text-[var(--color-text-muted)] block">
-                            {t("mailImport.history.updatedAt")}
-                          </label>
-                          <span className="text-[13px] text-[var(--color-text-strong)] block mt-0.5">
-                            {formatMailDateTime(selectedRun.updatedAt, locale)}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Truthful message: Summary Unavailable */}
-                      <div
-                        role="note"
-                        className="text-[12px] text-[var(--color-text-muted)] bg-[var(--color-surface-muted)] p-3 rounded-[10px] border border-[var(--color-border-subtle)] leading-relaxed"
-                      >
-                        {t("mailImport.history.summaryUnavailable")}
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {/* Footer */}
-                  <div className="border-t border-[var(--color-border-subtle)] px-6 py-3.5 bg-[var(--color-surface-muted)] flex justify-end">
-                    <Button type="button" variant="secondary" onClick={() => setSelectedRun(null)}>
-                      {t("common.close")}
-                    </Button>
-                  </div>
-                </Dialog.Panel>
-              </Transition.Child>
+              role="note"
+              className="text-[12px] text-[var(--color-text-muted)] bg-[var(--color-surface-muted)] p-3 rounded-[10px] border border-[var(--color-border-subtle)] leading-relaxed"
+            >
+              {t("mailImport.history.summaryUnavailable")}
             </div>
           </div>
-        </Dialog>
-      </Transition>
+        ) : null}
+
+        {/* Footer */}
+        <div className="border-t border-[var(--color-border-subtle)] px-6 py-3.5 bg-[var(--color-surface-muted)] flex justify-end">
+          <Button type="button" variant="secondary" onClick={() => setSelectedRun(null)}>
+            {t("common.close")}
+          </Button>
+        </div>
+      </DialogShell>
     </>
   );
 

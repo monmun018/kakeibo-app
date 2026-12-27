@@ -5,7 +5,7 @@ import { FileStack } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Breadcrumb } from "../../components/breadcrumb";
-import { Button } from "../../components/button";
+import { Button } from "../../components/ui/button";
 import { useI18n } from "../../components/i18n-provider";
 import { ProtectedShell } from "../../components/protected-shell";
 import { ErrorState, LoadingState } from "../../components/ui/empty-state";

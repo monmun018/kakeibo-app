@@ -1,6 +1,7 @@
 "use client";
 
-import { Button } from "../../../components/button";
+import { Surface } from "../../../components/ui/surface";
+import { Button } from "../../../components/ui/button";
 import { useI18n } from "../../../components/i18n-provider";
 import { SelectField } from "../../../components/ui/field";
 import { SegmentedTabs } from "../../../components/ui/segmented-tabs";
@@ -51,7 +52,7 @@ export function CalendarFilterBar({
   const { t } = useI18n();
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] p-2.5 shadow-[var(--shadow-soft)]">
+    <Surface padding="none" className="flex flex-wrap items-center justify-between gap-3 p-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedTabs
           size="sm"
@@ -129,7 +130,7 @@ export function CalendarFilterBar({
           {monthTotals.count} {t("calendar.labels.txns")}
         </span>
       </div>
-    </div>
+    </Surface>
   );
 }
 
@@ -170,7 +171,7 @@ export function CalendarMonthSection({
   const currentTodayKey = todayKey();
 
   return (
-    <section className="min-w-0 overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+    <Surface as="section" padding="none" className="min-w-0 overflow-hidden">
       <div className="grid min-w-0 grid-cols-7 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 text-center">
         {weekdayLabels.map((name) => (
           <div
@@ -256,7 +257,7 @@ export function CalendarMonthSection({
           })}
         </div>
       )}
-    </section>
+    </Surface>
   );
 }
 
@@ -300,7 +301,7 @@ export function CalendarWeekSection({
   const currentTodayKey = todayKey();
 
   return (
-    <section className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-default)] shadow-[var(--shadow-soft)]">
+    <Surface as="section" padding="none" className="overflow-hidden">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]/50 px-4 py-3 md:px-6">
         <div>
           <h3 className="title-md text-[var(--color-text-strong)]">
@@ -367,6 +368,6 @@ export function CalendarWeekSection({
           );
         })}
       </div>
-    </section>
+    </Surface>
   );
 }

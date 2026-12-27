@@ -5,6 +5,7 @@ type BadgeTone = "neutral" | "primary" | "success" | "warning" | "error" | "info
 
 type Props = HTMLAttributes<HTMLSpanElement> & {
   tone?: BadgeTone;
+  compact?: boolean;
 };
 
 const toneClasses: Record<BadgeTone, string> = {
@@ -17,13 +18,14 @@ const toneClasses: Record<BadgeTone, string> = {
   info: "border-[var(--color-info-200)] bg-[var(--color-info-50)] text-[var(--color-info-900)]",
 };
 
-export function Badge({ tone = "neutral", className, ...props }: Props) {
+export function Badge({ tone = "neutral", compact = false, className, ...props }: Props) {
   return (
     <span
       {...props}
       className={cn(
         "inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.03em]",
         toneClasses[tone],
+        compact && "gap-1 px-2 py-0.5 normal-case tracking-normal",
         className,
       )}
     />

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "../../components/button";
+import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/badge";
 import { SelectField } from "../../components/ui/field";
 import { Surface } from "../../components/ui/surface";

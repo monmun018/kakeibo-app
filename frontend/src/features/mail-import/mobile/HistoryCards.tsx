@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "../../../components/button";
+import { Button } from "../../../components/ui/button";
 import { useI18n } from "../../../components/i18n-provider";
 import { Badge } from "../../../components/ui/badge";
 import { Surface } from "../../../components/ui/surface";
@@ -49,9 +49,7 @@ export function MailHistoryMobileCards({
               </span>
             </div>
             <div>
-              <span className="text-[var(--color-text-muted)] block">
-                {t("mailImport.history.attempts")}
-              </span>
+              <span className="text-[var(--color-text-muted)] block">{t("mailImport.history.attempts")}</span>
               <span className="text-[var(--color-text-strong)] font-mono">{item.attemptCount}</span>
             </div>
           </div>

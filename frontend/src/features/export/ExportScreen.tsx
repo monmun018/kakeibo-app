@@ -1,10 +1,11 @@
 "use client";
 
+import { Button } from "../../components/ui/button";
 import React, { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, FileText, History, Loader2, RefreshCw } from "lucide-react";
 import { useNotification } from "../../components/notification-provider";
-import { SelectField } from "../../components/ui/field";
+import { SelectField, TextField } from "../../components/ui/field";
 import { useSafeQueryClient } from "../../lib/query-client";
 import { listAccounts } from "../accounts";
 import { listCategories } from "../categories";
@@ -258,11 +259,11 @@ export function ExportScreen() {
             </div>
 
             {activeJob.status === "COMPLETED" && (
-              <button
+              <Button
+                variant="primary"
                 type="button"
                 onClick={() => handleDownload(activeJob)}
                 disabled={downloadingJobId === activeJob.jobId}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-50"
               >
                 {downloadingJobId === activeJob.jobId ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -270,7 +271,7 @@ export function ExportScreen() {
                   <Download className="h-4 w-4" />
                 )}
                 Tải file về
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -342,27 +343,27 @@ export function ExportScreen() {
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="block text-xs text-zinc-500">Từ ngày</label>
-                <input
+                <TextField
                   type="date"
                   value={from}
                   onChange={(e) => {
                     setFrom(e.target.value);
                     setDatePreset("custom");
                   }}
-                  className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                  className="mt-1 h-11 py-2"
                 />
               </div>
 
               <div>
                 <label className="block text-xs text-zinc-500">Đến ngày</label>
-                <input
+                <TextField
                   type="date"
                   value={to}
                   onChange={(e) => {
                     setTo(e.target.value);
                     setDatePreset("custom");
                   }}
-                  className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                  className="mt-1 h-11 py-2"
                 />
               </div>
             </div>
@@ -457,17 +458,17 @@ export function ExportScreen() {
 
           {/* Submit button */}
           <div className="pt-2">
-            <button
+            <Button
+              variant="primary"
               type="submit"
               disabled={
                 submitting ||
                 (activeJob !== null && (activeJob.status === "QUEUED" || activeJob.status === "PROCESSING"))
               }
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-50"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
               Bắt đầu xuất dữ liệu
-            </button>
+            </Button>
           </div>
         </form>
       </div>
@@ -480,15 +481,10 @@ export function ExportScreen() {
             <h2 className="text-base font-semibold text-zinc-900">Lịch sử các lần xuất gần đây</h2>
           </div>
 
-          <button
-            type="button"
-            onClick={loadHistory}
-            disabled={loadingHistory}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
-          >
+          <Button variant="secondary" type="button" onClick={loadHistory} disabled={loadingHistory}>
             <RefreshCw className={`h-3.5 w-3.5 ${loadingHistory ? "animate-spin" : ""}`} />
             Làm mới
-          </button>
+          </Button>
         </div>
 
         {history.length === 0 ? (

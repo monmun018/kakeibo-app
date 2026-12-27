@@ -1,8 +1,9 @@
 "use client";
 
+import { Button } from "../../../components/ui/button";
 import { useMemo, useState } from "react";
 import { useI18n } from "../../../components/i18n-provider";
-import { SelectField } from "../../../components/ui/field";
+import { SelectField, TextField } from "../../../components/ui/field";
 import { useAccounts, type AccountOption } from "../../accounts";
 import { useCategories, type CategoryOption } from "../../categories";
 
@@ -179,20 +180,20 @@ export function TransactionsFilter({
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm text-[var(--color-text-base)]">
               <span>{t("filters.from")}</span>
-              <input
+              <TextField
                 type="date"
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
-                className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="h-11 py-2"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm text-[var(--color-text-base)]">
               <span>{t("filters.to")}</span>
-              <input
+              <TextField
                 type="date"
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
-                className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-2 text-sm text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="h-11 py-2"
               />
             </label>
           </div>
@@ -229,13 +230,13 @@ export function TransactionsFilter({
           <label htmlFor="filter-account-select" className="font-semibold text-[var(--color-text-strong)]">
             {accountLabel}
           </label>
-          <input
+          <TextField
             type="text"
             placeholder={`${accountLabel}...`}
             value={accountSearch}
             onChange={(e) => setAccountSearch(e.target.value)}
             aria-label={accountLabel}
-            className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-xs text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)] placeholder:text-[var(--color-text-muted)]"
+            className="h-11 py-2"
           />
           <SelectField
             id="filter-account-select"
@@ -256,14 +257,14 @@ export function TransactionsFilter({
           <label htmlFor="filter-category-select" className="font-semibold text-[var(--color-text-strong)]">
             {categoryLabel}
           </label>
-          <input
+          <TextField
             type="text"
             placeholder={`${categoryLabel}...`}
             value={type === "transfer" ? "" : categorySearch}
             disabled={type === "transfer"}
             onChange={(e) => setCategorySearch(e.target.value)}
             aria-label={categoryLabel}
-            className="rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-surface-default)] px-3 py-1.5 text-xs text-[var(--color-text-strong)] shadow-[var(--shadow-soft)] outline-none focus:border-[var(--color-primary-500)] focus:ring-2 focus:ring-[var(--focus-ring)] placeholder:text-[var(--color-text-muted)] disabled:cursor-not-allowed disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-text-muted)]"
+            className="h-11 py-2"
           />
           <SelectField
             id="filter-category-select"
@@ -284,9 +285,9 @@ export function TransactionsFilter({
       </div>
 
       <div className="flex justify-end gap-3">
-        <button
+        <Button
+          variant="secondary"
           type="button"
-          className="rounded-[12px] border border-[var(--color-border-default)] px-4 py-2 text-sm font-semibold text-[var(--color-text-base)] hover:bg-[var(--color-surface-muted)]"
           onClick={() => {
             setChoice("all");
             setFrom("");
@@ -299,10 +300,10 @@ export function TransactionsFilter({
           }}
         >
           {t("filters.clear")}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="primary"
           type="button"
-          className="rounded-[12px] bg-[var(--color-primary-800)] px-4 py-2 text-sm font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-button-primary)] transition hover:bg-[var(--color-primary-900)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary-500)]"
           onClick={() =>
             onApply({
               choice,
@@ -315,7 +316,7 @@ export function TransactionsFilter({
           }
         >
           {t("filters.apply")}
-        </button>
+        </Button>
       </div>
     </div>
   );
